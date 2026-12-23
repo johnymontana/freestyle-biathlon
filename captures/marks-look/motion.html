@@ -1,0 +1,50 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>The marks in motion</title>
+<style>
+  body {
+    font: 15px system-ui;
+    margin: 16px;
+  }
+  div {
+    display: inline-block;
+    margin: 0 12px 12px 0;
+  }
+  i {
+    display: block;
+  }
+</style>
+<p>
+  The last 80 m before the tree at 1382 m, five pictures a second, at the size a player sees on a screen of
+  that size. Until about 45 m a nearer spruce, which is never marked, stands in front of the marked one.
+  <button onclick="playing = !playing">Pause or play</button> <b id="at"></b>
+</p>
+<main></main>
+<script>
+  const plan = {
+    desktop: { w: 330, h: 240, metres: [80, 73, 67, 60, 54, 48, 42, 36, 30, 24, 19, 13, 7, 1] },
+    phone390: { w: 280, h: 270, metres: [80, 73, 67, 60, 54, 48, 42, 36, 30, 24, 19, 13, 7, 1] },
+    phone360: { w: 280, h: 270, metres: [80, 73, 67, 60, 54, 48, 42, 36, 30, 24, 19, 13, 7, 1] },
+  }
+  const looks = ['No mark', 'Natural', 'Patrol', 'Both']
+  let playing = true,
+    n = 0
+  const main = document.querySelector('main')
+  for (const [device, { w, h }] of Object.entries(plan)) {
+    main.append(Object.assign(document.createElement('h2'), { textContent: device }))
+    looks.forEach((look, row) => {
+      const box = document.createElement('div')
+      box.innerHTML = `${look}<i style="width:${w}px;height:${h}px;background:url(approach-${device}.jpg)"></i>`
+      Object.assign(box.lastChild.dataset, { device, row })
+      main.append(box)
+    })
+  }
+  setInterval(() => {
+    if (playing) n++
+    for (const i of document.querySelectorAll('i')) {
+      const { w, h, metres } = plan[i.dataset.device]
+      i.style.backgroundPosition = `${-w * (n % metres.length)}px ${-h * i.dataset.row}px`
+      document.getElementById('at').textContent = metres[n % metres.length] + ' m to the tree'
+    }
+  }, 200)
+</script>

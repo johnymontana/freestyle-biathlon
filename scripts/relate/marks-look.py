@@ -2,6 +2,8 @@
 
     python3 scripts/relate/marks-look.py measure OUT results.json
     python3 scripts/relate/marks-look.py sheets OUT captures/marks-look
+    python3 scripts/relate/marks-look.py strips OUT captures/marks-look
+    python3 scripts/relate/marks-look.py frames OUT captures/marks-look
     python3 scripts/relate/marks-look.py colours
 
 Needs numpy and Pillow. Measures come from the PNG captures only. The colour maths is that of
@@ -198,7 +200,10 @@ def sheet(out, stem, distances, target, w, h, scale, title):
         note += 'At 60 and 80 m the large spruce is a nearer one, never marked: it hides most of the marked tree. See the 1669 m sheet for those distances.'
     elif '-1669' in stem:
         note += 'At 80 m the player stands in the hollow of a nearer tree: the marked pine is far off, beside it.'
-    pen.text((8, 36), note, fill='black', font=font(14))
+    size = 14
+    while pen.textlength(note, font=font(size)) > canvas.width - 16:
+        size -= 1
+    pen.text((8, 36), note, fill='black', font=font(size))
     for j, distance in enumerate(distances):
         name = f'{stem}-{distance}'
         if not os.path.exists(f'{out}/{name}.json'):
@@ -208,7 +213,7 @@ def sheet(out, stem, distances, target, w, h, scale, title):
             x, y = j * (pw + 4), top + i * (ph + bar)
             pen.text((x + 6, y + 4), f'{TITLES[look]}, {distance} m', fill='black', font=font(16))
             canvas.paste(panel(f'{out}/{name}.{look}.page.png', facts, w, h, scale), (x, y + bar))
-    fit(canvas, target)
+    fit(canvas, target, 1_480_000 if re.search(r'sheet-\w+\.jpg$', target) else 1_150_000)
 
 
 DEVICES = {
@@ -229,8 +234,50 @@ def sheets(out, target):
                 sheet(out, stem, far, f'{target}/{name}.jpg', w, h, scale, f'{title}, the tree at {tree} m, default graphics')
         if glob.glob(f'{out}/full-{device}-q0-1382-*.json'):
             sheet(out, f'full-{device}-q0-1382', far, f'{target}/sheet-{device}-lowest.jpg', w, h, scale, f'{title}, the tree at 1382 m, lowest graphics')
-        if glob.glob(f'{out}/flat-{device}-1382-*.json'):
+        if device != 'phone360' and glob.glob(f'{out}/flat-{device}-1382-*.json'):
             sheet(out, f'flat-{device}-1382', [25, 40, 60], f'{target}/sheet-{device}-flat-light.jpg', w, h, scale, f'{title}, 1382 m, snowfall and grey light')
+
+
+# The part of the page a strip shows, in CSS pixels, and the size of a panel.
+STRIPS = {'desktop': (330, 240), 'phone390': (280, 270), 'phone360': (280, 270)}
+
+
+def strips(out, target):
+    """One strip a device: rows the four scenes, columns every 0.2 s, one picture pixel to a CSS pixel."""
+    plan = {}
+    for device, (w, h) in STRIPS.items():
+        name = f'approach-{device}-1382'
+        if not os.path.exists(f'{out}/{name}.json'):
+            continue
+        frames = json.load(open(f'{out}/{name}.json'))['frames']
+        vw, vh = frames[0]['viewport']
+        # One place on the page for the whole strip, so that what moves in it moved on the screen.
+        far = [f['place'] for f in frames if f['distance'] > 12]
+        cx = min(max(float(np.median([p['x'] for p in far])), w / 2), vw - w / 2)
+        cy = min(max(float(np.median([p['foot'] for p in far])) - 0.2 * h, h / 2), vh - h / 2)
+        canvas = Image.new('RGB', (w * len(frames), h * len(LOOKS)))
+        for i in range(len(frames)):
+            for j, look in enumerate(LOOKS):
+                im = Image.open(f'{out}/{name}.{i:02}.{look}.page.png').convert('RGB')
+                s = im.width / vw
+                cut = im.crop(tuple(round(v * s) for v in (cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)))
+                canvas.paste(cut.resize((w, h), Image.LANCZOS), (i * w, j * h))
+        fit(canvas, f'{target}/approach-{device}.jpg', 1_480_000)
+        if Image.open(f'{target}/approach-{device}.jpg').width != canvas.width:
+            print('the strip was scaled down: make its panels smaller')
+        plan[device] = {'w': w, 'h': h, 'metres': [round(f['distance']) for f in frames]}
+    page = open(os.path.join(os.path.dirname(__file__), 'marks-look-motion.html')).read()
+    open(f'{target}/motion.html', 'w').write(page.replace('/*PLAN*/ {}', json.dumps(plan)))
+
+
+def frames(out, target):
+    """Whole pages, as a player sees them."""
+    for device, quality, size in (('desktop', 2, (1440, 810)), ('phone390', 1, (780, 1688))):
+        for tree, distance in ((1382, 25), (1382, 40), (1669, 60)):
+            for look in LOOKS[:3]:
+                im = Image.open(f'{out}/full-{device}-q{quality}-{tree}-{distance}.{look}.page.png').convert('RGB')
+                im = im.resize(size, Image.LANCZOS)
+                fit(im, f'{target}/frame-{device}-{distance}m-{look}.jpg', 340_000)
 
 
 def colours():
@@ -242,4 +289,4 @@ def colours():
 
 
 if __name__ == '__main__':
-    {'measure': measure, 'sheets': sheets, 'colours': colours}[sys.argv[1]](*sys.argv[2:])
+    {'measure': measure, 'sheets': sheets, 'strips': strips, 'frames': frames, 'colours': colours}[sys.argv[1]](*sys.argv[2:])

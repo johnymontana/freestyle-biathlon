@@ -38,7 +38,7 @@ export async function raceDebug({
   ])
   if (signal.aborted) return null
   // Prototype (#430, work 7): marks on struck trees, with &marks=natural, patrol, both or none.
-  const look = new URLSearchParams(location.search).get('marks')
+  const look = new URLSearchParams(globalThis.location?.search).get('marks')
   const marks = look ? await (await import('./strike-marks.js')).strikeMarks({ world, run, look }) : null
   if (signal.aborted) {
     marks?.dispose()

@@ -1,0 +1,6434 @@
+{
+  "stops": [
+    {
+      "name": "flat-desktop-1382-25",
+      "device": "desktop",
+      "quality": 2,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 25,
+      "d": 1357.1968979267037,
+      "x": -5.664843612131423,
+      "speed": 27.837165993349156,
+      "distance": 24.80310207329626,
+      "camera": 29.490220368034326,
+      "canvas": [2048, 1152],
+      "mode": 2,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1983.121292696487,
+        "threshold": 0.2724727861602967,
+        "cloud": 0.9057823177700055,
+        "snowfall": 0.9636734766550082,
+        "fog": 0.5918775626480133,
+        "gusts": 0.9660952448780077,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0031358768163734373
+      },
+      "frozen": true,
+      "place": {
+        "x": 645.2366915040648,
+        "foot": 369.31060694135846,
+        "top": 161.08801855823216,
+        "inView": true
+      },
+      "pixelRatio": 1.6,
+      "changed": {
+        "natural": {
+          "over16": 15380,
+          "over8": 19337,
+          "over32": 7056,
+          "css": 6008,
+          "box": [534.4, 166.9, 232.5, 183.8]
+        },
+        "patrol": {
+          "over16": 2294,
+          "over8": 2320,
+          "over32": 2128,
+          "css": 896,
+          "box": [610.0, 289.4, 49.4, 58.1]
+        },
+        "both": {
+          "over16": 16461,
+          "over8": 19845,
+          "over32": 8745,
+          "css": 6430,
+          "box": [534.4, 166.9, 232.5, 183.8]
+        }
+      },
+      "crown": {
+        "pixels": 16372,
+        "css": 6395,
+        "neighbours": 2,
+        "unmarked": [32.7, -2.5, -9.7],
+        "natural": [23.6, -2.1, -7.6],
+        "drop": -9.1,
+        "neighbourL": [48.2, 57.9],
+        "spread": 6.84,
+        "difference": -29.5,
+        "ratio": -4.3,
+        "unmarkedRatio": -3.0
+      },
+      "hidden": {
+        "crownWithoutSkier": 16372,
+        "bySkier": 0.0,
+        "byDisplay": 0.02
+      },
+      "patrol": {
+        "bright": 1333,
+        "box": [610.0, 289.4, 49.4, 58.1],
+        "colour": [224, 49, 165],
+        "behind": [81, 97, 112],
+        "deltaE": {
+          "normal": 33.0,
+          "protan": 13.5,
+          "deutan": 17.1,
+          "tritan": 36.0
+        }
+      }
+    },
+    {
+      "name": "flat-desktop-1382-40",
+      "device": "desktop",
+      "quality": 2,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 40,
+      "d": 1342.205898275384,
+      "x": -7.071277569666454,
+      "speed": 29.186895076325992,
+      "distance": 39.794101724615984,
+      "camera": 44.479125139482996,
+      "canvas": [2048, 1152],
+      "mode": 2,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1981.9389670524533,
+        "threshold": 0.27562322973866415,
+        "cloud": 0.9006176561661244,
+        "snowfall": 0.9559264842491867,
+        "fog": 0.5794823747986988,
+        "gusts": 0.9588647186325743,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0030428162793488
+      },
+      "frozen": true,
+      "place": {
+        "x": 665.6811900218656,
+        "foot": 355.0595464670071,
+        "top": 219.0735400957675,
+        "inView": true
+      },
+      "pixelRatio": 1.6,
+      "changed": {
+        "natural": {
+          "over16": 5572,
+          "over8": 7543,
+          "over32": 2103,
+          "css": 2177,
+          "box": [618.1, 221.9, 128.1, 116.2]
+        },
+        "patrol": {
+          "over16": 946,
+          "over8": 965,
+          "over32": 886,
+          "css": 370,
+          "box": [646.2, 301.2, 31.2, 36.2]
+        },
+        "both": {
+          "over16": 6021,
+          "over8": 7696,
+          "over32": 2890,
+          "css": 2352,
+          "box": [618.1, 221.9, 128.1, 116.2]
+        }
+      },
+      "crown": {
+        "pixels": 6841,
+        "css": 2672,
+        "neighbours": 2,
+        "unmarked": [34.0, -2.7, -9.7],
+        "natural": [25.9, -2.1, -8.0],
+        "drop": -8.1,
+        "neighbourL": [33.9, 55.5],
+        "spread": 15.26,
+        "difference": -18.8,
+        "ratio": -1.2,
+        "unmarkedRatio": -0.7
+      },
+      "hidden": {
+        "crownWithoutSkier": 6841,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 555,
+        "box": [646.2, 301.2, 31.2, 36.2],
+        "colour": [216, 50, 162],
+        "behind": [67, 83, 96],
+        "deltaE": {
+          "normal": 33.3,
+          "protan": 15.6,
+          "deutan": 20.4,
+          "tritan": 36.0
+        }
+      }
+    },
+    {
+      "name": "flat-desktop-1382-60",
+      "device": "desktop",
+      "quality": 2,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 60,
+      "d": 1322.2596054112382,
+      "x": -8.52624127410331,
+      "speed": 30.63921665595651,
+      "distance": 59.740394588761774,
+      "camera": 64.41430056989795,
+      "canvas": [2048, 1152],
+      "mode": 2,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1980.7170293973868,
+        "threshold": 0.2800727721930226,
+        "cloud": 0.8933233242737335,
+        "snowfall": 0.9449849864106004,
+        "fog": 0.5619759782569606,
+        "gusts": 0.948652653983227,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.002914574992959142
+      },
+      "frozen": true,
+      "place": {
+        "x": 722.823191938978,
+        "foot": 332.30873502355286,
+        "top": 238.18636492039644,
+        "inView": true
+      },
+      "pixelRatio": 1.6,
+      "changed": {
+        "natural": {
+          "over16": 397,
+          "over8": 540,
+          "over32": 96,
+          "css": 155,
+          "box": [722.5, 246.9, 55.6, 70.6]
+        },
+        "patrol": {
+          "over16": 13,
+          "over8": 13,
+          "over32": 13,
+          "css": 5,
+          "box": [730.6, 293.8, 2.5, 3.8]
+        },
+        "both": {
+          "over16": 399,
+          "over8": 541,
+          "over32": 106,
+          "css": 156,
+          "box": [722.5, 246.9, 55.6, 70.6]
+        }
+      },
+      "crown": {
+        "pixels": 473,
+        "css": 185,
+        "neighbours": 2,
+        "unmarked": [38.4, -2.7, -10.7],
+        "natural": [31.0, -2.2, -9.1],
+        "drop": -7.3,
+        "neighbourL": [34.0, 35.4],
+        "spread": 1.01,
+        "difference": -3.7,
+        "ratio": -3.7,
+        "unmarkedRatio": 3.6
+      },
+      "hidden": {
+        "crownWithoutSkier": 498,
+        "bySkier": 0.0,
+        "byDisplay": 0.03
+      },
+      "patrol": {
+        "bright": 9,
+        "box": [730.6, 293.8, 2.5, 3.8],
+        "colour": [201, 61, 159],
+        "behind": [73, 90, 105],
+        "deltaE": {
+          "normal": 30.6,
+          "protan": 13.2,
+          "deutan": 16.0,
+          "tritan": 34.9
+        }
+      }
+    },
+    {
+      "name": "flat-phone360-1382-25",
+      "device": "phone360",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 25,
+      "d": 1357.1968979267037,
+      "x": -5.664843612131423,
+      "speed": 27.837165993349156,
+      "distance": 24.80310207329626,
+      "camera": 30.702353657248054,
+      "canvas": [486, 1053],
+      "mode": 2,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1983.121292696487,
+        "threshold": 0.2724727861602967,
+        "cloud": 0.9057823177700055,
+        "snowfall": 0.9636734766550082,
+        "fog": 0.5918775626480133,
+        "gusts": 0.9660952448780077,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0031358768163734373
+      },
+      "frozen": true,
+      "place": {
+        "x": 177.6761147233218,
+        "foot": 410.6775469912616,
+        "top": 251.1578942097488,
+        "inView": true
+      },
+      "pixelRatio": 1.35,
+      "changed": {
+        "natural": {
+          "over16": 6604,
+          "over8": 8214,
+          "over32": 2856,
+          "css": 3624,
+          "box": [91.9, 255.6, 180.0, 140.0]
+        },
+        "patrol": {
+          "over16": 1000,
+          "over8": 1018,
+          "over32": 925,
+          "css": 549,
+          "box": [150.4, 348.9, 37.8, 44.4]
+        },
+        "both": {
+          "over16": 7065,
+          "over8": 8432,
+          "over32": 3602,
+          "css": 3877,
+          "box": [91.9, 255.6, 180.0, 140.0]
+        }
+      },
+      "crown": {
+        "pixels": 6880,
+        "css": 3775,
+        "neighbours": 1,
+        "unmarked": [32.9, -2.5, -9.8],
+        "natural": [23.8, -2.1, -7.7],
+        "drop": -9.1
+      },
+      "hidden": {
+        "crownWithoutSkier": 6881,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 575,
+        "box": [150.4, 348.9, 37.8, 44.4],
+        "colour": [219, 50, 163],
+        "behind": [79, 95, 111],
+        "deltaE": {
+          "normal": 32.6,
+          "protan": 13.2,
+          "deutan": 16.5,
+          "tritan": 36.1
+        }
+      }
+    },
+    {
+      "name": "flat-phone360-1382-40",
+      "device": "phone360",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 40,
+      "d": 1342.205898275384,
+      "x": -7.071277569666454,
+      "speed": 29.186895076325992,
+      "distance": 39.794101724615984,
+      "camera": 45.690311300577385,
+      "canvas": [486, 1053],
+      "mode": 2,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1981.9389670524533,
+        "threshold": 0.27562322973866415,
+        "cloud": 0.9006176561661244,
+        "snowfall": 0.9559264842491867,
+        "fog": 0.5794823747986988,
+        "gusts": 0.9588647186325743,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0030428162793488
+      },
+      "frozen": true,
+      "place": {
+        "x": 196.30684232463463,
+        "foot": 400.77521276851866,
+        "top": 294.90738621061115,
+        "inView": true
+      },
+      "pixelRatio": 1.35,
+      "changed": {
+        "natural": {
+          "over16": 2419,
+          "over8": 3257,
+          "over32": 830,
+          "css": 1327,
+          "box": [166.7, 297.0, 92.6, 90.4]
+        },
+        "patrol": {
+          "over16": 425,
+          "over8": 439,
+          "over32": 400,
+          "css": 233,
+          "box": [180.7, 358.5, 24.4, 28.1]
+        },
+        "both": {
+          "over16": 2622,
+          "over8": 3314,
+          "over32": 1189,
+          "css": 1439,
+          "box": [166.7, 297.0, 92.6, 90.4]
+        }
+      },
+      "crown": {
+        "pixels": 2962,
+        "css": 1625,
+        "neighbours": 1,
+        "unmarked": [34.6, -2.7, -9.8],
+        "natural": [26.6, -2.2, -8.0],
+        "drop": -8.1
+      },
+      "hidden": {
+        "crownWithoutSkier": 2966,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 250,
+        "box": [180.7, 358.5, 24.4, 28.1],
+        "colour": [210, 53, 160],
+        "behind": [70, 85, 98],
+        "deltaE": {
+          "normal": 31.9,
+          "protan": 14.9,
+          "deutan": 18.6,
+          "tritan": 34.7
+        }
+      }
+    },
+    {
+      "name": "flat-phone360-1382-60",
+      "device": "phone360",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 60,
+      "d": 1322.2596054112382,
+      "x": -8.52624127410331,
+      "speed": 30.63921665595651,
+      "distance": 59.740394588761774,
+      "camera": 65.61824970977959,
+      "canvas": [486, 1053],
+      "mode": 2,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1980.7170293973868,
+        "threshold": 0.2800727721930226,
+        "cloud": 0.8933233242737335,
+        "snowfall": 0.9449849864106004,
+        "fog": 0.5619759782569606,
+        "gusts": 0.948652653983227,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.002914574992959142
+      },
+      "frozen": true,
+      "place": {
+        "x": 234.4062071878016,
+        "foot": 382.28024883674914,
+        "top": 308.4811401744675,
+        "inView": true
+      },
+      "pixelRatio": 1.35,
+      "changed": {
+        "natural": {
+          "over16": 152,
+          "over8": 215,
+          "over32": 28,
+          "css": 83,
+          "box": [233.3, 315.6, 36.3, 54.1]
+        },
+        "patrol": {
+          "over16": 6,
+          "over8": 6,
+          "over32": 6,
+          "css": 3,
+          "box": [240.7, 351.9, 1.5, 3.0]
+        },
+        "both": {
+          "over16": 153,
+          "over8": 216,
+          "over32": 32,
+          "css": 84,
+          "box": [233.3, 315.6, 36.3, 54.1]
+        }
+      },
+      "crown": {
+        "pixels": 209,
+        "css": 115,
+        "neighbours": 1,
+        "unmarked": [38.7, -2.9, -10.7],
+        "natural": [31.6, -2.3, -9.2],
+        "drop": -7.1
+      },
+      "hidden": {
+        "crownWithoutSkier": 221,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 4,
+        "box": [240.7, 351.9, 1.5, 3.0],
+        "colour": [193, 70, 159],
+        "behind": [82, 99, 115],
+        "deltaE": {
+          "normal": 28.1,
+          "protan": 11.8,
+          "deutan": 12.2,
+          "tritan": 33.1
+        }
+      }
+    },
+    {
+      "name": "flat-phone390-1382-25",
+      "device": "phone390",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 25,
+      "d": 1357.1968979267037,
+      "x": -5.664843612131423,
+      "speed": 27.837165993349156,
+      "distance": 24.80310207329626,
+      "camera": 30.702353657248054,
+      "canvas": [526, 1139],
+      "mode": 2,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1983.121292696487,
+        "threshold": 0.2724727861602967,
+        "cloud": 0.9057823177700055,
+        "snowfall": 0.9636734766550082,
+        "fog": 0.5918775626480133,
+        "gusts": 0.9660952448780077,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0031358768163734373
+      },
+      "frozen": true,
+      "place": {
+        "x": 192.48543695703026,
+        "foot": 444.3741662315702,
+        "top": 271.765721426959,
+        "inView": true
+      },
+      "pixelRatio": 1.349,
+      "changed": {
+        "natural": {
+          "over16": 7687,
+          "over8": 9564,
+          "over32": 3332,
+          "css": 4226,
+          "box": [100.1, 276.6, 193.5, 152.0]
+        },
+        "patrol": {
+          "over16": 1157,
+          "over8": 1172,
+          "over32": 1076,
+          "css": 636,
+          "box": [163.1, 377.4, 40.8, 48.2]
+        },
+        "both": {
+          "over16": 8214,
+          "over8": 9808,
+          "over32": 4200,
+          "css": 4516,
+          "box": [100.1, 276.6, 193.5, 152.0]
+        }
+      },
+      "crown": {
+        "pixels": 8070,
+        "css": 4436,
+        "neighbours": 2,
+        "unmarked": [32.8, -2.5, -9.8],
+        "natural": [23.7, -2.1, -7.7],
+        "drop": -9.1,
+        "neighbourL": [49.0, 58.9],
+        "spread": 6.97,
+        "difference": -30.2,
+        "ratio": -4.3,
+        "unmarkedRatio": -3.0
+      },
+      "hidden": {
+        "crownWithoutSkier": 8073,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 681,
+        "box": [163.1, 377.4, 40.8, 48.2],
+        "colour": [219, 50, 163],
+        "behind": [79, 95, 111],
+        "deltaE": {
+          "normal": 32.6,
+          "protan": 13.2,
+          "deutan": 16.6,
+          "tritan": 36.2
+        }
+      }
+    },
+    {
+      "name": "flat-phone390-1382-40",
+      "device": "phone390",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 40,
+      "d": 1342.205898275384,
+      "x": -7.071277569666454,
+      "speed": 29.186895076325992,
+      "distance": 39.794101724615984,
+      "camera": 45.690311300577385,
+      "canvas": [526, 1139],
+      "mode": 2,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1981.9389670524533,
+        "threshold": 0.27562322973866415,
+        "cloud": 0.9006176561661244,
+        "snowfall": 0.9559264842491867,
+        "fog": 0.5794823747986988,
+        "gusts": 0.9588647186325743,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0030428162793488
+      },
+      "frozen": true,
+      "place": {
+        "x": 212.64483964357902,
+        "foot": 433.65933279055093,
+        "top": 319.1049153355844,
+        "inView": true
+      },
+      "pixelRatio": 1.349,
+      "changed": {
+        "natural": {
+          "over16": 2804,
+          "over8": 3783,
+          "over32": 968,
+          "css": 1541,
+          "box": [180.2, 321.8, 100.8, 97.1]
+        },
+        "patrol": {
+          "over16": 499,
+          "over8": 515,
+          "over32": 467,
+          "css": 274,
+          "box": [196.5, 387.8, 26.0, 31.1]
+        },
+        "both": {
+          "over16": 3050,
+          "over8": 3862,
+          "over32": 1380,
+          "css": 1677,
+          "box": [180.2, 321.8, 100.8, 97.1]
+        }
+      },
+      "crown": {
+        "pixels": 3459,
+        "css": 1902,
+        "neighbours": 1,
+        "unmarked": [34.5, -2.7, -9.8],
+        "natural": [26.4, -2.2, -8.0],
+        "drop": -8.0
+      },
+      "hidden": {
+        "crownWithoutSkier": 3462,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 288,
+        "box": [196.5, 387.8, 26.0, 31.1],
+        "colour": [211, 53, 160],
+        "behind": [69, 84, 98],
+        "deltaE": {
+          "normal": 32.1,
+          "protan": 15.0,
+          "deutan": 19.0,
+          "tritan": 35.0
+        }
+      }
+    },
+    {
+      "name": "flat-phone390-1382-60",
+      "device": "phone390",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 60,
+      "d": 1322.2596054112382,
+      "x": -8.52624127410331,
+      "speed": 30.63921665595651,
+      "distance": 59.740394588761774,
+      "camera": 65.61824970977959,
+      "canvas": [526, 1139],
+      "mode": 2,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1980.7170293973868,
+        "threshold": 0.2800727721930226,
+        "cloud": 0.8933233242737335,
+        "snowfall": 0.9449849864106004,
+        "fog": 0.5619759782569606,
+        "gusts": 0.948652653983227,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.002914574992959142
+      },
+      "frozen": true,
+      "place": {
+        "x": 253.8703062391084,
+        "foot": 413.6468333566875,
+        "top": 333.7924132144238,
+        "inView": true
+      },
+      "pixelRatio": 1.349,
+      "changed": {
+        "natural": {
+          "over16": 179,
+          "over8": 254,
+          "over32": 33,
+          "css": 98,
+          "box": [252.1, 340.3, 40.0, 59.3]
+        },
+        "patrol": {
+          "over16": 8,
+          "over8": 8,
+          "over32": 8,
+          "css": 4,
+          "box": [260.2, 381.1, 2.2, 3.0]
+        },
+        "both": {
+          "over16": 181,
+          "over8": 254,
+          "over32": 39,
+          "css": 100,
+          "box": [252.1, 340.3, 40.0, 59.3]
+        }
+      },
+      "crown": {
+        "pixels": 231,
+        "css": 127,
+        "neighbours": 1,
+        "unmarked": [38.4, -2.8, -10.7],
+        "natural": [31.3, -2.2, -9.2],
+        "drop": -7.1
+      },
+      "hidden": {
+        "crownWithoutSkier": 250,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 5,
+        "box": [260.2, 381.1, 2.2, 3.0],
+        "colour": [201, 67, 162],
+        "behind": [75, 91, 106],
+        "deltaE": {
+          "normal": 29.9,
+          "protan": 13.8,
+          "deutan": 16.4,
+          "tritan": 33.8
+        }
+      }
+    },
+    {
+      "name": "full-desktop-q0-1382-15",
+      "device": "desktop",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 15,
+      "d": 1367.0829808022097,
+      "x": -7.002363347642767,
+      "speed": 28.188764883916466,
+      "distance": 14.917019197790296,
+      "camera": 19.497767413314186,
+      "canvas": [1162, 653],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1984.0231237367818,
+        "threshold": 0.5106434833321339,
+        "cloud": 0.5153385519145345,
+        "snowfall": 0.0565322520276622,
+        "fog": 0.4192798246749966,
+        "gusts": 0.5305899598584369,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0015451416915909688
+      },
+      "frozen": true,
+      "place": {
+        "x": 675.2168647614695,
+        "foot": 390.18713474345327,
+        "top": 69.45160864922185,
+        "inView": true
+      },
+      "pixelRatio": 0.908,
+      "changed": {
+        "natural": {
+          "over16": 13961,
+          "over8": 15844,
+          "over32": 7239,
+          "css": 16940,
+          "box": [505.6, 78.2, 361.3, 295.2]
+        },
+        "patrol": {
+          "over16": 1713,
+          "over8": 1742,
+          "over32": 1607,
+          "css": 2079,
+          "box": [623.5, 273.2, 80.4, 93.6]
+        },
+        "both": {
+          "over16": 14536,
+          "over8": 16151,
+          "over32": 8415,
+          "css": 17638,
+          "box": [505.6, 78.2, 361.3, 295.2]
+        }
+      },
+      "crown": {
+        "pixels": 12723,
+        "css": 15438,
+        "neighbours": 3,
+        "unmarked": [32.8, -2.3, -9.7],
+        "natural": [22.5, -2.0, -7.2],
+        "drop": -10.3,
+        "neighbourL": [48.0, 42.1, 57.1],
+        "spread": 7.56,
+        "difference": -26.5,
+        "ratio": -3.5,
+        "unmarkedRatio": -2.2
+      },
+      "hidden": {
+        "crownWithoutSkier": 12876,
+        "bySkier": 0.01,
+        "byDisplay": 0.13
+      },
+      "patrol": {
+        "bright": 982,
+        "box": [623.5, 273.2, 80.4, 93.6],
+        "colour": [218, 49, 164],
+        "behind": [75, 93, 107],
+        "deltaE": {
+          "normal": 32.0,
+          "protan": 14.4,
+          "deutan": 17.6,
+          "tritan": 36.9
+        }
+      }
+    },
+    {
+      "name": "full-desktop-q0-1382-25",
+      "device": "desktop",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 25,
+      "d": 1357.1968979267037,
+      "x": -5.664843612131423,
+      "speed": 27.837165993349156,
+      "distance": 24.80310207329626,
+      "camera": 29.490220368034326,
+      "canvas": [1162, 653],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1983.121292696487,
+        "threshold": 0.5017354852830876,
+        "cloud": 0.5299418274047745,
+        "snowfall": 0.06178181925231903,
+        "fog": 0.4809785516343294,
+        "gusts": 0.5271899376569302,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0018870096946731146
+      },
+      "frozen": true,
+      "place": {
+        "x": 645.2374937933589,
+        "foot": 369.3108098147608,
+        "top": 161.08823308320706,
+        "inView": true
+      },
+      "pixelRatio": 0.908,
+      "changed": {
+        "natural": {
+          "over16": 5374,
+          "over8": 6471,
+          "over32": 2449,
+          "css": 6521,
+          "box": [534.3, 165.2, 233.5, 185.1]
+        },
+        "patrol": {
+          "over16": 774,
+          "over8": 788,
+          "over32": 725,
+          "css": 939,
+          "box": [609.2, 289.7, 50.7, 57.3]
+        },
+        "both": {
+          "over16": 5705,
+          "over8": 6645,
+          "over32": 3033,
+          "css": 6923,
+          "box": [534.3, 165.2, 233.5, 185.1]
+        }
+      },
+      "crown": {
+        "pixels": 5362,
+        "css": 6506,
+        "neighbours": 1,
+        "unmarked": [33.1, -2.5, -9.3],
+        "natural": [23.7, -2.0, -6.9],
+        "drop": -9.4
+      },
+      "hidden": {
+        "crownWithoutSkier": 5362,
+        "bySkier": 0.0,
+        "byDisplay": 0.02
+      },
+      "patrol": {
+        "bright": 457,
+        "box": [609.2, 289.7, 50.7, 57.3],
+        "colour": [216, 53, 163],
+        "behind": [94, 108, 121],
+        "deltaE": {
+          "normal": 29.1,
+          "protan": 14.0,
+          "deutan": 11.7,
+          "tritan": 30.4
+        }
+      }
+    },
+    {
+      "name": "full-desktop-q0-1382-40",
+      "device": "desktop",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 40,
+      "d": 1342.205898275384,
+      "x": -7.071277569666454,
+      "speed": 29.186895076325992,
+      "distance": 39.794101724615984,
+      "camera": 44.479125139482996,
+      "canvas": [1162, 653],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1981.9389670524533,
+        "threshold": 0.48802426682601807,
+        "cloud": 0.5524192347114458,
+        "snowfall": 0.10098422237783392,
+        "fog": 0.566923883393038,
+        "gusts": 0.5366934149405808,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0024591272553039457
+      },
+      "frozen": true,
+      "place": {
+        "x": 665.6819524666171,
+        "foot": 355.059696886213,
+        "top": 219.07369530584805,
+        "inView": true
+      },
+      "pixelRatio": 0.908,
+      "changed": {
+        "natural": {
+          "over16": 2037,
+          "over8": 2529,
+          "over32": 842,
+          "css": 2472,
+          "box": [618.0, 221.4, 127.8, 116.8]
+        },
+        "patrol": {
+          "over16": 328,
+          "over8": 336,
+          "over32": 312,
+          "css": 398,
+          "box": [646.6, 300.7, 30.8, 36.4]
+        },
+        "both": {
+          "over16": 2171,
+          "over8": 2560,
+          "over32": 1094,
+          "css": 2634,
+          "box": [618.0, 221.4, 127.8, 116.8]
+        }
+      },
+      "crown": {
+        "pixels": 2223,
+        "css": 2697,
+        "neighbours": 2,
+        "unmarked": [37.9, -3.0, -7.9],
+        "natural": [28.9, -2.3, -6.2],
+        "drop": -9.0,
+        "neighbourL": [33.5, 57.9],
+        "spread": 17.25,
+        "difference": -16.7,
+        "ratio": -1.0,
+        "unmarkedRatio": -0.4
+      },
+      "hidden": {
+        "crownWithoutSkier": 2223,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 194,
+        "box": [646.6, 300.7, 30.8, 36.4],
+        "colour": [203, 53, 156],
+        "behind": [80, 94, 104],
+        "deltaE": {
+          "normal": 27.2,
+          "protan": 14.9,
+          "deutan": 14.3,
+          "tritan": 29.3
+        }
+      }
+    },
+    {
+      "name": "full-desktop-q0-1382-60",
+      "device": "desktop",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 60,
+      "d": 1322.2596054112382,
+      "x": -8.52624127410331,
+      "speed": 30.63921665595651,
+      "distance": 59.740394588761774,
+      "camera": 64.41430056989795,
+      "canvas": [1162, 653],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1980.7170293973868,
+        "threshold": 0.46976221633478976,
+        "cloud": 0.5823570224019841,
+        "snowfall": 0.20924585742186236,
+        "fog": 0.6625411904207372,
+        "gusts": 0.5760017561311637,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0032390236542298584
+      },
+      "frozen": true,
+      "place": {
+        "x": 722.8239007649928,
+        "foot": 332.3087391280459,
+        "top": 238.1863519422307,
+        "inView": true
+      },
+      "pixelRatio": 0.908,
+      "changed": {
+        "natural": {
+          "over16": 125,
+          "over8": 192,
+          "over32": 40,
+          "css": 152,
+          "box": [721.5, 245.6, 56.2, 71.6]
+        },
+        "patrol": {
+          "over16": 4,
+          "over8": 4,
+          "over32": 4,
+          "css": 5,
+          "box": [731.4, 294.1, 2.2, 3.3]
+        },
+        "both": {
+          "over16": 127,
+          "over8": 192,
+          "over32": 43,
+          "css": 154,
+          "box": [721.5, 245.6, 56.2, 71.6]
+        }
+      },
+      "crown": {
+        "pixels": 163,
+        "css": 198,
+        "neighbours": 2,
+        "unmarked": [42.7, -2.8, -9.0],
+        "natural": [36.3, -2.2, -7.6],
+        "drop": -6.4,
+        "neighbourL": [36.4, 38.0],
+        "spread": 1.11,
+        "difference": -0.9,
+        "ratio": -0.8,
+        "unmarkedRatio": 5.0
+      },
+      "hidden": {
+        "crownWithoutSkier": 177,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 3,
+        "box": [731.4, 294.1, 2.2, 3.3],
+        "colour": [193, 61, 154],
+        "behind": [74, 88, 99],
+        "deltaE": {
+          "normal": 27.9,
+          "protan": 14.3,
+          "deutan": 15.1,
+          "tritan": 30.0
+        }
+      }
+    },
+    {
+      "name": "full-desktop-q0-1382-80",
+      "device": "desktop",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 80,
+      "d": 1302.1205841835124,
+      "x": -8.29790982202791,
+      "speed": 31.117060516744868,
+      "distance": 79.87941581648761,
+      "camera": 84.45683988741237,
+      "canvas": [1162, 653],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1979.8959048469285,
+        "threshold": 0.451816370786293,
+        "cloud": 0.6117764413339459,
+        "snowfall": 0.3580801786938574,
+        "fog": 0.7341536792949335,
+        "gusts": 0.6344939943074858,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.003935474415058394
+      },
+      "frozen": true,
+      "place": {
+        "x": 709.5821571437555,
+        "foot": 296.54557040154947,
+        "top": 224.51394270051654,
+        "inView": true
+      },
+      "pixelRatio": 0.908,
+      "changed": {
+        "natural": {
+          "over16": 79,
+          "over8": 109,
+          "over32": 7,
+          "css": 96,
+          "box": [709.4, 224.7, 8.8, 38.6]
+        },
+        "patrol": {
+          "over16": 0,
+          "over8": 0,
+          "over32": 0,
+          "css": 0,
+          "box": null
+        },
+        "both": {
+          "over16": 79,
+          "over8": 109,
+          "over32": 7,
+          "css": 96,
+          "box": [709.4, 224.7, 8.8, 38.6]
+        }
+      },
+      "crown": {
+        "pixels": 114,
+        "css": 138,
+        "neighbours": 4,
+        "unmarked": [53.1, -2.4, -9.2],
+        "natural": [45.9, -1.8, -8.2],
+        "drop": -7.2,
+        "neighbourL": [34.6, 41.1, 41.5, 46.6],
+        "spread": 4.94,
+        "difference": 5.0,
+        "ratio": 1.0,
+        "unmarkedRatio": 2.5
+      },
+      "hidden": {
+        "crownWithoutSkier": 118,
+        "bySkier": 0.0,
+        "byDisplay": 0.65
+      },
+      "patrol": {
+        "bright": 0,
+        "box": null
+      }
+    },
+    {
+      "name": "full-desktop-q0-1669-15",
+      "device": "desktop",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 15,
+      "d": 1654.2377204536274,
+      "x": -5.199882603693934,
+      "speed": 23.85365639212957,
+      "distance": 14.76227954637261,
+      "camera": 19.932204838249927,
+      "canvas": [1162, 653],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2043.8597491355051,
+        "threshold": 0.518515885881299,
+        "cloud": 0.5024329739650836,
+        "snowfall": 0.03934087195690704,
+        "fog": 0.025,
+        "gusts": 0.46399537166692023,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004666302057350061
+      },
+      "frozen": true,
+      "place": {
+        "x": 823.2224681775799,
+        "foot": 371.3947940972282,
+        "top": -74.22306021715734,
+        "inView": true
+      },
+      "pixelRatio": 0.908,
+      "changed": {
+        "natural": {
+          "over16": 14038,
+          "over8": 17540,
+          "over32": 5492,
+          "css": 17034,
+          "box": [648.8, 0.0, 333.8, 362.4]
+        },
+        "patrol": {
+          "over16": 1983,
+          "over8": 1983,
+          "over32": 1976,
+          "css": 2406,
+          "box": [835.0, 268.8, 87.0, 92.5]
+        },
+        "both": {
+          "over16": 15791,
+          "over8": 19293,
+          "over32": 7262,
+          "css": 19161,
+          "box": [648.8, 0.0, 333.8, 362.4]
+        }
+      },
+      "crown": {
+        "pixels": 14024,
+        "css": 17017,
+        "neighbours": 1,
+        "unmarked": [25.8, -3.5, -5.6],
+        "natural": [16.8, -2.6, -4.5],
+        "drop": -9.0
+      },
+      "hidden": {
+        "crownWithoutSkier": 14024,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 1121,
+        "box": [835.0, 268.8, 87.0, 92.5],
+        "colour": [224, 51, 166],
+        "behind": [168, 181, 199],
+        "deltaE": {
+          "normal": 34.5,
+          "protan": 27.9,
+          "deutan": 13.1,
+          "tritan": 34.4
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-desktop-q0-1669-25",
+      "device": "desktop",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 25,
+      "d": 1644.0455073121198,
+      "x": -3.949955423046636,
+      "speed": 22.848349872552653,
+      "distance": 24.954492687880247,
+      "camera": 29.572529161645413,
+      "canvas": [1162, 653],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2040.988632354281,
+        "threshold": 0.5281015543211076,
+        "cloud": 0.4867187634080203,
+        "snowfall": 0.03609558377685196,
+        "fog": 0.025,
+        "gusts": 0.47104444988495836,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004647479385905742
+      },
+      "frozen": true,
+      "place": {
+        "x": 761.5273475373024,
+        "foot": 343.8721337049105,
+        "top": 64.57592642443191,
+        "inView": true
+      },
+      "pixelRatio": 0.908,
+      "changed": {
+        "natural": {
+          "over16": 5981,
+          "over8": 7358,
+          "over32": 2337,
+          "css": 7257,
+          "box": [640.0, 70.5, 215.9, 262.2]
+        },
+        "patrol": {
+          "over16": 787,
+          "over8": 794,
+          "over32": 748,
+          "css": 955,
+          "box": [752.4, 274.3, 51.8, 58.4]
+        },
+        "both": {
+          "over16": 6688,
+          "over8": 7984,
+          "over32": 3010,
+          "css": 8115,
+          "box": [640.0, 70.5, 215.9, 262.2]
+        }
+      },
+      "crown": {
+        "pixels": 6087,
+        "css": 7386,
+        "neighbours": 2,
+        "unmarked": [28.1, -3.4, -6.2],
+        "natural": [19.0, -2.6, -5.0],
+        "drop": -9.1,
+        "neighbourL": [30.3, 35.9],
+        "spread": 3.97,
+        "difference": -14.1,
+        "ratio": -3.6,
+        "unmarkedRatio": -1.2
+      },
+      "hidden": {
+        "crownWithoutSkier": 6087,
+        "bySkier": 0.0,
+        "byDisplay": 0.06
+      },
+      "patrol": {
+        "bright": 446,
+        "box": [752.4, 274.3, 51.8, 58.4],
+        "colour": [220, 57, 167],
+        "behind": [165, 172, 184],
+        "deltaE": {
+          "normal": 31.4,
+          "protan": 26.6,
+          "deutan": 12.5,
+          "tritan": 27.5
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-desktop-q0-1669-40",
+      "device": "desktop",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 40,
+      "d": 1629.1063052622671,
+      "x": -4.7565025061485295,
+      "speed": 20.331265429890053,
+      "distance": 39.89369473773286,
+      "camera": 44.524543871908385,
+      "canvas": [1162, 653],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2036.8263903617662,
+        "threshold": 0.5412326359628424,
+        "cloud": 0.465192400060914,
+        "snowfall": 0.031728481889985866,
+        "fog": 0.025,
+        "gusts": 0.48113968179982786,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.00046221501949619186
+      },
+      "frozen": true,
+      "place": {
+        "x": 734.0494048787458,
+        "foot": 315.071266055992,
+        "top": 133.92148333451973,
+        "inView": true
+      },
+      "pixelRatio": 0.908,
+      "changed": {
+        "natural": {
+          "over16": 2420,
+          "over8": 3045,
+          "over32": 1001,
+          "css": 2936,
+          "box": [652.1, 136.6, 141.0, 167.4]
+        },
+        "patrol": {
+          "over16": 328,
+          "over8": 333,
+          "over32": 312,
+          "css": 398,
+          "box": [724.8, 267.7, 31.9, 36.4]
+        },
+        "both": {
+          "over16": 2709,
+          "over8": 3306,
+          "over32": 1274,
+          "css": 3287,
+          "box": [652.1, 136.6, 141.0, 167.4]
+        }
+      },
+      "crown": {
+        "pixels": 2527,
+        "css": 3066,
+        "neighbours": 2,
+        "unmarked": [29.6, -3.4, -6.5],
+        "natural": [20.7, -2.5, -5.4],
+        "drop": -8.9,
+        "neighbourL": [30.9, 37.6],
+        "spread": 4.74,
+        "difference": -13.5,
+        "ratio": -2.9,
+        "unmarkedRatio": -1.0
+      },
+      "hidden": {
+        "crownWithoutSkier": 2529,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 192,
+        "box": [724.8, 267.7, 31.9, 36.4],
+        "colour": [215, 65, 168],
+        "behind": [174, 180, 189],
+        "deltaE": {
+          "normal": 31.4,
+          "protan": 28.0,
+          "deutan": 15.3,
+          "tritan": 26.7
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-desktop-q0-1669-60",
+      "device": "desktop",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 60,
+      "d": 1609.0419611562368,
+      "x": -8.767432164487008,
+      "speed": 15.540782450991912,
+      "distance": 59.958038843763234,
+      "camera": 65.07497430777526,
+      "canvas": [1162, 653],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2031.3415300674596,
+        "threshold": 0.5568616502891132,
+        "cloud": 0.43957106509981453,
+        "snowfall": 0.02668932820088321,
+        "fog": 0.025,
+        "gusts": 0.4941648284900597,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004592923103565123
+      },
+      "frozen": true,
+      "place": {
+        "x": 843.7905290844187,
+        "foot": 301.9426868445316,
+        "top": 174.23103690814264,
+        "inView": true
+      },
+      "pixelRatio": 0.908,
+      "changed": {
+        "natural": {
+          "over16": 1300,
+          "over8": 1570,
+          "over32": 568,
+          "css": 1577,
+          "box": [787.6, 175.1, 96.9, 119.0]
+        },
+        "patrol": {
+          "over16": 178,
+          "over8": 180,
+          "over32": 173,
+          "css": 216,
+          "box": [839.4, 268.8, 24.2, 25.3]
+        },
+        "both": {
+          "over16": 1457,
+          "over8": 1708,
+          "over32": 717,
+          "css": 1768,
+          "box": [787.6, 175.1, 96.9, 119.0]
+        }
+      },
+      "crown": {
+        "pixels": 1312,
+        "css": 1592,
+        "neighbours": 3,
+        "unmarked": [33.9, -3.7, -5.9],
+        "natural": [24.5, -2.7, -5.0],
+        "drop": -9.5,
+        "neighbourL": [30.3, 34.7, 39.5],
+        "spread": 4.62,
+        "difference": -10.3,
+        "ratio": -2.2,
+        "unmarkedRatio": -0.2
+      },
+      "hidden": {
+        "crownWithoutSkier": 1313,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 105,
+        "box": [839.4, 268.8, 24.2, 25.3],
+        "colour": [212, 75, 170],
+        "behind": [190, 198, 211],
+        "deltaE": {
+          "normal": 33.4,
+          "protan": 29.7,
+          "deutan": 18.4,
+          "tritan": 30.5
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-desktop-q0-1669-80",
+      "device": "desktop",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 80,
+      "d": 1589.04587896133,
+      "x": -9.002446809712682,
+      "speed": 24.414085040866265,
+      "distance": 79.95412103867011,
+      "camera": 85.10937423615324,
+      "canvas": [1162, 653],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2026.0214652829022,
+        "threshold": 0.5697999206524423,
+        "cloud": 0.4183607858156684,
+        "snowfall": 0.022726213314043474,
+        "fog": 0.025,
+        "gusts": 0.5062533322603384,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004569937037221453
+      },
+      "frozen": true,
+      "place": {
+        "x": 819.5277990235202,
+        "foot": 293.0540925957946,
+        "top": 202.4027223688819,
+        "inView": true
+      },
+      "pixelRatio": 0.908,
+      "changed": {
+        "natural": {
+          "over16": 207,
+          "over8": 247,
+          "over32": 147,
+          "css": 251,
+          "box": [787.6, 217.0, 56.2, 71.6]
+        },
+        "patrol": {
+          "over16": 106,
+          "over8": 107,
+          "over32": 103,
+          "css": 129,
+          "box": [814.0, 269.9, 17.6, 18.7]
+        },
+        "both": {
+          "over16": 294,
+          "over8": 329,
+          "over32": 234,
+          "css": 357,
+          "box": [787.6, 217.0, 56.2, 71.6]
+        }
+      },
+      "crown": {
+        "pixels": 113,
+        "css": 137,
+        "neighbours": 4,
+        "unmarked": [32.3, -1.5, -3.5],
+        "natural": [25.1, -1.3, -3.7],
+        "drop": -7.2,
+        "neighbourL": [30.1, 34.6, 36.9, 34.1],
+        "spread": 2.81,
+        "difference": -8.8,
+        "ratio": -3.1,
+        "unmarkedRatio": -0.6
+      },
+      "hidden": {
+        "crownWithoutSkier": 117,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 59,
+        "box": [814.0, 269.9, 17.6, 18.7],
+        "colour": [205, 80, 168],
+        "behind": [190, 198, 211],
+        "deltaE": {
+          "normal": 32.8,
+          "protan": 29.2,
+          "deutan": 18.9,
+          "tritan": 30.5
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-desktop-q2-1382-15",
+      "device": "desktop",
+      "quality": 2,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 15,
+      "d": 1367.0829808022097,
+      "x": -7.002363347642767,
+      "speed": 28.188764883916466,
+      "distance": 14.917019197790296,
+      "camera": 19.497767413314186,
+      "canvas": [2048, 1152],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1984.0231237367818,
+        "threshold": 0.5106434833321339,
+        "cloud": 0.5153385519145345,
+        "snowfall": 0.0565322520276622,
+        "fog": 0.4192798246749966,
+        "gusts": 0.5305899598584369,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0015451416915909688
+      },
+      "frozen": true,
+      "place": {
+        "x": 675.2168647614695,
+        "foot": 390.18713474345327,
+        "top": 69.45160864922185,
+        "inView": true
+      },
+      "pixelRatio": 1.6,
+      "changed": {
+        "natural": {
+          "over16": 41772,
+          "over8": 48152,
+          "over32": 22035,
+          "css": 16317,
+          "box": [505.6, 77.5, 361.2, 296.2]
+        },
+        "patrol": {
+          "over16": 5099,
+          "over8": 5163,
+          "over32": 4765,
+          "css": 1992,
+          "box": [623.8, 273.8, 80.6, 93.1]
+        },
+        "both": {
+          "over16": 43531,
+          "over8": 49090,
+          "over32": 25463,
+          "css": 17004,
+          "box": [505.6, 77.5, 361.2, 296.2]
+        }
+      },
+      "crown": {
+        "pixels": 39314,
+        "css": 15357,
+        "neighbours": 4,
+        "unmarked": [32.4, -2.3, -9.6],
+        "natural": [22.1, -1.9, -7.1],
+        "drop": -10.3,
+        "neighbourL": [45.9, 41.8, 58.3, 57.0],
+        "spread": 8.18,
+        "difference": -28.6,
+        "ratio": -3.5,
+        "unmarkedRatio": -2.2
+      },
+      "hidden": {
+        "crownWithoutSkier": 39826,
+        "bySkier": 0.01,
+        "byDisplay": 0.13
+      },
+      "patrol": {
+        "bright": 2940,
+        "box": [623.8, 273.8, 80.6, 93.1],
+        "colour": [225, 48, 167],
+        "behind": [75, 92, 105],
+        "deltaE": {
+          "normal": 33.1,
+          "protan": 15.1,
+          "deutan": 19.4,
+          "tritan": 36.8
+        }
+      }
+    },
+    {
+      "name": "full-desktop-q2-1382-25",
+      "device": "desktop",
+      "quality": 2,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 25,
+      "d": 1357.1968979267037,
+      "x": -5.664843612131423,
+      "speed": 27.837165993349156,
+      "distance": 24.80310207329626,
+      "camera": 29.490220368034326,
+      "canvas": [2048, 1152],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1983.121292696487,
+        "threshold": 0.5017354852830876,
+        "cloud": 0.5299418274047745,
+        "snowfall": 0.06178181925231903,
+        "fog": 0.4809785516343294,
+        "gusts": 0.5271899376569302,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0018870096946731146
+      },
+      "frozen": true,
+      "place": {
+        "x": 645.2374937933589,
+        "foot": 369.3108098147608,
+        "top": 161.08823308320706,
+        "inView": true
+      },
+      "pixelRatio": 1.6,
+      "changed": {
+        "natural": {
+          "over16": 15938,
+          "over8": 19506,
+          "over32": 7443,
+          "css": 6226,
+          "box": [534.4, 165.6, 232.5, 185.0]
+        },
+        "patrol": {
+          "over16": 2286,
+          "over8": 2319,
+          "over32": 2143,
+          "css": 893,
+          "box": [610.0, 289.4, 49.4, 58.1]
+        },
+        "both": {
+          "over16": 16945,
+          "over8": 20011,
+          "over32": 9146,
+          "css": 6619,
+          "box": [534.4, 165.6, 232.5, 185.0]
+        }
+      },
+      "crown": {
+        "pixels": 16481,
+        "css": 6438,
+        "neighbours": 2,
+        "unmarked": [32.5, -2.4, -9.3],
+        "natural": [23.1, -2.0, -6.9],
+        "drop": -9.4,
+        "neighbourL": [46.7, 59.0],
+        "spread": 8.71,
+        "difference": -29.8,
+        "ratio": -3.4,
+        "unmarkedRatio": -2.3
+      },
+      "hidden": {
+        "crownWithoutSkier": 16481,
+        "bySkier": 0.0,
+        "byDisplay": 0.02
+      },
+      "patrol": {
+        "bright": 1344,
+        "box": [610.0, 289.4, 49.4, 58.1],
+        "colour": [223, 49, 166],
+        "behind": [92, 106, 118],
+        "deltaE": {
+          "normal": 30.3,
+          "protan": 14.2,
+          "deutan": 13.7,
+          "tritan": 31.4
+        }
+      }
+    },
+    {
+      "name": "full-desktop-q2-1382-40",
+      "device": "desktop",
+      "quality": 2,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 40,
+      "d": 1342.205898275384,
+      "x": -7.071277569666454,
+      "speed": 29.186895076325992,
+      "distance": 39.794101724615984,
+      "camera": 44.479125139482996,
+      "canvas": [2048, 1152],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1981.9389670524533,
+        "threshold": 0.48802426682601807,
+        "cloud": 0.5524192347114458,
+        "snowfall": 0.10098422237783392,
+        "fog": 0.566923883393038,
+        "gusts": 0.5366934149405808,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0024591272553039457
+      },
+      "frozen": true,
+      "place": {
+        "x": 665.6819524666171,
+        "foot": 355.059696886213,
+        "top": 219.07369530584805,
+        "inView": true
+      },
+      "pixelRatio": 1.6,
+      "changed": {
+        "natural": {
+          "over16": 6011,
+          "over8": 7649,
+          "over32": 2601,
+          "css": 2348,
+          "box": [618.1, 221.2, 128.1, 116.9]
+        },
+        "patrol": {
+          "over16": 957,
+          "over8": 968,
+          "over32": 919,
+          "css": 374,
+          "box": [646.2, 301.2, 31.2, 36.2]
+        },
+        "both": {
+          "over16": 6420,
+          "over8": 7761,
+          "over32": 3361,
+          "css": 2508,
+          "box": [618.1, 221.2, 128.1, 116.9]
+        }
+      },
+      "crown": {
+        "pixels": 6861,
+        "css": 2680,
+        "neighbours": 2,
+        "unmarked": [37.4, -3.0, -7.8],
+        "natural": [28.4, -2.3, -6.2],
+        "drop": -9.0,
+        "neighbourL": [33.1, 55.5],
+        "spread": 15.8,
+        "difference": -15.9,
+        "ratio": -1.0,
+        "unmarkedRatio": -0.4
+      },
+      "hidden": {
+        "crownWithoutSkier": 6861,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 556,
+        "box": [646.2, 301.2, 31.2, 36.2],
+        "colour": [215, 50, 162],
+        "behind": [79, 93, 102],
+        "deltaE": {
+          "normal": 29.2,
+          "protan": 15.7,
+          "deutan": 17.2,
+          "tritan": 30.8
+        }
+      }
+    },
+    {
+      "name": "full-desktop-q2-1382-60",
+      "device": "desktop",
+      "quality": 2,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 60,
+      "d": 1322.2596054112382,
+      "x": -8.52624127410331,
+      "speed": 30.63921665595651,
+      "distance": 59.740394588761774,
+      "camera": 64.41430056989795,
+      "canvas": [2048, 1152],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1980.7170293973868,
+        "threshold": 0.46976221633478976,
+        "cloud": 0.5823570224019841,
+        "snowfall": 0.20924585742186236,
+        "fog": 0.6625411904207372,
+        "gusts": 0.5760017561311637,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0032390236542298584
+      },
+      "frozen": true,
+      "place": {
+        "x": 722.8239007649928,
+        "foot": 332.3087391280459,
+        "top": 238.1863519422307,
+        "inView": true
+      },
+      "pixelRatio": 1.6,
+      "changed": {
+        "natural": {
+          "over16": 377,
+          "over8": 552,
+          "over32": 117,
+          "css": 147,
+          "box": [721.9, 245.6, 56.2, 71.9]
+        },
+        "patrol": {
+          "over16": 12,
+          "over8": 12,
+          "over32": 12,
+          "css": 5,
+          "box": [730.6, 294.4, 2.5, 3.1]
+        },
+        "both": {
+          "over16": 382,
+          "over8": 553,
+          "over32": 125,
+          "css": 149,
+          "box": [721.9, 245.6, 56.2, 71.9]
+        }
+      },
+      "crown": {
+        "pixels": 499,
+        "css": 195,
+        "neighbours": 2,
+        "unmarked": [42.3, -2.5, -8.9],
+        "natural": [35.5, -1.9, -7.4],
+        "drop": -6.7,
+        "neighbourL": [35.6, 37.5],
+        "spread": 1.37,
+        "difference": -1.0,
+        "ratio": -0.8,
+        "unmarkedRatio": 4.2
+      },
+      "hidden": {
+        "crownWithoutSkier": 516,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 7,
+        "box": [730.6, 294.4, 2.5, 3.1],
+        "colour": [220, 59, 171],
+        "behind": [84, 99, 113],
+        "deltaE": {
+          "normal": 31.2,
+          "protan": 14.3,
+          "deutan": 16.9,
+          "tritan": 33.4
+        }
+      }
+    },
+    {
+      "name": "full-desktop-q2-1382-80",
+      "device": "desktop",
+      "quality": 2,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 80,
+      "d": 1302.1205841835124,
+      "x": -8.29790982202791,
+      "speed": 31.117060516744868,
+      "distance": 79.87941581648761,
+      "camera": 84.45683988741237,
+      "canvas": [2048, 1152],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1979.8959048469285,
+        "threshold": 0.451816370786293,
+        "cloud": 0.6117764413339459,
+        "snowfall": 0.3580801786938574,
+        "fog": 0.7341536792949335,
+        "gusts": 0.6344939943074858,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.003935474415058394
+      },
+      "frozen": true,
+      "place": {
+        "x": 709.5821571437555,
+        "foot": 296.54557040154947,
+        "top": 224.51394270051654,
+        "inView": true
+      },
+      "pixelRatio": 1.6,
+      "changed": {
+        "natural": {
+          "over16": 222,
+          "over8": 331,
+          "over32": 37,
+          "css": 87,
+          "box": [708.8, 225.6, 10.6, 38.8]
+        },
+        "patrol": {
+          "over16": 0,
+          "over8": 0,
+          "over32": 0,
+          "css": 0,
+          "box": null
+        },
+        "both": {
+          "over16": 222,
+          "over8": 331,
+          "over32": 37,
+          "css": 87,
+          "box": [708.8, 225.6, 10.6, 38.8]
+        }
+      },
+      "crown": {
+        "pixels": 352,
+        "css": 137,
+        "neighbours": 4,
+        "unmarked": [53.2, -2.5, -9.3],
+        "natural": [45.9, -1.9, -8.3],
+        "drop": -7.3,
+        "neighbourL": [34.4, 40.9, 40.7, 46.4],
+        "spread": 4.89,
+        "difference": 5.3,
+        "ratio": 1.1,
+        "unmarkedRatio": 2.6
+      },
+      "hidden": {
+        "crownWithoutSkier": 360,
+        "bySkier": 0.0,
+        "byDisplay": 0.66
+      },
+      "patrol": {
+        "bright": 0,
+        "box": null
+      }
+    },
+    {
+      "name": "full-desktop-q2-1669-15",
+      "device": "desktop",
+      "quality": 2,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 15,
+      "d": 1654.2377204536274,
+      "x": -5.199882603693934,
+      "speed": 23.85365639212957,
+      "distance": 14.76227954637261,
+      "camera": 19.932204838249927,
+      "canvas": [2048, 1152],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2043.8597491355051,
+        "threshold": 0.518515885881299,
+        "cloud": 0.5024329739650836,
+        "snowfall": 0.03934087195690704,
+        "fog": 0.025,
+        "gusts": 0.46399537166692023,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004666302057350061
+      },
+      "frozen": true,
+      "place": {
+        "x": 823.2224681775799,
+        "foot": 371.3947940972282,
+        "top": -74.22306021715734,
+        "inView": true
+      },
+      "pixelRatio": 1.6,
+      "changed": {
+        "natural": {
+          "over16": 41558,
+          "over8": 53351,
+          "over32": 16433,
+          "css": 16234,
+          "box": [649.4, 0.0, 333.8, 362.5]
+        },
+        "patrol": {
+          "over16": 5981,
+          "over8": 5981,
+          "over32": 5962,
+          "css": 2336,
+          "box": [835.0, 269.4, 86.9, 92.5]
+        },
+        "both": {
+          "over16": 46931,
+          "over8": 58724,
+          "over32": 21828,
+          "css": 18332,
+          "box": [649.4, 0.0, 333.8, 362.5]
+        }
+      },
+      "crown": {
+        "pixels": 43117,
+        "css": 16843,
+        "neighbours": 1,
+        "unmarked": [25.2, -3.5, -5.4],
+        "natural": [16.2, -2.6, -4.3],
+        "drop": -9.0
+      },
+      "hidden": {
+        "crownWithoutSkier": 43117,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 3373,
+        "box": [835.0, 269.4, 86.9, 92.5],
+        "colour": [228, 48, 167],
+        "behind": [158, 172, 189],
+        "deltaE": {
+          "normal": 33.5,
+          "protan": 25.7,
+          "deutan": 10.0,
+          "tritan": 33.6
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-desktop-q2-1669-25",
+      "device": "desktop",
+      "quality": 2,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 25,
+      "d": 1644.0455073121198,
+      "x": -3.949955423046636,
+      "speed": 22.848349872552653,
+      "distance": 24.954492687880247,
+      "camera": 29.572529161645413,
+      "canvas": [2048, 1152],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2040.988632354281,
+        "threshold": 0.5281015543211076,
+        "cloud": 0.4867187634080203,
+        "snowfall": 0.03609558377685196,
+        "fog": 0.025,
+        "gusts": 0.47104444988495836,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004647479385905742
+      },
+      "frozen": true,
+      "place": {
+        "x": 761.5273475373024,
+        "foot": 343.8721337049105,
+        "top": 64.57592642443191,
+        "inView": true
+      },
+      "pixelRatio": 1.6,
+      "changed": {
+        "natural": {
+          "over16": 17749,
+          "over8": 22397,
+          "over32": 6988,
+          "css": 6933,
+          "box": [640.0, 70.6, 215.6, 262.5]
+        },
+        "patrol": {
+          "over16": 2326,
+          "over8": 2347,
+          "over32": 2210,
+          "css": 909,
+          "box": [752.5, 275.0, 51.2, 57.5]
+        },
+        "both": {
+          "over16": 19861,
+          "over8": 24280,
+          "over32": 9017,
+          "css": 7758,
+          "box": [640.0, 70.6, 215.6, 262.5]
+        }
+      },
+      "crown": {
+        "pixels": 18675,
+        "css": 7295,
+        "neighbours": 2,
+        "unmarked": [27.3, -3.4, -6.0],
+        "natural": [18.1, -2.6, -4.9],
+        "drop": -9.2,
+        "neighbourL": [30.0, 34.2],
+        "spread": 2.97,
+        "difference": -14.0,
+        "ratio": -4.7,
+        "unmarkedRatio": -1.6
+      },
+      "hidden": {
+        "crownWithoutSkier": 18675,
+        "bySkier": 0.0,
+        "byDisplay": 0.06
+      },
+      "patrol": {
+        "bright": 1327,
+        "box": [752.5, 275.0, 51.2, 57.5],
+        "colour": [225, 52, 168],
+        "behind": [165, 171, 183],
+        "deltaE": {
+          "normal": 31.6,
+          "protan": 26.6,
+          "deutan": 11.7,
+          "tritan": 27.6
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-desktop-q2-1669-40",
+      "device": "desktop",
+      "quality": 2,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 40,
+      "d": 1629.1063052622671,
+      "x": -4.7565025061485295,
+      "speed": 20.331265429890053,
+      "distance": 39.89369473773286,
+      "camera": 44.524543871908385,
+      "canvas": [2048, 1152],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2036.8263903617662,
+        "threshold": 0.5412326359628424,
+        "cloud": 0.465192400060914,
+        "snowfall": 0.031728481889985866,
+        "fog": 0.025,
+        "gusts": 0.48113968179982786,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.00046221501949619186
+      },
+      "frozen": true,
+      "place": {
+        "x": 734.0494048787458,
+        "foot": 315.071266055992,
+        "top": 133.92148333451973,
+        "inView": true
+      },
+      "pixelRatio": 1.6,
+      "changed": {
+        "natural": {
+          "over16": 7118,
+          "over8": 9168,
+          "over32": 3001,
+          "css": 2780,
+          "box": [651.9, 136.9, 140.0, 167.5]
+        },
+        "patrol": {
+          "over16": 969,
+          "over8": 977,
+          "over32": 905,
+          "css": 379,
+          "box": [724.4, 268.1, 31.9, 36.2]
+        },
+        "both": {
+          "over16": 7993,
+          "over8": 9949,
+          "over32": 3812,
+          "css": 3122,
+          "box": [651.9, 136.9, 140.0, 167.5]
+        }
+      },
+      "crown": {
+        "pixels": 7645,
+        "css": 2986,
+        "neighbours": 2,
+        "unmarked": [28.7, -3.4, -6.4],
+        "natural": [19.6, -2.5, -5.2],
+        "drop": -9.1,
+        "neighbourL": [30.6, 35.5],
+        "spread": 3.47,
+        "difference": -13.4,
+        "ratio": -3.9,
+        "unmarkedRatio": -1.3
+      },
+      "hidden": {
+        "crownWithoutSkier": 7646,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 555,
+        "box": [724.4, 268.1, 31.9, 36.2],
+        "colour": [220, 58, 167],
+        "behind": [174, 179, 189],
+        "deltaE": {
+          "normal": 31.9,
+          "protan": 28.7,
+          "deutan": 14.9,
+          "tritan": 26.9
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-desktop-q2-1669-60",
+      "device": "desktop",
+      "quality": 2,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 60,
+      "d": 1609.0419611562368,
+      "x": -8.767432164487008,
+      "speed": 15.540782450991912,
+      "distance": 59.958038843763234,
+      "camera": 65.07497430777526,
+      "canvas": [2048, 1152],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2031.3415300674596,
+        "threshold": 0.5568616502891132,
+        "cloud": 0.43957106509981453,
+        "snowfall": 0.02668932820088321,
+        "fog": 0.025,
+        "gusts": 0.4941648284900597,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004592923103565123
+      },
+      "frozen": true,
+      "place": {
+        "x": 843.7905290844187,
+        "foot": 301.9426868445316,
+        "top": 174.23103690814264,
+        "inView": true
+      },
+      "pixelRatio": 1.6,
+      "changed": {
+        "natural": {
+          "over16": 3889,
+          "over8": 4754,
+          "over32": 1712,
+          "css": 1519,
+          "box": [786.9, 175.6, 96.9, 119.4]
+        },
+        "patrol": {
+          "over16": 501,
+          "over8": 505,
+          "over32": 477,
+          "css": 196,
+          "box": [838.8, 268.8, 24.4, 25.6]
+        },
+        "both": {
+          "over16": 4343,
+          "over8": 5155,
+          "over32": 2138,
+          "css": 1696,
+          "box": [786.9, 175.6, 96.9, 119.4]
+        }
+      },
+      "crown": {
+        "pixels": 4001,
+        "css": 1563,
+        "neighbours": 3,
+        "unmarked": [33.1, -3.7, -5.8],
+        "natural": [23.5, -2.8, -4.9],
+        "drop": -9.6,
+        "neighbourL": [29.4, 34.1, 38.4],
+        "spread": 4.5,
+        "difference": -10.5,
+        "ratio": -2.3,
+        "unmarkedRatio": -0.2
+      },
+      "hidden": {
+        "crownWithoutSkier": 4001,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 283,
+        "box": [838.8, 268.8, 24.4, 25.6],
+        "colour": [220, 63, 169],
+        "behind": [190, 198, 211],
+        "deltaE": {
+          "normal": 34.5,
+          "protan": 31.0,
+          "deutan": 18.0,
+          "tritan": 31.2
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-desktop-q2-1669-80",
+      "device": "desktop",
+      "quality": 2,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 80,
+      "d": 1589.04587896133,
+      "x": -9.002446809712682,
+      "speed": 24.414085040866265,
+      "distance": 79.95412103867011,
+      "camera": 85.10937423615324,
+      "canvas": [2048, 1152],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2026.0214652829022,
+        "threshold": 0.5697999206524423,
+        "cloud": 0.4183607858156684,
+        "snowfall": 0.022726213314043474,
+        "fog": 0.025,
+        "gusts": 0.5062533322603384,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004569937037221453
+      },
+      "frozen": true,
+      "place": {
+        "x": 819.5277990235202,
+        "foot": 293.0540925957946,
+        "top": 202.4027223688819,
+        "inView": true
+      },
+      "pixelRatio": 1.6,
+      "changed": {
+        "natural": {
+          "over16": 607,
+          "over8": 735,
+          "over32": 451,
+          "css": 237,
+          "box": [788.1, 214.4, 55.6, 74.4]
+        },
+        "patrol": {
+          "over16": 267,
+          "over8": 268,
+          "over32": 261,
+          "css": 104,
+          "box": [814.4, 270.0, 17.5, 18.1]
+        },
+        "both": {
+          "over16": 831,
+          "over8": 938,
+          "over32": 673,
+          "css": 325,
+          "box": [788.1, 214.4, 55.6, 74.4]
+        }
+      },
+      "crown": {
+        "pixels": 337,
+        "css": 132,
+        "neighbours": 4,
+        "unmarked": [29.8, -1.5, -3.2],
+        "natural": [22.4, -1.3, -3.4],
+        "drop": -7.5,
+        "neighbourL": [29.7, 33.6, 36.0, 34.3],
+        "spread": 2.67,
+        "difference": -11.1,
+        "ratio": -4.1,
+        "unmarkedRatio": -1.3
+      },
+      "hidden": {
+        "crownWithoutSkier": 343,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 160,
+        "box": [814.4, 270.0, 17.5, 18.1],
+        "colour": [219, 73, 173],
+        "behind": [190, 197, 211],
+        "deltaE": {
+          "normal": 33.2,
+          "protan": 29.3,
+          "deutan": 17.4,
+          "tritan": 30.2
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone360-q0-1382-15",
+      "device": "phone360",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 15,
+      "d": 1367.0829808022097,
+      "x": -7.002363347642767,
+      "speed": 28.188764883916466,
+      "distance": 14.917019197790296,
+      "camera": 20.715079016861075,
+      "canvas": [360, 780],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1984.0231237367818,
+        "threshold": 0.5106434833321339,
+        "cloud": 0.5153385519145345,
+        "snowfall": 0.0565322520276622,
+        "fog": 0.4192798246749966,
+        "gusts": 0.5305899598584369,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0015451416915909688
+      },
+      "frozen": true,
+      "place": {
+        "x": 198.97309272731957,
+        "foot": 424.0102259648204,
+        "top": 184.40032216719877,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 9493,
+          "over8": 10735,
+          "over32": 4850,
+          "css": 9493,
+          "box": [71.0, 191.0, 271.0, 218.0]
+        },
+        "patrol": {
+          "over16": 1120,
+          "over8": 1147,
+          "over32": 1051,
+          "css": 1120,
+          "box": [161.0, 335.0, 60.0, 70.0]
+        },
+        "both": {
+          "over16": 9846,
+          "over8": 10910,
+          "over32": 5608,
+          "css": 9846,
+          "box": [71.0, 191.0, 271.0, 218.0]
+        }
+      },
+      "crown": {
+        "pixels": 8597,
+        "css": 8597,
+        "neighbours": 2,
+        "unmarked": [33.1, -2.3, -9.7],
+        "natural": [22.9, -1.9, -7.2],
+        "drop": -10.3,
+        "neighbourL": [43.4, 58.1],
+        "spread": 10.37,
+        "difference": -27.9,
+        "ratio": -2.7,
+        "unmarkedRatio": -1.7
+      },
+      "hidden": {
+        "crownWithoutSkier": 8785,
+        "bySkier": 0.02,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 675,
+        "box": [161.0, 335.0, 60.0, 70.0],
+        "colour": [217, 49, 164],
+        "behind": [75, 90, 103],
+        "deltaE": {
+          "normal": 32.0,
+          "protan": 14.8,
+          "deutan": 18.2,
+          "tritan": 34.8
+        }
+      }
+    },
+    {
+      "name": "full-phone360-q0-1382-25",
+      "device": "phone360",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 25,
+      "d": 1357.1968979267037,
+      "x": -5.664843612131423,
+      "speed": 27.837165993349156,
+      "distance": 24.80310207329626,
+      "camera": 30.702353657248054,
+      "canvas": [360, 780],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1983.121292696487,
+        "threshold": 0.5017354852830876,
+        "cloud": 0.5299418274047745,
+        "snowfall": 0.06178181925231903,
+        "fog": 0.4809785516343294,
+        "gusts": 0.5271899376569302,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0018870096946731146
+      },
+      "frozen": true,
+      "place": {
+        "x": 177.67679137118833,
+        "foot": 410.6777260547354,
+        "top": 251.15808319300288,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 3824,
+          "over8": 4610,
+          "over32": 1655,
+          "css": 3824,
+          "box": [92.0, 254.0, 179.0, 142.0]
+        },
+        "patrol": {
+          "over16": 561,
+          "over8": 571,
+          "over32": 519,
+          "css": 561,
+          "box": [150.0, 349.0, 38.0, 44.0]
+        },
+        "both": {
+          "over16": 4065,
+          "over8": 4724,
+          "over32": 2078,
+          "css": 4065,
+          "box": [92.0, 254.0, 179.0, 142.0]
+        }
+      },
+      "crown": {
+        "pixels": 3839,
+        "css": 3839,
+        "neighbours": 1,
+        "unmarked": [33.3, -2.5, -9.2],
+        "natural": [24.0, -2.0, -6.9],
+        "drop": -9.3
+      },
+      "hidden": {
+        "crownWithoutSkier": 3841,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 331,
+        "box": [150.0, 349.0, 38.0, 44.0],
+        "colour": [212, 53, 161],
+        "behind": [91, 105, 119],
+        "deltaE": {
+          "normal": 29.2,
+          "protan": 13.7,
+          "deutan": 11.9,
+          "tritan": 30.9
+        }
+      }
+    },
+    {
+      "name": "full-phone360-q0-1382-40",
+      "device": "phone360",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 40,
+      "d": 1342.205898275384,
+      "x": -7.071277569666454,
+      "speed": 29.186895076325992,
+      "distance": 39.794101724615984,
+      "camera": 45.690311300577385,
+      "canvas": [360, 780],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1981.9389670524533,
+        "threshold": 0.48802426682601807,
+        "cloud": 0.5524192347114458,
+        "snowfall": 0.10098422237783392,
+        "fog": 0.566923883393038,
+        "gusts": 0.5366934149405808,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0024591272553039457
+      },
+      "frozen": true,
+      "place": {
+        "x": 196.30749127365988,
+        "foot": 400.7753448973784,
+        "top": 294.9075221170645,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 1464,
+          "over8": 1846,
+          "over32": 565,
+          "css": 1464,
+          "box": [166.0, 297.0, 93.0, 90.0]
+        },
+        "patrol": {
+          "over16": 252,
+          "over8": 260,
+          "over32": 237,
+          "css": 252,
+          "box": [181.0, 358.0, 24.0, 29.0]
+        },
+        "both": {
+          "over16": 1569,
+          "over8": 1871,
+          "over32": 764,
+          "css": 1569,
+          "box": [166.0, 297.0, 93.0, 90.0]
+        }
+      },
+      "crown": {
+        "pixels": 1647,
+        "css": 1647,
+        "neighbours": 0,
+        "unmarked": [38.2, -3.0, -7.8],
+        "natural": [29.3, -2.3, -6.2],
+        "drop": -8.9
+      },
+      "hidden": {
+        "crownWithoutSkier": 1648,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 147,
+        "box": [181.0, 358.0, 24.0, 29.0],
+        "colour": [198, 54, 153],
+        "behind": [81, 94, 104],
+        "deltaE": {
+          "normal": 26.4,
+          "protan": 14.7,
+          "deutan": 13.4,
+          "tritan": 28.6
+        }
+      }
+    },
+    {
+      "name": "full-phone360-q0-1382-60",
+      "device": "phone360",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 60,
+      "d": 1322.2596054112382,
+      "x": -8.52624127410331,
+      "speed": 30.63921665595651,
+      "distance": 59.740394588761774,
+      "camera": 65.61824970977959,
+      "canvas": [360, 780],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1980.7170293973868,
+        "threshold": 0.46976221633478976,
+        "cloud": 0.5823570224019841,
+        "snowfall": 0.20924585742186236,
+        "fog": 0.6625411904207372,
+        "gusts": 0.5760017561311637,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0032390236542298584
+      },
+      "frozen": true,
+      "place": {
+        "x": 234.40681103176627,
+        "foot": 382.2802842220273,
+        "top": 308.48116479063805,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 79,
+          "over8": 131,
+          "over32": 17,
+          "css": 79,
+          "box": [234.0, 315.0, 36.0, 54.0]
+        },
+        "patrol": {
+          "over16": 4,
+          "over8": 4,
+          "over32": 3,
+          "css": 4,
+          "box": [240.0, 352.0, 3.0, 2.0]
+        },
+        "both": {
+          "over16": 81,
+          "over8": 133,
+          "over32": 20,
+          "css": 81,
+          "box": [234.0, 315.0, 36.0, 54.0]
+        }
+      },
+      "crown": {
+        "pixels": 125,
+        "css": 125,
+        "neighbours": 1,
+        "unmarked": [44.3, -2.7, -9.0],
+        "natural": [37.9, -2.2, -7.5],
+        "drop": -6.4
+      },
+      "hidden": {
+        "crownWithoutSkier": 137,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 1,
+        "box": [240.0, 352.0, 3.0, 2.0]
+      }
+    },
+    {
+      "name": "full-phone360-q0-1382-80",
+      "device": "phone360",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 80,
+      "d": 1302.1205841835124,
+      "x": -8.29790982202791,
+      "speed": 31.117060516744868,
+      "distance": 79.87941581648761,
+      "camera": 85.67683245844222,
+      "canvas": [360, 780],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1979.8959048469285,
+        "threshold": 0.451816370786293,
+        "cloud": 0.6117764413339459,
+        "snowfall": 0.3580801786938574,
+        "fog": 0.7341536792949335,
+        "gusts": 0.6344939943074858,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.003935474415058394
+      },
+      "frozen": true,
+      "place": {
+        "x": 224.34512172233224,
+        "foot": 353.93615511267944,
+        "top": 297.2429421351257,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 53,
+          "over8": 80,
+          "over32": 2,
+          "css": 53,
+          "box": [223.0, 298.0, 8.0, 30.0]
+        },
+        "patrol": {
+          "over16": 0,
+          "over8": 0,
+          "over32": 0,
+          "css": 0,
+          "box": null
+        },
+        "both": {
+          "over16": 53,
+          "over8": 80,
+          "over32": 2,
+          "css": 53,
+          "box": [223.0, 298.0, 8.0, 30.0]
+        }
+      },
+      "crown": {
+        "pixels": 85,
+        "css": 85,
+        "neighbours": 2,
+        "unmarked": [53.2, -2.4, -9.2],
+        "natural": [46.4, -1.9, -8.2],
+        "drop": -6.8,
+        "neighbourL": [42.2, 47.7],
+        "spread": 3.86,
+        "difference": 1.4,
+        "ratio": 0.4,
+        "unmarkedRatio": 2.1
+      },
+      "hidden": {
+        "crownWithoutSkier": 90,
+        "bySkier": 0.0,
+        "byDisplay": 0.1
+      },
+      "patrol": {
+        "bright": 0,
+        "box": null
+      }
+    },
+    {
+      "name": "full-phone360-q0-1669-15",
+      "device": "phone360",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 15,
+      "d": 1654.2377204536274,
+      "x": -5.199882603693934,
+      "speed": 23.85365639212957,
+      "distance": 14.76227954637261,
+      "camera": 21.096551505095082,
+      "canvas": [360, 780],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2043.8597491355051,
+        "threshold": 0.518515885881299,
+        "cloud": 0.5024329739650836,
+        "snowfall": 0.03934087195690704,
+        "fog": 0.025,
+        "gusts": 0.46399537166692023,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004666302057350061
+      },
+      "frozen": true,
+      "place": {
+        "x": 320.9212910044552,
+        "foot": 409.21292813382206,
+        "top": 80.8145964425236,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 6953,
+          "over8": 9146,
+          "over32": 2512,
+          "css": 6953,
+          "box": [189.0, 90.0, 171.0, 309.0]
+        },
+        "patrol": {
+          "over16": 725,
+          "over8": 725,
+          "over32": 721,
+          "css": 725,
+          "box": [328.0, 334.0, 32.0, 63.0]
+        },
+        "both": {
+          "over16": 7578,
+          "over8": 9771,
+          "over32": 3144,
+          "css": 7578,
+          "box": [189.0, 90.0, 171.0, 309.0]
+        }
+      },
+      "crown": {
+        "pixels": 7834,
+        "css": 7834,
+        "neighbours": 1,
+        "unmarked": [25.8, -3.1, -6.0],
+        "natural": [17.0, -2.3, -4.8],
+        "drop": -8.8
+      },
+      "hidden": {
+        "crownWithoutSkier": 7834,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 429,
+        "box": [328.0, 334.0, 32.0, 63.0],
+        "colour": [224, 54, 167],
+        "behind": [186, 198, 217],
+        "deltaE": {
+          "normal": 36.5,
+          "protan": 31.2,
+          "deutan": 17.4,
+          "tritan": 36.1
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone360-q0-1669-25",
+      "device": "phone360",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 25,
+      "d": 1644.0455073121198,
+      "x": -3.949955423046636,
+      "speed": 22.848349872552653,
+      "distance": 24.954492687880247,
+      "camera": 30.773759248083493,
+      "canvas": [360, 780],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2040.988632354281,
+        "threshold": 0.5281015543211076,
+        "cloud": 0.4867187634080203,
+        "snowfall": 0.03609558377685196,
+        "fog": 0.025,
+        "gusts": 0.47104444988495836,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004647479385905742
+      },
+      "frozen": true,
+      "place": {
+        "x": 271.68882687016554,
+        "foot": 387.57198880564954,
+        "top": 175.91907599685797,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 4248,
+          "over8": 5210,
+          "over32": 1680,
+          "css": 4248,
+          "box": [179.0, 180.0, 165.0, 199.0]
+        },
+        "patrol": {
+          "over16": 560,
+          "over8": 568,
+          "over32": 527,
+          "css": 560,
+          "box": [264.0, 335.0, 39.0, 44.0]
+        },
+        "both": {
+          "over16": 4751,
+          "over8": 5660,
+          "over32": 2155,
+          "css": 4751,
+          "box": [179.0, 180.0, 165.0, 199.0]
+        }
+      },
+      "crown": {
+        "pixels": 4287,
+        "css": 4287,
+        "neighbours": 1,
+        "unmarked": [28.5, -3.4, -6.3],
+        "natural": [19.3, -2.5, -5.1],
+        "drop": -9.1
+      },
+      "hidden": {
+        "crownWithoutSkier": 4287,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 323,
+        "box": [264.0, 335.0, 39.0, 44.0],
+        "colour": [218, 60, 167],
+        "behind": [168, 175, 187],
+        "deltaE": {
+          "normal": 31.6,
+          "protan": 27.1,
+          "deutan": 13.4,
+          "tritan": 27.8
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone360-q0-1669-40",
+      "device": "phone360",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 40,
+      "d": 1629.1063052622671,
+      "x": -4.7565025061485295,
+      "speed": 20.331265429890053,
+      "distance": 39.89369473773286,
+      "camera": 45.73189745870189,
+      "canvas": [360, 780],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2036.8263903617662,
+        "threshold": 0.5412326359628424,
+        "cloud": 0.465192400060914,
+        "snowfall": 0.031728481889985866,
+        "fog": 0.025,
+        "gusts": 0.48113968179982786,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.00046221501949619186
+      },
+      "frozen": true,
+      "place": {
+        "x": 253.56990940734275,
+        "foot": 364.83579144414557,
+        "top": 225.3205611646394,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 1759,
+          "over8": 2210,
+          "over32": 736,
+          "css": 1759,
+          "box": [191.0, 228.0, 107.0, 129.0]
+        },
+        "patrol": {
+          "over16": 248,
+          "over8": 255,
+          "over32": 233,
+          "css": 248,
+          "box": [246.0, 328.0, 25.0, 29.0]
+        },
+        "both": {
+          "over16": 1974,
+          "over8": 2407,
+          "over32": 937,
+          "css": 1974,
+          "box": [191.0, 228.0, 107.0, 129.0]
+        }
+      },
+      "crown": {
+        "pixels": 1838,
+        "css": 1838,
+        "neighbours": 2,
+        "unmarked": [30.2, -3.4, -6.6],
+        "natural": [21.3, -2.5, -5.5],
+        "drop": -8.9,
+        "neighbourL": [30.9, 37.8],
+        "spread": 4.84,
+        "difference": -13.0,
+        "ratio": -2.7,
+        "unmarkedRatio": -0.9
+      },
+      "hidden": {
+        "crownWithoutSkier": 1840,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 145,
+        "box": [246.0, 328.0, 25.0, 29.0],
+        "colour": [211, 67, 166],
+        "behind": [176, 181, 190],
+        "deltaE": {
+          "normal": 31.6,
+          "protan": 28.3,
+          "deutan": 16.0,
+          "tritan": 27.0
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone360-q0-1669-60",
+      "device": "phone360",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 60,
+      "d": 1609.0419611562368,
+      "x": -8.767432164487008,
+      "speed": 15.540782450991912,
+      "distance": 59.958038843763234,
+      "camera": 66.28520764973689,
+      "canvas": [360, 780],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2031.3415300674596,
+        "threshold": 0.5568616502891132,
+        "cloud": 0.43957106509981453,
+        "snowfall": 0.02668932820088321,
+        "fog": 0.025,
+        "gusts": 0.4941648284900597,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004592923103565123
+      },
+      "frozen": true,
+      "place": {
+        "x": 327.85298231220713,
+        "foot": 352.42847695524995,
+        "top": 253.85756044316238,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 971,
+          "over8": 1162,
+          "over32": 438,
+          "css": 971,
+          "box": [283.0, 255.0, 75.0, 92.0]
+        },
+        "patrol": {
+          "over16": 133,
+          "over8": 136,
+          "over32": 129,
+          "css": 133,
+          "box": [324.0, 327.0, 19.0, 20.0]
+        },
+        "both": {
+          "over16": 1088,
+          "over8": 1266,
+          "over32": 549,
+          "css": 1088,
+          "box": [283.0, 255.0, 75.0, 92.0]
+        }
+      },
+      "crown": {
+        "pixels": 969,
+        "css": 969,
+        "neighbours": 1,
+        "unmarked": [34.8, -3.6, -6.1],
+        "natural": [25.4, -2.7, -5.2],
+        "drop": -9.4
+      },
+      "hidden": {
+        "crownWithoutSkier": 970,
+        "bySkier": 0.0,
+        "byDisplay": 0.91
+      },
+      "patrol": {
+        "bright": 80,
+        "box": [324.0, 327.0, 19.0, 20.0],
+        "colour": [208, 77, 168],
+        "behind": [191, 199, 212],
+        "deltaE": {
+          "normal": 33.4,
+          "protan": 30.0,
+          "deutan": 19.2,
+          "tritan": 30.7
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone360-q0-1669-80",
+      "device": "phone360",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 80,
+      "d": 1589.04587896133,
+      "x": -9.002446809712682,
+      "speed": 24.414085040866265,
+      "distance": 79.95412103867011,
+      "camera": 86.31456891625686,
+      "canvas": [360, 780],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2026.0214652829022,
+        "threshold": 0.5697999206524423,
+        "cloud": 0.4183607858156684,
+        "snowfall": 0.022726213314043474,
+        "fog": 0.025,
+        "gusts": 0.5062533322603384,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004569937037221453
+      },
+      "frozen": true,
+      "place": {
+        "x": 310.7484645610408,
+        "foot": 345.98213304482636,
+        "top": 275.1524990541931,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 292,
+          "over8": 355,
+          "over32": 159,
+          "css": 292,
+          "box": [278.0, 278.0, 51.0, 64.0]
+        },
+        "patrol": {
+          "over16": 79,
+          "over8": 81,
+          "over32": 77,
+          "css": 79,
+          "box": [306.0, 328.0, 14.0, 14.0]
+        },
+        "both": {
+          "over16": 358,
+          "over8": 419,
+          "over32": 225,
+          "css": 358,
+          "box": [278.0, 278.0, 51.0, 64.0]
+        }
+      },
+      "crown": {
+        "pixels": 250,
+        "css": 250,
+        "neighbours": 1,
+        "unmarked": [36.9, -3.6, -4.3],
+        "natural": [28.1, -2.6, -4.1],
+        "drop": -8.8
+      },
+      "hidden": {
+        "crownWithoutSkier": 255,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 44,
+        "box": [306.0, 328.0, 14.0, 14.0],
+        "colour": [213, 91, 178],
+        "behind": [191, 199, 212],
+        "deltaE": {
+          "normal": 30.9,
+          "protan": 26.5,
+          "deutan": 16.8,
+          "tritan": 28.5
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone360-q1-1382-15",
+      "device": "phone360",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 15,
+      "d": 1367.0829808022097,
+      "x": -7.002363347642767,
+      "speed": 28.188764883916466,
+      "distance": 14.917019197790296,
+      "camera": 20.715079016861075,
+      "canvas": [486, 1053],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1984.0231237367818,
+        "threshold": 0.5106434833321339,
+        "cloud": 0.5153385519145345,
+        "snowfall": 0.0565322520276622,
+        "fog": 0.4192798246749966,
+        "gusts": 0.5305899598584369,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0015451416915909688
+      },
+      "frozen": true,
+      "place": {
+        "x": 198.97309272731957,
+        "foot": 424.0102259648204,
+        "top": 184.40032216719877,
+        "inView": true
+      },
+      "pixelRatio": 1.35,
+      "changed": {
+        "natural": {
+          "over16": 16901,
+          "over8": 19344,
+          "over32": 8770,
+          "css": 9274,
+          "box": [71.1, 191.1, 271.9, 218.5]
+        },
+        "patrol": {
+          "over16": 1998,
+          "over8": 2024,
+          "over32": 1881,
+          "css": 1096,
+          "box": [160.7, 335.6, 60.0, 68.9]
+        },
+        "both": {
+          "over16": 17546,
+          "over8": 19665,
+          "over32": 10124,
+          "css": 9627,
+          "box": [71.1, 191.1, 271.9, 218.5]
+        }
+      },
+      "crown": {
+        "pixels": 15597,
+        "css": 8558,
+        "neighbours": 2,
+        "unmarked": [32.8, -2.3, -9.7],
+        "natural": [22.6, -1.9, -7.2],
+        "drop": -10.2,
+        "neighbourL": [42.5, 57.9],
+        "spread": 10.91,
+        "difference": -27.6,
+        "ratio": -2.5,
+        "unmarkedRatio": -1.6
+      },
+      "hidden": {
+        "crownWithoutSkier": 15949,
+        "bySkier": 0.02,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 1201,
+        "box": [160.7, 335.6, 60.0, 68.9],
+        "colour": [222, 48, 166],
+        "behind": [74, 89, 103],
+        "deltaE": {
+          "normal": 32.7,
+          "protan": 15.3,
+          "deutan": 19.5,
+          "tritan": 35.5
+        }
+      }
+    },
+    {
+      "name": "full-phone360-q1-1382-25",
+      "device": "phone360",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 25,
+      "d": 1357.1968979267037,
+      "x": -5.664843612131423,
+      "speed": 27.837165993349156,
+      "distance": 24.80310207329626,
+      "camera": 30.702353657248054,
+      "canvas": [486, 1053],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1983.121292696487,
+        "threshold": 0.5017354852830876,
+        "cloud": 0.5299418274047745,
+        "snowfall": 0.06178181925231903,
+        "fog": 0.4809785516343294,
+        "gusts": 0.5271899376569302,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0018870096946731146
+      },
+      "frozen": true,
+      "place": {
+        "x": 177.67679137118833,
+        "foot": 410.6777260547354,
+        "top": 251.15808319300288,
+        "inView": true
+      },
+      "pixelRatio": 1.35,
+      "changed": {
+        "natural": {
+          "over16": 6749,
+          "over8": 8233,
+          "over32": 3034,
+          "css": 3703,
+          "box": [92.6, 254.8, 179.3, 140.7]
+        },
+        "patrol": {
+          "over16": 998,
+          "over8": 1014,
+          "over32": 935,
+          "css": 548,
+          "box": [150.4, 348.9, 37.8, 44.4]
+        },
+        "both": {
+          "over16": 7189,
+          "over8": 8446,
+          "over32": 3783,
+          "css": 3945,
+          "box": [92.6, 254.8, 179.3, 140.7]
+        }
+      },
+      "crown": {
+        "pixels": 6927,
+        "css": 3801,
+        "neighbours": 1,
+        "unmarked": [32.9, -2.5, -9.3],
+        "natural": [23.6, -2.0, -7.0],
+        "drop": -9.3
+      },
+      "hidden": {
+        "crownWithoutSkier": 6929,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 594,
+        "box": [150.4, 348.9, 37.8, 44.4],
+        "colour": [216, 52, 163],
+        "behind": [90, 104, 117],
+        "deltaE": {
+          "normal": 29.7,
+          "protan": 13.8,
+          "deutan": 13.2,
+          "tritan": 31.4
+        }
+      }
+    },
+    {
+      "name": "full-phone360-q1-1382-40",
+      "device": "phone360",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 40,
+      "d": 1342.205898275384,
+      "x": -7.071277569666454,
+      "speed": 29.186895076325992,
+      "distance": 39.794101724615984,
+      "camera": 45.690311300577385,
+      "canvas": [486, 1053],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1981.9389670524533,
+        "threshold": 0.48802426682601807,
+        "cloud": 0.5524192347114458,
+        "snowfall": 0.10098422237783392,
+        "fog": 0.566923883393038,
+        "gusts": 0.5366934149405808,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0024591272553039457
+      },
+      "frozen": true,
+      "place": {
+        "x": 196.30749127365988,
+        "foot": 400.7753448973784,
+        "top": 294.9075221170645,
+        "inView": true
+      },
+      "pixelRatio": 1.35,
+      "changed": {
+        "natural": {
+          "over16": 2602,
+          "over8": 3312,
+          "over32": 1047,
+          "css": 1428,
+          "box": [166.7, 296.3, 92.6, 91.1]
+        },
+        "patrol": {
+          "over16": 436,
+          "over8": 447,
+          "over32": 412,
+          "css": 239,
+          "box": [180.7, 358.5, 24.4, 28.9]
+        },
+        "both": {
+          "over16": 2784,
+          "over8": 3353,
+          "over32": 1392,
+          "css": 1528,
+          "box": [166.7, 296.3, 92.6, 91.1]
+        }
+      },
+      "crown": {
+        "pixels": 2981,
+        "css": 1636,
+        "neighbours": 1,
+        "unmarked": [38.0, -3.0, -7.9],
+        "natural": [29.1, -2.3, -6.2],
+        "drop": -8.9
+      },
+      "hidden": {
+        "crownWithoutSkier": 2984,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 248,
+        "box": [180.7, 358.5, 24.4, 28.9],
+        "colour": [209, 53, 159],
+        "behind": [82, 95, 105],
+        "deltaE": {
+          "normal": 27.9,
+          "protan": 15.1,
+          "deutan": 15.2,
+          "tritan": 29.6
+        }
+      }
+    },
+    {
+      "name": "full-phone360-q1-1382-60",
+      "device": "phone360",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 60,
+      "d": 1322.2596054112382,
+      "x": -8.52624127410331,
+      "speed": 30.63921665595651,
+      "distance": 59.740394588761774,
+      "camera": 65.61824970977959,
+      "canvas": [486, 1053],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1980.7170293973868,
+        "threshold": 0.46976221633478976,
+        "cloud": 0.5823570224019841,
+        "snowfall": 0.20924585742186236,
+        "fog": 0.6625411904207372,
+        "gusts": 0.5760017561311637,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0032390236542298584
+      },
+      "frozen": true,
+      "place": {
+        "x": 234.40681103176627,
+        "foot": 382.2802842220273,
+        "top": 308.48116479063805,
+        "inView": true
+      },
+      "pixelRatio": 1.35,
+      "changed": {
+        "natural": {
+          "over16": 154,
+          "over8": 241,
+          "over32": 37,
+          "css": 84,
+          "box": [233.3, 314.8, 36.3, 54.8]
+        },
+        "patrol": {
+          "over16": 4,
+          "over8": 4,
+          "over32": 3,
+          "css": 2,
+          "box": [240.7, 351.9, 1.5, 2.2]
+        },
+        "both": {
+          "over16": 156,
+          "over8": 241,
+          "over32": 41,
+          "css": 86,
+          "box": [233.3, 314.8, 36.3, 54.8]
+        }
+      },
+      "crown": {
+        "pixels": 226,
+        "css": 124,
+        "neighbours": 1,
+        "unmarked": [43.4, -2.6, -9.0],
+        "natural": [36.7, -2.0, -7.5],
+        "drop": -6.6
+      },
+      "hidden": {
+        "crownWithoutSkier": 247,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 3,
+        "box": [240.7, 351.9, 1.5, 2.2],
+        "colour": [190, 72, 163],
+        "behind": [80, 95, 110],
+        "deltaE": {
+          "normal": 27.1,
+          "protan": 13.4,
+          "deutan": 14.1,
+          "tritan": 31.1
+        }
+      }
+    },
+    {
+      "name": "full-phone360-q1-1382-80",
+      "device": "phone360",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 80,
+      "d": 1302.1205841835124,
+      "x": -8.29790982202791,
+      "speed": 31.117060516744868,
+      "distance": 79.87941581648761,
+      "camera": 85.67683245844222,
+      "canvas": [486, 1053],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1979.8959048469285,
+        "threshold": 0.451816370786293,
+        "cloud": 0.6117764413339459,
+        "snowfall": 0.3580801786938574,
+        "fog": 0.7341536792949335,
+        "gusts": 0.6344939943074858,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.003935474415058394
+      },
+      "frozen": true,
+      "place": {
+        "x": 224.34512172233224,
+        "foot": 353.93615511267944,
+        "top": 297.2429421351257,
+        "inView": true
+      },
+      "pixelRatio": 1.35,
+      "changed": {
+        "natural": {
+          "over16": 101,
+          "over8": 159,
+          "over32": 10,
+          "css": 55,
+          "box": [223.7, 297.8, 8.1, 29.6]
+        },
+        "patrol": {
+          "over16": 0,
+          "over8": 0,
+          "over32": 0,
+          "css": 0,
+          "box": null
+        },
+        "both": {
+          "over16": 101,
+          "over8": 159,
+          "over32": 10,
+          "css": 55,
+          "box": [223.7, 297.8, 8.1, 29.6]
+        }
+      },
+      "crown": {
+        "pixels": 166,
+        "css": 91,
+        "neighbours": 2,
+        "unmarked": [53.4, -2.4, -9.2],
+        "natural": [46.4, -1.9, -8.2],
+        "drop": -7.1,
+        "neighbourL": [41.6, 47.7],
+        "spread": 4.32,
+        "difference": 1.7,
+        "ratio": 0.4,
+        "unmarkedRatio": 2.0
+      },
+      "hidden": {
+        "crownWithoutSkier": 171,
+        "bySkier": 0.0,
+        "byDisplay": 0.12
+      },
+      "patrol": {
+        "bright": 0,
+        "box": null
+      }
+    },
+    {
+      "name": "full-phone360-q1-1669-15",
+      "device": "phone360",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 15,
+      "d": 1654.2377204536274,
+      "x": -5.199882603693934,
+      "speed": 23.85365639212957,
+      "distance": 14.76227954637261,
+      "camera": 21.096551505095082,
+      "canvas": [486, 1053],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2043.8597491355051,
+        "threshold": 0.518515885881299,
+        "cloud": 0.5024329739650836,
+        "snowfall": 0.03934087195690704,
+        "fog": 0.025,
+        "gusts": 0.46399537166692023,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004666302057350061
+      },
+      "frozen": true,
+      "place": {
+        "x": 320.9212910044552,
+        "foot": 409.21292813382206,
+        "top": 80.8145964425236,
+        "inView": true
+      },
+      "pixelRatio": 1.35,
+      "changed": {
+        "natural": {
+          "over16": 12413,
+          "over8": 16422,
+          "over32": 4532,
+          "css": 6811,
+          "box": [188.9, 89.6, 171.1, 308.9]
+        },
+        "patrol": {
+          "over16": 1296,
+          "over8": 1296,
+          "over32": 1283,
+          "css": 711,
+          "box": [327.4, 334.1, 32.6, 62.2]
+        },
+        "both": {
+          "over16": 13532,
+          "over8": 17541,
+          "over32": 5660,
+          "css": 7425,
+          "box": [188.9, 89.6, 171.1, 308.9]
+        }
+      },
+      "crown": {
+        "pixels": 14081,
+        "css": 7726,
+        "neighbours": 1,
+        "unmarked": [25.4, -3.1, -5.9],
+        "natural": [16.6, -2.3, -4.7],
+        "drop": -8.8
+      },
+      "hidden": {
+        "crownWithoutSkier": 14081,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 766,
+        "box": [327.4, 334.1, 32.6, 62.2],
+        "colour": [226, 53, 168],
+        "behind": [185, 197, 216],
+        "deltaE": {
+          "normal": 36.5,
+          "protan": 31.1,
+          "deutan": 16.9,
+          "tritan": 36.2
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone360-q1-1669-25",
+      "device": "phone360",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 25,
+      "d": 1644.0455073121198,
+      "x": -3.949955423046636,
+      "speed": 22.848349872552653,
+      "distance": 24.954492687880247,
+      "camera": 30.773759248083493,
+      "canvas": [486, 1053],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2040.988632354281,
+        "threshold": 0.5281015543211076,
+        "cloud": 0.4867187634080203,
+        "snowfall": 0.03609558377685196,
+        "fog": 0.025,
+        "gusts": 0.47104444988495836,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004647479385905742
+      },
+      "frozen": true,
+      "place": {
+        "x": 271.68882687016554,
+        "foot": 387.57198880564954,
+        "top": 175.91907599685797,
+        "inView": true
+      },
+      "pixelRatio": 1.35,
+      "changed": {
+        "natural": {
+          "over16": 7507,
+          "over8": 9332,
+          "over32": 2931,
+          "css": 4119,
+          "box": [178.5, 180.0, 164.4, 198.5]
+        },
+        "patrol": {
+          "over16": 974,
+          "over8": 986,
+          "over32": 924,
+          "css": 534,
+          "box": [264.4, 334.8, 38.5, 43.7]
+        },
+        "both": {
+          "over16": 8382,
+          "over8": 10110,
+          "over32": 3766,
+          "css": 4599,
+          "box": [178.5, 180.0, 164.4, 198.5]
+        }
+      },
+      "crown": {
+        "pixels": 7729,
+        "css": 4241,
+        "neighbours": 1,
+        "unmarked": [28.0, -3.4, -6.2],
+        "natural": [18.9, -2.5, -5.0],
+        "drop": -9.1
+      },
+      "hidden": {
+        "crownWithoutSkier": 7729,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 561,
+        "box": [264.4, 334.8, 38.5, 43.7],
+        "colour": [221, 56, 167],
+        "behind": [167, 174, 186],
+        "deltaE": {
+          "normal": 31.7,
+          "protan": 27.0,
+          "deutan": 12.7,
+          "tritan": 27.9
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone360-q1-1669-40",
+      "device": "phone360",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 40,
+      "d": 1629.1063052622671,
+      "x": -4.7565025061485295,
+      "speed": 20.331265429890053,
+      "distance": 39.89369473773286,
+      "camera": 45.73189745870189,
+      "canvas": [486, 1053],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2036.8263903617662,
+        "threshold": 0.5412326359628424,
+        "cloud": 0.465192400060914,
+        "snowfall": 0.031728481889985866,
+        "fog": 0.025,
+        "gusts": 0.48113968179982786,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.00046221501949619186
+      },
+      "frozen": true,
+      "place": {
+        "x": 253.56990940734275,
+        "foot": 364.83579144414557,
+        "top": 225.3205611646394,
+        "inView": true
+      },
+      "pixelRatio": 1.35,
+      "changed": {
+        "natural": {
+          "over16": 3163,
+          "over8": 3991,
+          "over32": 1330,
+          "css": 1736,
+          "box": [189.6, 227.4, 108.1, 129.6]
+        },
+        "patrol": {
+          "over16": 428,
+          "over8": 434,
+          "over32": 406,
+          "css": 235,
+          "box": [245.9, 328.1, 25.2, 28.1]
+        },
+        "both": {
+          "over16": 3541,
+          "over8": 4335,
+          "over32": 1687,
+          "css": 1943,
+          "box": [189.6, 227.4, 108.1, 129.6]
+        }
+      },
+      "crown": {
+        "pixels": 3295,
+        "css": 1808,
+        "neighbours": 2,
+        "unmarked": [29.4, -3.4, -6.5],
+        "natural": [20.4, -2.5, -5.4],
+        "drop": -9.1,
+        "neighbourL": [30.8, 36.6],
+        "spread": 4.09,
+        "difference": -13.3,
+        "ratio": -3.2,
+        "unmarkedRatio": -1.0
+      },
+      "hidden": {
+        "crownWithoutSkier": 3297,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 254,
+        "box": [245.9, 328.1, 25.2, 28.1],
+        "colour": [215, 63, 166],
+        "behind": [176, 182, 191],
+        "deltaE": {
+          "normal": 32.0,
+          "protan": 28.8,
+          "deutan": 15.8,
+          "tritan": 27.3
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone360-q1-1669-60",
+      "device": "phone360",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 60,
+      "d": 1609.0419611562368,
+      "x": -8.767432164487008,
+      "speed": 15.540782450991912,
+      "distance": 59.958038843763234,
+      "camera": 66.28520764973689,
+      "canvas": [486, 1053],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2031.3415300674596,
+        "threshold": 0.5568616502891132,
+        "cloud": 0.43957106509981453,
+        "snowfall": 0.02668932820088321,
+        "fog": 0.025,
+        "gusts": 0.4941648284900597,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004592923103565123
+      },
+      "frozen": true,
+      "place": {
+        "x": 327.85298231220713,
+        "foot": 352.42847695524995,
+        "top": 253.85756044316238,
+        "inView": true
+      },
+      "pixelRatio": 1.35,
+      "changed": {
+        "natural": {
+          "over16": 1699,
+          "over8": 2048,
+          "over32": 748,
+          "css": 932,
+          "box": [283.0, 254.8, 74.8, 92.6]
+        },
+        "patrol": {
+          "over16": 230,
+          "over8": 232,
+          "over32": 220,
+          "css": 126,
+          "box": [323.7, 326.7, 18.5, 20.0]
+        },
+        "both": {
+          "over16": 1905,
+          "over8": 2237,
+          "over32": 944,
+          "css": 1045,
+          "box": [283.0, 254.8, 74.8, 92.6]
+        }
+      },
+      "crown": {
+        "pixels": 1719,
+        "css": 943,
+        "neighbours": 1,
+        "unmarked": [34.0, -3.7, -6.0],
+        "natural": [24.5, -2.7, -5.0],
+        "drop": -9.5
+      },
+      "hidden": {
+        "crownWithoutSkier": 1721,
+        "bySkier": 0.0,
+        "byDisplay": 0.91
+      },
+      "patrol": {
+        "bright": 133,
+        "box": [323.7, 326.7, 18.5, 20.0],
+        "colour": [213, 71, 169],
+        "behind": [191, 198, 211],
+        "deltaE": {
+          "normal": 33.9,
+          "protan": 30.4,
+          "deutan": 18.7,
+          "tritan": 30.9
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone360-q1-1669-80",
+      "device": "phone360",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 80,
+      "d": 1589.04587896133,
+      "x": -9.002446809712682,
+      "speed": 24.414085040866265,
+      "distance": 79.95412103867011,
+      "camera": 86.31456891625686,
+      "canvas": [486, 1053],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2026.0214652829022,
+        "threshold": 0.5697999206524423,
+        "cloud": 0.4183607858156684,
+        "snowfall": 0.022726213314043474,
+        "fog": 0.025,
+        "gusts": 0.5062533322603384,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004569937037221453
+      },
+      "frozen": true,
+      "place": {
+        "x": 310.7484645610408,
+        "foot": 345.98213304482636,
+        "top": 275.1524990541931,
+        "inView": true
+      },
+      "pixelRatio": 1.35,
+      "changed": {
+        "natural": {
+          "over16": 514,
+          "over8": 619,
+          "over32": 280,
+          "css": 282,
+          "box": [277.8, 276.3, 51.9, 65.9]
+        },
+        "patrol": {
+          "over16": 130,
+          "over8": 131,
+          "over32": 125,
+          "css": 71,
+          "box": [306.7, 327.4, 13.3, 14.8]
+        },
+        "both": {
+          "over16": 623,
+          "over8": 717,
+          "over32": 384,
+          "css": 342,
+          "box": [277.8, 276.3, 51.9, 65.9]
+        }
+      },
+      "crown": {
+        "pixels": 432,
+        "css": 237,
+        "neighbours": 2,
+        "unmarked": [35.8, -3.6, -4.2],
+        "natural": [26.6, -2.7, -3.9],
+        "drop": -9.2,
+        "neighbourL": [37.1, 32.7],
+        "spread": 3.13,
+        "difference": -8.3,
+        "ratio": -2.6,
+        "unmarkedRatio": 0.3
+      },
+      "hidden": {
+        "crownWithoutSkier": 439,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 75,
+        "box": [306.7, 327.4, 13.3, 14.8],
+        "colour": [216, 85, 178],
+        "behind": [190, 198, 211],
+        "deltaE": {
+          "normal": 31.6,
+          "protan": 27.3,
+          "deutan": 16.8,
+          "tritan": 29.0
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone390-q0-1382-15",
+      "device": "phone390",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 15,
+      "d": 1367.0829808022097,
+      "x": -7.002363347642767,
+      "speed": 28.188764883916466,
+      "distance": 14.917019197790296,
+      "camera": 20.715079016861075,
+      "canvas": [390, 844],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1984.0231237367818,
+        "threshold": 0.5106434833321339,
+        "cloud": 0.5153385519145345,
+        "snowfall": 0.0565322520276622,
+        "fog": 0.4192798246749966,
+        "gusts": 0.5305899598584369,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0015451416915909688
+      },
+      "frozen": true,
+      "place": {
+        "x": 215.529859310074,
+        "foot": 458.8008086080877,
+        "top": 199.53060501168687,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 11061,
+          "over8": 12532,
+          "over32": 5698,
+          "css": 11061,
+          "box": [77.0, 207.0, 294.0, 236.0]
+        },
+        "patrol": {
+          "over16": 1312,
+          "over8": 1334,
+          "over32": 1236,
+          "css": 1312,
+          "box": [174.0, 363.0, 65.0, 75.0]
+        },
+        "both": {
+          "over16": 11469,
+          "over8": 12742,
+          "over32": 6581,
+          "css": 11469,
+          "box": [77.0, 207.0, 294.0, 236.0]
+        }
+      },
+      "crown": {
+        "pixels": 10046,
+        "css": 10046,
+        "neighbours": 2,
+        "unmarked": [33.0, -2.3, -9.7],
+        "natural": [22.7, -1.9, -7.2],
+        "drop": -10.3,
+        "neighbourL": [42.8, 58.2],
+        "spread": 10.88,
+        "difference": -27.8,
+        "ratio": -2.6,
+        "unmarkedRatio": -1.6
+      },
+      "hidden": {
+        "crownWithoutSkier": 10265,
+        "bySkier": 0.02,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 788,
+        "box": [174.0, 363.0, 65.0, 75.0],
+        "colour": [218, 49, 164],
+        "behind": [74, 91, 104],
+        "deltaE": {
+          "normal": 32.1,
+          "protan": 14.8,
+          "deutan": 18.3,
+          "tritan": 35.6
+        }
+      }
+    },
+    {
+      "name": "full-phone390-q0-1382-25",
+      "device": "phone390",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 25,
+      "d": 1357.1968979267037,
+      "x": -5.664843612131423,
+      "speed": 27.837165993349156,
+      "distance": 24.80310207329626,
+      "camera": 30.702353657248054,
+      "canvas": [390, 844],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1983.121292696487,
+        "threshold": 0.5017354852830876,
+        "cloud": 0.5299418274047745,
+        "snowfall": 0.06178181925231903,
+        "fog": 0.4809785516343294,
+        "gusts": 0.5271899376569302,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0018870096946731146
+      },
+      "frozen": true,
+      "place": {
+        "x": 192.48616912472173,
+        "foot": 444.3743599874316,
+        "top": 271.76592591653133,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 4463,
+          "over8": 5364,
+          "over32": 1978,
+          "css": 4463,
+          "box": [100.0, 276.0, 194.0, 152.0]
+        },
+        "patrol": {
+          "over16": 662,
+          "over8": 669,
+          "over32": 608,
+          "css": 662,
+          "box": [163.0, 377.0, 41.0, 48.0]
+        },
+        "both": {
+          "over16": 4742,
+          "over8": 5495,
+          "over32": 2475,
+          "css": 4742,
+          "box": [100.0, 276.0, 194.0, 152.0]
+        }
+      },
+      "crown": {
+        "pixels": 4485,
+        "css": 4485,
+        "neighbours": 1,
+        "unmarked": [33.2, -2.5, -9.3],
+        "natural": [23.9, -2.0, -6.9],
+        "drop": -9.3
+      },
+      "hidden": {
+        "crownWithoutSkier": 4486,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 383,
+        "box": [163.0, 377.0, 41.0, 48.0],
+        "colour": [214, 53, 163],
+        "behind": [89, 104, 117],
+        "deltaE": {
+          "normal": 29.7,
+          "protan": 13.7,
+          "deutan": 12.9,
+          "tritan": 31.5
+        }
+      }
+    },
+    {
+      "name": "full-phone390-q0-1382-40",
+      "device": "phone390",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 40,
+      "d": 1342.205898275384,
+      "x": -7.071277569666454,
+      "speed": 29.186895076325992,
+      "distance": 39.794101724615984,
+      "camera": 45.690311300577385,
+      "canvas": [390, 844],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1981.9389670524533,
+        "threshold": 0.48802426682601807,
+        "cloud": 0.5524192347114458,
+        "snowfall": 0.10098422237783392,
+        "fog": 0.566923883393038,
+        "gusts": 0.5366934149405808,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0024591272553039457
+      },
+      "frozen": true,
+      "place": {
+        "x": 212.64554183970378,
+        "foot": 433.659475760753,
+        "top": 319.1050623933364,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 1711,
+          "over8": 2147,
+          "over32": 674,
+          "css": 1711,
+          "box": [180.0, 321.0, 100.0, 98.0]
+        },
+        "patrol": {
+          "over16": 290,
+          "over8": 298,
+          "over32": 274,
+          "css": 290,
+          "box": [196.0, 388.0, 26.0, 31.0]
+        },
+        "both": {
+          "over16": 1831,
+          "over8": 2178,
+          "over32": 892,
+          "css": 1831,
+          "box": [180.0, 321.0, 100.0, 98.0]
+        }
+      },
+      "crown": {
+        "pixels": 1930,
+        "css": 1930,
+        "neighbours": 0,
+        "unmarked": [38.4, -3.0, -7.9],
+        "natural": [29.5, -2.3, -6.2],
+        "drop": -8.9
+      },
+      "hidden": {
+        "crownWithoutSkier": 1932,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 172,
+        "box": [196.0, 388.0, 26.0, 31.0],
+        "colour": [200, 56, 155],
+        "behind": [83, 96, 106],
+        "deltaE": {
+          "normal": 26.8,
+          "protan": 14.5,
+          "deutan": 13.4,
+          "tritan": 28.8
+        }
+      }
+    },
+    {
+      "name": "full-phone390-q0-1382-60",
+      "device": "phone390",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 60,
+      "d": 1322.2596054112382,
+      "x": -8.52624127410331,
+      "speed": 30.63921665595651,
+      "distance": 59.740394588761774,
+      "camera": 65.61824970977959,
+      "canvas": [390, 844],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1980.7170293973868,
+        "threshold": 0.46976221633478976,
+        "cloud": 0.5823570224019841,
+        "snowfall": 0.20924585742186236,
+        "fog": 0.6625411904207372,
+        "gusts": 0.5760017561311637,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0032390236542298584
+      },
+      "frozen": true,
+      "place": {
+        "x": 253.8709596292445,
+        "foot": 413.64687164537315,
+        "top": 333.7924398503827,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 102,
+          "over8": 157,
+          "over32": 20,
+          "css": 102,
+          "box": [252.0, 335.0, 40.0, 64.0]
+        },
+        "patrol": {
+          "over16": 4,
+          "over8": 4,
+          "over32": 4,
+          "css": 4,
+          "box": [260.0, 381.0, 3.0, 2.0]
+        },
+        "both": {
+          "over16": 104,
+          "over8": 159,
+          "over32": 23,
+          "css": 104,
+          "box": [252.0, 335.0, 40.0, 64.0]
+        }
+      },
+      "crown": {
+        "pixels": 151,
+        "css": 151,
+        "neighbours": 1,
+        "unmarked": [44.7, -2.6, -9.0],
+        "natural": [38.3, -2.0, -7.6],
+        "drop": -6.4
+      },
+      "hidden": {
+        "crownWithoutSkier": 164,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 2,
+        "box": [260.0, 381.0, 3.0, 2.0]
+      }
+    },
+    {
+      "name": "full-phone390-q0-1382-80",
+      "device": "phone390",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 80,
+      "d": 1302.1205841835124,
+      "x": -8.29790982202791,
+      "speed": 31.117060516744868,
+      "distance": 79.87941581648761,
+      "camera": 85.67683245844222,
+      "canvas": [390, 844],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1979.8959048469285,
+        "threshold": 0.451816370786293,
+        "cloud": 0.6117764413339459,
+        "snowfall": 0.3580801786938574,
+        "fog": 0.7341536792949335,
+        "gusts": 0.6344939943074858,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.003935474415058394
+      },
+      "frozen": true,
+      "place": {
+        "x": 242.98369581236975,
+        "foot": 382.97707040397626,
+        "top": 321.6321066180078,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 69,
+          "over8": 104,
+          "over32": 3,
+          "css": 69,
+          "box": [242.0, 322.0, 10.0, 33.0]
+        },
+        "patrol": {
+          "over16": 0,
+          "over8": 0,
+          "over32": 0,
+          "css": 0,
+          "box": null
+        },
+        "both": {
+          "over16": 69,
+          "over8": 104,
+          "over32": 3,
+          "css": 69,
+          "box": [242.0, 322.0, 10.0, 33.0]
+        }
+      },
+      "crown": {
+        "pixels": 102,
+        "css": 102,
+        "neighbours": 2,
+        "unmarked": [52.8, -2.4, -9.2],
+        "natural": [46.0, -1.9, -8.2],
+        "drop": -6.8,
+        "neighbourL": [42.0, 47.6],
+        "spread": 3.92,
+        "difference": 1.2,
+        "ratio": 0.3,
+        "unmarkedRatio": 2.1
+      },
+      "hidden": {
+        "crownWithoutSkier": 110,
+        "bySkier": 0.0,
+        "byDisplay": 0.15
+      },
+      "patrol": {
+        "bright": 0,
+        "box": null
+      }
+    },
+    {
+      "name": "full-phone390-q0-1669-15",
+      "device": "phone390",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 15,
+      "d": 1654.2377204536274,
+      "x": -5.199882603693934,
+      "speed": 23.85365639212957,
+      "distance": 14.76227954637261,
+      "camera": 21.096551505095082,
+      "canvas": [390, 844],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2043.8597491355051,
+        "threshold": 0.518515885881299,
+        "cloud": 0.5024329739650836,
+        "snowfall": 0.03934087195690704,
+        "fog": 0.025,
+        "gusts": 0.46399537166692023,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004666302057350061
+      },
+      "frozen": true,
+      "place": {
+        "x": 347.4840635996926,
+        "foot": 442.78937351916136,
+        "top": 87.44553768908963,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 8111,
+          "over8": 10665,
+          "over32": 2936,
+          "css": 8111,
+          "box": [205.0, 97.0, 185.0, 335.0]
+        },
+        "patrol": {
+          "over16": 847,
+          "over8": 847,
+          "over32": 835,
+          "css": 847,
+          "box": [354.0, 362.0, 36.0, 67.0]
+        },
+        "both": {
+          "over16": 8839,
+          "over8": 11393,
+          "over32": 3670,
+          "css": 8839,
+          "box": [205.0, 97.0, 185.0, 335.0]
+        }
+      },
+      "crown": {
+        "pixels": 9160,
+        "css": 9160,
+        "neighbours": 1,
+        "unmarked": [25.7, -3.1, -5.9],
+        "natural": [16.9, -2.3, -4.8],
+        "drop": -8.8
+      },
+      "hidden": {
+        "crownWithoutSkier": 9160,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 499,
+        "box": [354.0, 362.0, 36.0, 67.0],
+        "colour": [224, 55, 168],
+        "behind": [186, 198, 217],
+        "deltaE": {
+          "normal": 36.4,
+          "protan": 31.1,
+          "deutan": 17.2,
+          "tritan": 36.2
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone390-q0-1669-25",
+      "device": "phone390",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 25,
+      "d": 1644.0455073121198,
+      "x": -3.949955423046636,
+      "speed": 22.848349872552653,
+      "distance": 24.954492687880247,
+      "camera": 30.773759248083493,
+      "canvas": [390, 844],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2040.988632354281,
+        "threshold": 0.5281015543211076,
+        "cloud": 0.4867187634080203,
+        "snowfall": 0.03609558377685196,
+        "fog": 0.025,
+        "gusts": 0.47104444988495836,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004647479385905742
+      },
+      "frozen": true,
+      "place": {
+        "x": 294.21201266464067,
+        "foot": 419.3727673743182,
+        "top": 190.35346171967709,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 4948,
+          "over8": 6062,
+          "over32": 1920,
+          "css": 4948,
+          "box": [193.0, 195.0, 179.0, 215.0]
+        },
+        "patrol": {
+          "over16": 641,
+          "over8": 650,
+          "over32": 603,
+          "css": 641,
+          "box": [286.0, 362.0, 42.0, 48.0]
+        },
+        "both": {
+          "over16": 5524,
+          "over8": 6581,
+          "over32": 2465,
+          "css": 5524,
+          "box": [193.0, 195.0, 179.0, 215.0]
+        }
+      },
+      "crown": {
+        "pixels": 4997,
+        "css": 4997,
+        "neighbours": 1,
+        "unmarked": [28.3, -3.4, -6.2],
+        "natural": [19.1, -2.5, -5.1],
+        "drop": -9.1
+      },
+      "hidden": {
+        "crownWithoutSkier": 4997,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 368,
+        "box": [286.0, 362.0, 42.0, 48.0],
+        "colour": [219, 58, 166],
+        "behind": [167, 174, 186],
+        "deltaE": {
+          "normal": 31.7,
+          "protan": 27.1,
+          "deutan": 13.1,
+          "tritan": 27.9
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone390-q0-1669-40",
+      "device": "phone390",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 40,
+      "d": 1629.1063052622671,
+      "x": -4.7565025061485295,
+      "speed": 20.331265429890053,
+      "distance": 39.89369473773286,
+      "camera": 45.73189745870189,
+      "canvas": [390, 844],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2036.8263903617662,
+        "threshold": 0.5412326359628424,
+        "cloud": 0.465192400060914,
+        "snowfall": 0.031728481889985866,
+        "fog": 0.025,
+        "gusts": 0.48113968179982786,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.00046221501949619186
+      },
+      "frozen": true,
+      "place": {
+        "x": 274.6064147946119,
+        "foot": 394.77103587033184,
+        "top": 243.80840208071237,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 2057,
+          "over8": 2594,
+          "over32": 881,
+          "css": 2057,
+          "box": [206.0, 246.0, 117.0, 140.0]
+        },
+        "patrol": {
+          "over16": 286,
+          "over8": 290,
+          "over32": 269,
+          "css": 286,
+          "box": [266.0, 355.0, 27.0, 31.0]
+        },
+        "both": {
+          "over16": 2316,
+          "over8": 2831,
+          "over32": 1124,
+          "css": 2316,
+          "box": [206.0, 246.0, 117.0, 140.0]
+        }
+      },
+      "crown": {
+        "pixels": 2138,
+        "css": 2138,
+        "neighbours": 2,
+        "unmarked": [30.1, -3.3, -6.6],
+        "natural": [21.1, -2.5, -5.4],
+        "drop": -9.0,
+        "neighbourL": [30.9, 37.4],
+        "spread": 4.61,
+        "difference": -13.1,
+        "ratio": -2.8,
+        "unmarkedRatio": -0.9
+      },
+      "hidden": {
+        "crownWithoutSkier": 2141,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 169,
+        "box": [266.0, 355.0, 27.0, 31.0],
+        "colour": [212, 67, 167],
+        "behind": [176, 181, 192],
+        "deltaE": {
+          "normal": 31.6,
+          "protan": 28.2,
+          "deutan": 15.9,
+          "tritan": 27.2
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone390-q0-1669-60",
+      "device": "phone390",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 60,
+      "d": 1609.0419611562368,
+      "x": -8.767432164487008,
+      "speed": 15.540782450991912,
+      "distance": 59.958038843763234,
+      "camera": 66.28520764973689,
+      "canvas": [390, 844],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2031.3415300674596,
+        "threshold": 0.5568616502891132,
+        "cloud": 0.43957106509981453,
+        "snowfall": 0.02668932820088321,
+        "fog": 0.025,
+        "gusts": 0.4941648284900597,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004592923103565123
+      },
+      "frozen": true,
+      "place": {
+        "x": 354.9845090660293,
+        "foot": 381.3456853208089,
+        "top": 274.6868987359347,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 1115,
+          "over8": 1337,
+          "over32": 486,
+          "css": 1115,
+          "box": [307.0, 276.0, 81.0, 100.0]
+        },
+        "patrol": {
+          "over16": 156,
+          "over8": 158,
+          "over32": 151,
+          "css": 156,
+          "box": [350.0, 354.0, 21.0, 21.0]
+        },
+        "both": {
+          "over16": 1254,
+          "over8": 1462,
+          "over32": 618,
+          "css": 1254,
+          "box": [307.0, 276.0, 81.0, 100.0]
+        }
+      },
+      "crown": {
+        "pixels": 1123,
+        "css": 1123,
+        "neighbours": 1,
+        "unmarked": [34.7, -3.6, -6.1],
+        "natural": [25.3, -2.7, -5.1],
+        "drop": -9.4
+      },
+      "hidden": {
+        "crownWithoutSkier": 1123,
+        "bySkier": 0.0,
+        "byDisplay": 0.91
+      },
+      "patrol": {
+        "bright": 90,
+        "box": [350.0, 354.0, 21.0, 21.0],
+        "colour": [211, 75, 170],
+        "behind": [190, 198, 211],
+        "deltaE": {
+          "normal": 33.3,
+          "protan": 29.8,
+          "deutan": 18.6,
+          "tritan": 30.6
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone390-q0-1669-80",
+      "device": "phone390",
+      "quality": 0,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 80,
+      "d": 1589.04587896133,
+      "x": -9.002446809712682,
+      "speed": 24.414085040866265,
+      "distance": 79.95412103867011,
+      "camera": 86.31456891625686,
+      "canvas": [390, 844],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2026.0214652829022,
+        "threshold": 0.5697999206524423,
+        "cloud": 0.4183607858156684,
+        "snowfall": 0.022726213314043474,
+        "fog": 0.025,
+        "gusts": 0.5062533322603384,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004569937037221453
+      },
+      "frozen": true,
+      "place": {
+        "x": 336.47654370451085,
+        "foot": 374.3704106279916,
+        "top": 297.72911436120376,
+        "inView": true
+      },
+      "pixelRatio": 1.0,
+      "changed": {
+        "natural": {
+          "over16": 345,
+          "over8": 409,
+          "over32": 189,
+          "css": 345,
+          "box": [301.0, 299.0, 55.0, 71.0]
+        },
+        "patrol": {
+          "over16": 88,
+          "over8": 89,
+          "over32": 85,
+          "css": 88,
+          "box": [332.0, 355.0, 15.0, 16.0]
+        },
+        "both": {
+          "over16": 416,
+          "over8": 476,
+          "over32": 259,
+          "css": 416,
+          "box": [301.0, 299.0, 55.0, 72.0]
+        }
+      },
+      "crown": {
+        "pixels": 286,
+        "css": 286,
+        "neighbours": 1,
+        "unmarked": [37.7, -3.6, -4.5],
+        "natural": [28.7, -2.6, -4.2],
+        "drop": -9.0
+      },
+      "hidden": {
+        "crownWithoutSkier": 291,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 54,
+        "box": [332.0, 355.0, 15.0, 16.0],
+        "colour": [208, 89, 175],
+        "behind": [190, 198, 211],
+        "deltaE": {
+          "normal": 31.2,
+          "protan": 27.0,
+          "deutan": 17.5,
+          "tritan": 29.2
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone390-q1-1382-15",
+      "device": "phone390",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 15,
+      "d": 1367.0829808022097,
+      "x": -7.002363347642767,
+      "speed": 28.188764883916466,
+      "distance": 14.917019197790296,
+      "camera": 20.715079016861075,
+      "canvas": [526, 1139],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1984.0231237367818,
+        "threshold": 0.5106434833321339,
+        "cloud": 0.5153385519145345,
+        "snowfall": 0.0565322520276622,
+        "fog": 0.4192798246749966,
+        "gusts": 0.5305899598584369,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0015451416915909688
+      },
+      "frozen": true,
+      "place": {
+        "x": 215.529859310074,
+        "foot": 458.8008086080877,
+        "top": 199.53060501168687,
+        "inView": true
+      },
+      "pixelRatio": 1.349,
+      "changed": {
+        "natural": {
+          "over16": 19677,
+          "over8": 22523,
+          "over32": 10220,
+          "css": 10817,
+          "box": [77.1, 206.9, 294.4, 236.5]
+        },
+        "patrol": {
+          "over16": 2323,
+          "over8": 2357,
+          "over32": 2187,
+          "css": 1277,
+          "box": [174.2, 363.3, 64.5, 74.9]
+        },
+        "both": {
+          "over16": 20412,
+          "over8": 22882,
+          "over32": 11769,
+          "css": 11221,
+          "box": [77.1, 206.9, 294.4, 236.5]
+        }
+      },
+      "crown": {
+        "pixels": 18186,
+        "css": 9998,
+        "neighbours": 2,
+        "unmarked": [32.8, -2.3, -9.7],
+        "natural": [22.5, -1.9, -7.2],
+        "drop": -10.2,
+        "neighbourL": [42.5, 58.1],
+        "spread": 11.0,
+        "difference": -27.8,
+        "ratio": -2.5,
+        "unmarkedRatio": -1.6
+      },
+      "hidden": {
+        "crownWithoutSkier": 18605,
+        "bySkier": 0.02,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 1410,
+        "box": [174.2, 363.3, 64.5, 74.9],
+        "colour": [221, 48, 165],
+        "behind": [73, 89, 102],
+        "deltaE": {
+          "normal": 32.8,
+          "protan": 15.3,
+          "deutan": 19.5,
+          "tritan": 35.5
+        }
+      }
+    },
+    {
+      "name": "full-phone390-q1-1382-25",
+      "device": "phone390",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 25,
+      "d": 1357.1968979267037,
+      "x": -5.664843612131423,
+      "speed": 27.837165993349156,
+      "distance": 24.80310207329626,
+      "camera": 30.702353657248054,
+      "canvas": [526, 1139],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1983.121292696487,
+        "threshold": 0.5017354852830876,
+        "cloud": 0.5299418274047745,
+        "snowfall": 0.06178181925231903,
+        "fog": 0.4809785516343294,
+        "gusts": 0.5271899376569302,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0018870096946731146
+      },
+      "frozen": true,
+      "place": {
+        "x": 192.48616912472173,
+        "foot": 444.3743599874316,
+        "top": 271.76592591653133,
+        "inView": true
+      },
+      "pixelRatio": 1.349,
+      "changed": {
+        "natural": {
+          "over16": 7870,
+          "over8": 9615,
+          "over32": 3554,
+          "css": 4326,
+          "box": [100.1, 275.8, 193.5, 152.7]
+        },
+        "patrol": {
+          "over16": 1157,
+          "over8": 1173,
+          "over32": 1083,
+          "css": 636,
+          "box": [163.1, 377.4, 40.8, 48.2]
+        },
+        "both": {
+          "over16": 8371,
+          "over8": 9854,
+          "over32": 4426,
+          "css": 4602,
+          "box": [100.1, 275.8, 193.5, 152.7]
+        }
+      },
+      "crown": {
+        "pixels": 8116,
+        "css": 4462,
+        "neighbours": 2,
+        "unmarked": [32.8, -2.5, -9.3],
+        "natural": [23.5, -2.0, -6.9],
+        "drop": -9.3,
+        "neighbourL": [48.1, 61.2],
+        "spread": 9.32,
+        "difference": -31.2,
+        "ratio": -3.3,
+        "unmarkedRatio": -2.3
+      },
+      "hidden": {
+        "crownWithoutSkier": 8121,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 682,
+        "box": [163.1, 377.4, 40.8, 48.2],
+        "colour": [218, 52, 164],
+        "behind": [91, 105, 119],
+        "deltaE": {
+          "normal": 30.0,
+          "protan": 13.8,
+          "deutan": 13.1,
+          "tritan": 31.7
+        }
+      }
+    },
+    {
+      "name": "full-phone390-q1-1382-40",
+      "device": "phone390",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 40,
+      "d": 1342.205898275384,
+      "x": -7.071277569666454,
+      "speed": 29.186895076325992,
+      "distance": 39.794101724615984,
+      "camera": 45.690311300577385,
+      "canvas": [526, 1139],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1981.9389670524533,
+        "threshold": 0.48802426682601807,
+        "cloud": 0.5524192347114458,
+        "snowfall": 0.10098422237783392,
+        "fog": 0.566923883393038,
+        "gusts": 0.5366934149405808,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0024591272553039457
+      },
+      "frozen": true,
+      "place": {
+        "x": 212.64554183970378,
+        "foot": 433.659475760753,
+        "top": 319.1050623933364,
+        "inView": true
+      },
+      "pixelRatio": 1.349,
+      "changed": {
+        "natural": {
+          "over16": 3027,
+          "over8": 3861,
+          "over32": 1229,
+          "css": 1664,
+          "box": [180.2, 321.0, 100.8, 97.9]
+        },
+        "patrol": {
+          "over16": 499,
+          "over8": 512,
+          "over32": 475,
+          "css": 274,
+          "box": [196.5, 388.5, 26.0, 30.4]
+        },
+        "both": {
+          "over16": 3244,
+          "over8": 3921,
+          "over32": 1630,
+          "css": 1783,
+          "box": [180.2, 321.0, 100.8, 97.9]
+        }
+      },
+      "crown": {
+        "pixels": 3478,
+        "css": 1912,
+        "neighbours": 1,
+        "unmarked": [38.1, -3.0, -7.9],
+        "natural": [29.2, -2.3, -6.2],
+        "drop": -8.9
+      },
+      "hidden": {
+        "crownWithoutSkier": 3481,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 294,
+        "box": [196.5, 388.5, 26.0, 30.4],
+        "colour": [209, 53, 159],
+        "behind": [81, 94, 104],
+        "deltaE": {
+          "normal": 28.2,
+          "protan": 15.2,
+          "deutan": 15.7,
+          "tritan": 30.0
+        }
+      }
+    },
+    {
+      "name": "full-phone390-q1-1382-60",
+      "device": "phone390",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 60,
+      "d": 1322.2596054112382,
+      "x": -8.52624127410331,
+      "speed": 30.63921665595651,
+      "distance": 59.740394588761774,
+      "camera": 65.61824970977959,
+      "canvas": [526, 1139],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1980.7170293973868,
+        "threshold": 0.46976221633478976,
+        "cloud": 0.5823570224019841,
+        "snowfall": 0.20924585742186236,
+        "fog": 0.6625411904207372,
+        "gusts": 0.5760017561311637,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0032390236542298584
+      },
+      "frozen": true,
+      "place": {
+        "x": 253.8709596292445,
+        "foot": 413.64687164537315,
+        "top": 333.7924398503827,
+        "inView": true
+      },
+      "pixelRatio": 1.349,
+      "changed": {
+        "natural": {
+          "over16": 166,
+          "over8": 274,
+          "over32": 41,
+          "css": 91,
+          "box": [252.1, 340.3, 40.0, 59.3]
+        },
+        "patrol": {
+          "over16": 8,
+          "over8": 8,
+          "over32": 7,
+          "css": 4,
+          "box": [260.2, 381.1, 2.2, 3.0]
+        },
+        "both": {
+          "over16": 169,
+          "over8": 275,
+          "over32": 48,
+          "css": 93,
+          "box": [252.1, 340.3, 40.0, 59.3]
+        }
+      },
+      "crown": {
+        "pixels": 256,
+        "css": 141,
+        "neighbours": 1,
+        "unmarked": [43.0, -2.6, -9.0],
+        "natural": [36.5, -2.0, -7.5],
+        "drop": -6.5
+      },
+      "hidden": {
+        "crownWithoutSkier": 271,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 5,
+        "box": [260.2, 381.1, 2.2, 3.0],
+        "colour": [198, 65, 160],
+        "behind": [76, 90, 102],
+        "deltaE": {
+          "normal": 28.4,
+          "protan": 14.6,
+          "deutan": 16.1,
+          "tritan": 31.2
+        }
+      }
+    },
+    {
+      "name": "full-phone390-q1-1382-80",
+      "device": "phone390",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1382,
+      "asked": 80,
+      "d": 1302.1205841835124,
+      "x": -8.29790982202791,
+      "speed": 31.117060516744868,
+      "distance": 79.87941581648761,
+      "camera": 85.67683245844222,
+      "canvas": [526, 1139],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 1979.8959048469285,
+        "threshold": 0.451816370786293,
+        "cloud": 0.6117764413339459,
+        "snowfall": 0.3580801786938574,
+        "fog": 0.7341536792949335,
+        "gusts": 0.6344939943074858,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.003935474415058394
+      },
+      "frozen": true,
+      "place": {
+        "x": 242.98369581236975,
+        "foot": 382.97707040397626,
+        "top": 321.6321066180078,
+        "inView": true
+      },
+      "pixelRatio": 1.349,
+      "changed": {
+        "natural": {
+          "over16": 125,
+          "over8": 172,
+          "over32": 17,
+          "css": 69,
+          "box": [241.7, 322.5, 9.6, 33.4]
+        },
+        "patrol": {
+          "over16": 0,
+          "over8": 0,
+          "over32": 0,
+          "css": 0,
+          "box": null
+        },
+        "both": {
+          "over16": 125,
+          "over8": 172,
+          "over32": 17,
+          "css": 69,
+          "box": [241.7, 322.5, 9.6, 33.4]
+        }
+      },
+      "crown": {
+        "pixels": 188,
+        "css": 103,
+        "neighbours": 2,
+        "unmarked": [53.5, -2.4, -9.3],
+        "natural": [46.3, -1.9, -8.3],
+        "drop": -7.2,
+        "neighbourL": [41.3, 47.5],
+        "spread": 4.39,
+        "difference": 1.9,
+        "ratio": 0.4,
+        "unmarkedRatio": 2.1
+      },
+      "hidden": {
+        "crownWithoutSkier": 193,
+        "bySkier": 0.0,
+        "byDisplay": 0.14
+      },
+      "patrol": {
+        "bright": 0,
+        "box": null
+      }
+    },
+    {
+      "name": "full-phone390-q1-1669-15",
+      "device": "phone390",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 15,
+      "d": 1654.2377204536274,
+      "x": -5.199882603693934,
+      "speed": 23.85365639212957,
+      "distance": 14.76227954637261,
+      "camera": 21.096551505095082,
+      "canvas": [526, 1139],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2043.8597491355051,
+        "threshold": 0.518515885881299,
+        "cloud": 0.5024329739650836,
+        "snowfall": 0.03934087195690704,
+        "fog": 0.025,
+        "gusts": 0.46399537166692023,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004666302057350061
+      },
+      "frozen": true,
+      "place": {
+        "x": 347.4840635996926,
+        "foot": 442.78937351916136,
+        "top": 87.44553768908963,
+        "inView": true
+      },
+      "pixelRatio": 1.349,
+      "changed": {
+        "natural": {
+          "over16": 14415,
+          "over8": 19242,
+          "over32": 5280,
+          "css": 7925,
+          "box": [204.6, 97.1, 185.4, 334.4]
+        },
+        "patrol": {
+          "over16": 1515,
+          "over8": 1515,
+          "over32": 1503,
+          "css": 833,
+          "box": [354.4, 362.6, 35.6, 66.7]
+        },
+        "both": {
+          "over16": 15726,
+          "over8": 20553,
+          "over32": 6598,
+          "css": 8645,
+          "box": [204.6, 97.1, 185.4, 334.4]
+        }
+      },
+      "crown": {
+        "pixels": 16500,
+        "css": 9071,
+        "neighbours": 1,
+        "unmarked": [25.3, -3.1, -5.8],
+        "natural": [16.5, -2.3, -4.7],
+        "drop": -8.8
+      },
+      "hidden": {
+        "crownWithoutSkier": 16500,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 894,
+        "box": [354.4, 362.6, 35.6, 66.7],
+        "colour": [226, 52, 168],
+        "behind": [185, 198, 217],
+        "deltaE": {
+          "normal": 36.5,
+          "protan": 31.1,
+          "deutan": 16.9,
+          "tritan": 36.3
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone390-q1-1669-25",
+      "device": "phone390",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 25,
+      "d": 1644.0455073121198,
+      "x": -3.949955423046636,
+      "speed": 22.848349872552653,
+      "distance": 24.954492687880247,
+      "camera": 30.773759248083493,
+      "canvas": [526, 1139],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2040.988632354281,
+        "threshold": 0.5281015543211076,
+        "cloud": 0.4867187634080203,
+        "snowfall": 0.03609558377685196,
+        "fog": 0.025,
+        "gusts": 0.47104444988495836,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004647479385905742
+      },
+      "frozen": true,
+      "place": {
+        "x": 294.21201266464067,
+        "foot": 419.3727673743182,
+        "top": 190.35346171967709,
+        "inView": true
+      },
+      "pixelRatio": 1.349,
+      "changed": {
+        "natural": {
+          "over16": 8756,
+          "over8": 10893,
+          "over32": 3462,
+          "css": 4814,
+          "box": [192.8, 195.0, 178.7, 215.0]
+        },
+        "patrol": {
+          "over16": 1142,
+          "over8": 1154,
+          "over32": 1078,
+          "css": 628,
+          "box": [286.2, 362.6, 41.5, 47.5]
+        },
+        "both": {
+          "over16": 9787,
+          "over8": 11809,
+          "over32": 4435,
+          "css": 5380,
+          "box": [192.8, 195.0, 178.7, 215.0]
+        }
+      },
+      "crown": {
+        "pixels": 9020,
+        "css": 4959,
+        "neighbours": 1,
+        "unmarked": [27.9, -3.4, -6.2],
+        "natural": [18.7, -2.5, -5.0],
+        "drop": -9.2
+      },
+      "hidden": {
+        "crownWithoutSkier": 9020,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 656,
+        "box": [286.2, 362.6, 41.5, 47.5],
+        "colour": [222, 56, 168],
+        "behind": [167, 174, 186],
+        "deltaE": {
+          "normal": 31.7,
+          "protan": 26.9,
+          "deutan": 12.5,
+          "tritan": 27.8
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone390-q1-1669-40",
+      "device": "phone390",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 40,
+      "d": 1629.1063052622671,
+      "x": -4.7565025061485295,
+      "speed": 20.331265429890053,
+      "distance": 39.89369473773286,
+      "camera": 45.73189745870189,
+      "canvas": [526, 1139],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2036.8263903617662,
+        "threshold": 0.5412326359628424,
+        "cloud": 0.465192400060914,
+        "snowfall": 0.031728481889985866,
+        "fog": 0.025,
+        "gusts": 0.48113968179982786,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.00046221501949619186
+      },
+      "frozen": true,
+      "place": {
+        "x": 274.6064147946119,
+        "foot": 394.77103587033184,
+        "top": 243.80840208071237,
+        "inView": true
+      },
+      "pixelRatio": 1.349,
+      "changed": {
+        "natural": {
+          "over16": 3652,
+          "over8": 4644,
+          "over32": 1550,
+          "css": 2008,
+          "box": [205.4, 246.2, 117.1, 140.1]
+        },
+        "patrol": {
+          "over16": 501,
+          "over8": 507,
+          "over32": 469,
+          "css": 275,
+          "box": [266.2, 355.9, 26.7, 30.4]
+        },
+        "both": {
+          "over16": 4097,
+          "over8": 5041,
+          "over32": 1961,
+          "css": 2252,
+          "box": [205.4, 246.2, 117.1, 140.1]
+        }
+      },
+      "crown": {
+        "pixels": 3831,
+        "css": 2106,
+        "neighbours": 2,
+        "unmarked": [29.4, -3.4, -6.5],
+        "natural": [20.3, -2.5, -5.3],
+        "drop": -9.0,
+        "neighbourL": [30.6, 36.4],
+        "spread": 4.12,
+        "difference": -13.2,
+        "ratio": -3.2,
+        "unmarkedRatio": -1.0
+      },
+      "hidden": {
+        "crownWithoutSkier": 3831,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 290,
+        "box": [266.2, 355.9, 26.7, 30.4],
+        "colour": [215, 61, 165],
+        "behind": [176, 181, 190],
+        "deltaE": {
+          "normal": 32.1,
+          "protan": 29.0,
+          "deutan": 15.7,
+          "tritan": 27.2
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone390-q1-1669-60",
+      "device": "phone390",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 60,
+      "d": 1609.0419611562368,
+      "x": -8.767432164487008,
+      "speed": 15.540782450991912,
+      "distance": 59.958038843763234,
+      "camera": 66.28520764973689,
+      "canvas": [526, 1139],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2031.3415300674596,
+        "threshold": 0.5568616502891132,
+        "cloud": 0.43957106509981453,
+        "snowfall": 0.02668932820088321,
+        "fog": 0.025,
+        "gusts": 0.4941648284900597,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004592923103565123
+      },
+      "frozen": true,
+      "place": {
+        "x": 354.9845090660293,
+        "foot": 381.3456853208089,
+        "top": 274.6868987359347,
+        "inView": true
+      },
+      "pixelRatio": 1.349,
+      "changed": {
+        "natural": {
+          "over16": 1976,
+          "over8": 2397,
+          "over32": 875,
+          "css": 1086,
+          "box": [307.0, 276.6, 83.0, 98.6]
+        },
+        "patrol": {
+          "over16": 262,
+          "over8": 265,
+          "over32": 250,
+          "css": 144,
+          "box": [350.7, 353.7, 20.0, 21.5]
+        },
+        "both": {
+          "over16": 2207,
+          "over8": 2601,
+          "over32": 1095,
+          "css": 1213,
+          "box": [307.0, 276.6, 83.0, 98.6]
+        }
+      },
+      "crown": {
+        "pixels": 2010,
+        "css": 1105,
+        "neighbours": 1,
+        "unmarked": [33.9, -3.7, -5.9],
+        "natural": [24.3, -2.7, -5.0],
+        "drop": -9.6
+      },
+      "hidden": {
+        "crownWithoutSkier": 2011,
+        "bySkier": 0.0,
+        "byDisplay": 0.91
+      },
+      "patrol": {
+        "bright": 154,
+        "box": [350.7, 353.7, 20.0, 21.5],
+        "colour": [216, 72, 171],
+        "behind": [192, 200, 213],
+        "deltaE": {
+          "normal": 33.8,
+          "protan": 30.2,
+          "deutan": 18.5,
+          "tritan": 30.8
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    },
+    {
+      "name": "full-phone390-q1-1669-80",
+      "device": "phone390",
+      "quality": 1,
+      "seed": 1,
+      "tree": 1669,
+      "asked": 80,
+      "d": 1589.04587896133,
+      "x": -9.002446809712682,
+      "speed": 24.414085040866265,
+      "distance": 79.95412103867011,
+      "camera": 86.31456891625686,
+      "canvas": [526, 1139],
+      "mode": 0,
+      "conditions": {
+        "height": 3065,
+        "ceiling": 2026.0214652829022,
+        "threshold": 0.5697999206524423,
+        "cloud": 0.4183607858156684,
+        "snowfall": 0.022726213314043474,
+        "fog": 0.025,
+        "gusts": 0.5062533322603384,
+        "flowX": 11006.0568,
+        "flowZ": 3037.236,
+        "density": 0.0004569937037221453
+      },
+      "frozen": true,
+      "place": {
+        "x": 336.47654370451085,
+        "foot": 374.3704106279916,
+        "top": 297.72911436120376,
+        "inView": true
+      },
+      "pixelRatio": 1.349,
+      "changed": {
+        "natural": {
+          "over16": 610,
+          "over8": 725,
+          "over32": 326,
+          "css": 335,
+          "box": [300.3, 299.5, 56.3, 71.9]
+        },
+        "patrol": {
+          "over16": 152,
+          "over8": 152,
+          "over32": 148,
+          "css": 84,
+          "box": [332.2, 355.2, 14.8, 15.6]
+        },
+        "both": {
+          "over16": 734,
+          "over8": 839,
+          "over32": 450,
+          "css": 404,
+          "box": [300.3, 299.5, 56.3, 71.9]
+        }
+      },
+      "crown": {
+        "pixels": 510,
+        "css": 280,
+        "neighbours": 2,
+        "unmarked": [36.2, -3.6, -4.2],
+        "natural": [26.9, -2.7, -3.9],
+        "drop": -9.3,
+        "neighbourL": [36.8, 32.0],
+        "spread": 3.39,
+        "difference": -7.5,
+        "ratio": -2.2,
+        "unmarkedRatio": 0.5
+      },
+      "hidden": {
+        "crownWithoutSkier": 513,
+        "bySkier": 0.0,
+        "byDisplay": 0.0
+      },
+      "patrol": {
+        "bright": 90,
+        "box": [332.2, 355.2, 14.8, 15.6],
+        "colour": [211, 77, 171],
+        "behind": [188, 196, 209],
+        "deltaE": {
+          "normal": 32.7,
+          "protan": 29.0,
+          "deutan": 18.0,
+          "tritan": 29.9
+        }
+      },
+      "movedToStayOnPiste": {
+        "at": 1392.8844099484106,
+        "from": -4.272646741601408,
+        "to": -4.2
+      }
+    }
+  ],
+  "approach": {
+    "desktop": {
+      "seed": 1,
+      "quality": 2,
+      "frames": [
+        {
+          "d": 1302.1205841835124,
+          "x": -8.29790982202791,
+          "speed": 31.117060516744868,
+          "distance": 79.87941581648761,
+          "camera": 84.45683988741237
+        },
+        {
+          "d": 1308.62170228258,
+          "x": -8.420556899597957,
+          "speed": 31.363120458115414,
+          "distance": 73.37829771742008,
+          "camera": 77.96693241005909
+        },
+        {
+          "d": 1315.154831371474,
+          "x": -8.454702429123364,
+          "speed": 31.070833723309963,
+          "distance": 66.84516862852593,
+          "camera": 71.48168782789273
+        },
+        {
+          "d": 1321.587380873503,
+          "x": -8.518992497565606,
+          "speed": 30.670303528456827,
+          "distance": 60.41261912649702,
+          "camera": 65.08339847163617
+        },
+        {
+          "d": 1327.916181230915,
+          "x": -8.470719326945067,
+          "speed": 30.133295417773653,
+          "distance": 54.08381876908493,
+          "camera": 58.77442838474014
+        },
+        {
+          "d": 1334.156353229061,
+          "x": -8.062293150709712,
+          "speed": 29.94661697610164,
+          "distance": 47.8436467709389,
+          "camera": 52.54083852820515
+        },
+        {
+          "d": 1340.2960798943259,
+          "x": -7.340375094670602,
+          "speed": 29.27333705414669,
+          "distance": 41.703920105674115,
+          "camera": 46.391058012755636
+        },
+        {
+          "d": 1346.3269633032535,
+          "x": -6.4508152561255345,
+          "speed": 28.857803234123622,
+          "distance": 35.67303669674652,
+          "camera": 40.35600197641449
+        },
+        {
+          "d": 1352.0943786428952,
+          "x": -5.706451325524335,
+          "speed": 27.7592714751451,
+          "distance": 29.905621357104792,
+          "camera": 34.58999962438201
+        },
+        {
+          "d": 1357.7969306687605,
+          "x": -5.7389549760519785,
+          "speed": 27.856292480403795,
+          "distance": 24.203069331239476,
+          "camera": 28.886006653143305
+        },
+        {
+          "d": 1363.490435272553,
+          "x": -6.557771609413587,
+          "speed": 28.029195167152036,
+          "distance": 18.509564727447014,
+          "camera": 23.131332191164958
+        },
+        {
+          "d": 1369.1790410992185,
+          "x": -7.218620585888281,
+          "speed": 28.299375199547004,
+          "distance": 12.820958900781534,
+          "camera": 17.37839330027828
+        },
+        {
+          "d": 1374.875645471213,
+          "x": -7.666579767796888,
+          "speed": 28.65480395784506,
+          "distance": 7.12435452878708,
+          "camera": 11.618074364210411
+        },
+        {
+          "d": 1380.5784448819359,
+          "x": -7.960518527828525,
+          "speed": 28.979968930467297,
+          "distance": 1.4215551180641341,
+          "camera": 5.8462265589902325
+        }
+      ]
+    },
+    "phone390": {
+      "seed": 1,
+      "quality": 1,
+      "frames": [
+        {
+          "d": 1302.1205841835124,
+          "x": -8.29790982202791,
+          "speed": 31.117060516744868,
+          "distance": 79.87941581648761,
+          "camera": 85.67683245844222
+        },
+        {
+          "d": 1308.62170228258,
+          "x": -8.420556899597957,
+          "speed": 31.363120458115414,
+          "distance": 73.37829771742008,
+          "camera": 79.16858511247707
+        },
+        {
+          "d": 1315.154831371474,
+          "x": -8.454702429123364,
+          "speed": 31.070833723309963,
+          "distance": 66.84516862852593,
+          "camera": 72.68326139491653
+        },
+        {
+          "d": 1321.587380873503,
+          "x": -8.518992497565606,
+          "speed": 30.670303528456827,
+          "distance": 60.41261912649702,
+          "camera": 66.2873555738925
+        },
+        {
+          "d": 1327.916181230915,
+          "x": -8.470719326945067,
+          "speed": 30.133295417773653,
+          "distance": 54.08381876908493,
+          "camera": 59.98053460774204
+        },
+        {
+          "d": 1334.156353229061,
+          "x": -8.062293150709712,
+          "speed": 29.94661697610164,
+          "distance": 47.8436467709389,
+          "camera": 53.7492717315696
+        },
+        {
+          "d": 1340.2960798943259,
+          "x": -7.340375094670602,
+          "speed": 29.27333705414669,
+          "distance": 41.703920105674115,
+          "camera": 47.60164719383847
+        },
+        {
+          "d": 1346.3269633032535,
+          "x": -6.4508152561255345,
+          "speed": 28.857803234123622,
+          "distance": 35.67303669674652,
+          "camera": 41.567985682257316
+        },
+        {
+          "d": 1352.0943786428952,
+          "x": -5.706451325524335,
+          "speed": 27.7592714751451,
+          "distance": 29.905621357104792,
+          "camera": 35.80219168638466
+        },
+        {
+          "d": 1357.7969306687605,
+          "x": -5.7389549760519785,
+          "speed": 27.856292480403795,
+          "distance": 24.203069331239476,
+          "camera": 30.098317231907618
+        },
+        {
+          "d": 1363.490435272553,
+          "x": -6.557771609413587,
+          "speed": 28.029195167152036,
+          "distance": 18.509564727447014,
+          "camera": 24.34662868714661
+        },
+        {
+          "d": 1369.1790410992185,
+          "x": -7.218620585888281,
+          "speed": 28.299375199547004,
+          "distance": 12.820958900781534,
+          "camera": 18.59684436448153
+        },
+        {
+          "d": 1374.875645471213,
+          "x": -7.666579767796888,
+          "speed": 28.65480395784506,
+          "distance": 7.12435452878708,
+          "camera": 12.839443245982583
+        },
+        {
+          "d": 1380.5784448819359,
+          "x": -7.960518527828525,
+          "speed": 28.979968930467297,
+          "distance": 1.4215551180641341,
+          "camera": 7.069986740668783
+        }
+      ]
+    },
+    "phone360": {
+      "seed": 1,
+      "quality": 1,
+      "frames": [
+        {
+          "d": 1302.1205841835124,
+          "x": -8.29790982202791,
+          "speed": 31.117060516744868,
+          "distance": 79.87941581648761,
+          "camera": 85.67683245844222
+        },
+        {
+          "d": 1308.62170228258,
+          "x": -8.420556899597957,
+          "speed": 31.363120458115414,
+          "distance": 73.37829771742008,
+          "camera": 79.16858511247707
+        },
+        {
+          "d": 1315.154831371474,
+          "x": -8.454702429123364,
+          "speed": 31.070833723309963,
+          "distance": 66.84516862852593,
+          "camera": 72.68326139491653
+        },
+        {
+          "d": 1321.587380873503,
+          "x": -8.518992497565606,
+          "speed": 30.670303528456827,
+          "distance": 60.41261912649702,
+          "camera": 66.2873555738925
+        },
+        {
+          "d": 1327.916181230915,
+          "x": -8.470719326945067,
+          "speed": 30.133295417773653,
+          "distance": 54.08381876908493,
+          "camera": 59.98053460774204
+        },
+        {
+          "d": 1334.156353229061,
+          "x": -8.062293150709712,
+          "speed": 29.94661697610164,
+          "distance": 47.8436467709389,
+          "camera": 53.7492717315696
+        },
+        {
+          "d": 1340.2960798943259,
+          "x": -7.340375094670602,
+          "speed": 29.27333705414669,
+          "distance": 41.703920105674115,
+          "camera": 47.60164719383847
+        },
+        {
+          "d": 1346.3269633032535,
+          "x": -6.4508152561255345,
+          "speed": 28.857803234123622,
+          "distance": 35.67303669674652,
+          "camera": 41.567985682257316
+        },
+        {
+          "d": 1352.0943786428952,
+          "x": -5.706451325524335,
+          "speed": 27.7592714751451,
+          "distance": 29.905621357104792,
+          "camera": 35.80219168638466
+        },
+        {
+          "d": 1357.7969306687605,
+          "x": -5.7389549760519785,
+          "speed": 27.856292480403795,
+          "distance": 24.203069331239476,
+          "camera": 30.098317231907618
+        },
+        {
+          "d": 1363.490435272553,
+          "x": -6.557771609413587,
+          "speed": 28.029195167152036,
+          "distance": 18.509564727447014,
+          "camera": 24.34662868714661
+        },
+        {
+          "d": 1369.1790410992185,
+          "x": -7.218620585888281,
+          "speed": 28.299375199547004,
+          "distance": 12.820958900781534,
+          "camera": 18.59684436448153
+        },
+        {
+          "d": 1374.875645471213,
+          "x": -7.666579767796888,
+          "speed": 28.65480395784506,
+          "distance": 7.12435452878708,
+          "camera": 12.839443245982583
+        },
+        {
+          "d": 1380.5784448819359,
+          "x": -7.960518527828525,
+          "speed": 28.979968930467297,
+          "distance": 1.4215551180641341,
+          "camera": 7.069986740668783
+        }
+      ]
+    }
+  },
+  "costs": {
+    "d": 1357.1968979267037,
+    "x": -5.664843612131423,
+    "speed": 27.837165993349156,
+    "distance": 24.80310207329626,
+    "camera": 29.490220368034326,
+    "fov": 53.812683382521165,
+    "canvas": [960, 540],
+    "viewport": [960, 540],
+    "conditions": {
+      "height": 3065,
+      "ceiling": 1983.121292696487,
+      "threshold": 0.5017354852830876,
+      "cloud": 0.5299418274047745,
+      "snowfall": 0.06178181925231903,
+      "fog": 0.4809785516343294,
+      "gusts": 0.5271899376569302,
+      "flowX": 11006.0568,
+      "flowZ": 3037.236,
+      "density": 0.0018870096946731146
+    },
+    "mode": 0,
+    "time": 1.8590000000001852,
+    "moved": null,
+    "place": {
+      "x": 483.9275179187829,
+      "foot": 276.98295502672636,
+      "top": 120.81601372909212,
+      "inView": true
+    },
+    "draws": {
+      "none": {
+        "frame": 5,
+        "calls": 269,
+        "triangles": 1455957,
+        "points": 20670,
+        "lines": 0
+      },
+      "natural": {
+        "frame": 6,
+        "calls": 270,
+        "triangles": 1456925,
+        "points": 20670,
+        "lines": 0
+      },
+      "patrol": {
+        "frame": 7,
+        "calls": 270,
+        "triangles": 1456049,
+        "points": 20670,
+        "lines": 0
+      },
+      "both": {
+        "frame": 8,
+        "calls": 271,
+        "triangles": 1457017,
+        "points": 20670,
+        "lines": 0
+      },
+      "both, 0": {
+        "frame": 9,
+        "calls": 269,
+        "triangles": 1455957,
+        "points": 20670,
+        "lines": 0
+      },
+      "both, 10": {
+        "frame": 10,
+        "calls": 271,
+        "triangles": 1466557,
+        "points": 20670,
+        "lines": 0
+      },
+      "both, 40": {
+        "frame": 11,
+        "calls": 271,
+        "triangles": 1498357,
+        "points": 20670,
+        "lines": 0
+      }
+    },
+    "frame": {
+      "0": {
+        "n": 105,
+        "median": 1033.2000000001863,
+        "p95": 1203
+      },
+      "10": {
+        "n": 105,
+        "median": 1042.2000000001863,
+        "p95": 1156.3999999999069
+      },
+      "40": {
+        "n": 105,
+        "median": 1047.6000000000931,
+        "p95": 1222.2999999998137
+      }
+    },
+    "show": {
+      "0": {
+        "n": 110,
+        "median": 0.10000000009313226,
+        "p95": 0.19999999972060323
+      },
+      "10": {
+        "n": 110,
+        "median": 77.1999999997206,
+        "p95": 104.39999999990687
+      },
+      "40": {
+        "n": 110,
+        "median": 321.09999999962747,
+        "p95": 392
+      }
+    },
+    "name": "costs",
+    "device": "desktop",
+    "quality": 1,
+    "seed": 1,
+    "tree": 1382,
+    "asked": 25
+  },
+  "note": "Software WebGL, Chromium, Rising Wolf, one rival. Pixel counts at canvas size; css is the count over the pixel ratio squared. byDisplay uses the boxes of the text and controls, so it is an upper bound."
+}
