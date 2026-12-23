@@ -314,10 +314,12 @@ const said = (switches) =>
   )
 const eachSaid = (arms) => Object.fromEntries(Object.entries(arms).map(([name, arm]) => [name, said(arm)]))
 // What a report says of the minds raced, from comparisonArms and splitArms. mind and each of arms hold every
-// switch. An entry of splitChanges holds only what it changes in the mind column for half the field.
+// switch of openMinds' MIND, with its own default for one that the arm leaves out, as runMindHeat races it.
+// An entry of splitChanges holds only what it changes in the mind column for half the field.
+const whole = (arm) => ({ ...MIND, ...arm })
 export const racedSwitches = ({ mind, ...arms }, split = {}) => ({
-  mind: said(mind),
-  arms: eachSaid(arms),
+  mind: said(whole(mind)),
+  arms: eachSaid(Object.fromEntries(Object.entries(arms).map(([name, arm]) => [name, whole(arm)]))),
   splitChanges: eachSaid(split),
 })
 
