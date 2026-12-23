@@ -152,7 +152,7 @@ so that you know they pass.
 ## 6. The hand-off checks
 
 With nothing else running: `pnpm format:check`, `pnpm test`, `pnpm build`, `pnpm offline`, `pnpm size`,
-and `node --test --test-isolation=none tests/circuit/memory.test.js`. A failure in `pnpm size` or
+and `node --test --experimental-test-isolation=none tests/circuit/memory.test.js` (CI spells the flag `--test-isolation=none`, which Node 22 refuses with "bad option"; the older spelling works on Node 22 and 24). A failure in `pnpm size` or
 `tests/distribution.test.js` that comes only from the new names or the growth is expected to be **in the
 builder's report** with its figure; if it is not there, that is a finding. For any other failure say
 whether BASE fails in the same way.

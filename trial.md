@@ -582,7 +582,7 @@ entered. What you do not run goes under "Not verified".
 ## 9. Before you hand off
 
 The commands in `common.md`, `pnpm size` included, and
-`node --test --test-isolation=none tests/circuit/memory.test.js`. Show that `src/relate/trial.js` imports
+`node --test --experimental-test-isolation=none tests/circuit/memory.test.js` (CI spells the flag `--test-isolation=none`, which Node 22 refuses with "bad option"; the older spelling works on Node 22 and 24). Show that `src/relate/trial.js` imports
 nothing of the game. If `pnpm size` is over its budget, report every line and leave the budget alone. Show
 `git diff --stat` against the commit you started from.
 
