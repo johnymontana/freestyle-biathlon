@@ -65,3 +65,5 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `pace-t-fix-report-2.md`: report of the fixer of work 2, piece T, on its second round (head f42f416), word for word. Claims, not facts.
 - `start-pace-t-fix-verify-2.md`: start file of the verifier of that second round.
 - `pace-a-report-3.md`: third message of the builder of work 2's real-time page (where a trace begins on its page; a warning about the game's own loading), word for word.
+- `start-ci-coverage.md`: start file of the builder of a small fix outside the lane: the required `coverage` check fails when a coverage shard fails (maintainer's decision 24).
+- `start-finish-skip.md`: start file of the builder of a small fix outside the lane: the freeze after an early skip of the finish screens (maintainer's decision 29).

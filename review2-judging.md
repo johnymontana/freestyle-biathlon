@@ -62,9 +62,10 @@ a held-out number. Give no runner a second checkout that lacks this line.
 1. **The rehearsal.** Take the plan `fill-plan.mjs first` writes through the whole path.
    - Compare its cells with the registered rules: courses, rules, pacings, seeds, and the arm with tree
      learning off. Is anything raced twice, missing or extra?
-   - Fill that one folder with real rows: run the listed `compare.mjs` commands with two or three
-     seeds of your block in place of theirs (three seeds are about 760 heats), then relabel and repeat the
-     rows until every cell is full. The figures then mean nothing; only the reading counts.
+   - Fill that one folder with real rows. Run the listed `compare.mjs` commands as the job `compare` does,
+     but **first change `--seed-start` and `--seeds` to two or three seeds of your block** (three seeds:
+     about 760 heats). Then relabel and repeat the rows until every cell is full. The figures then mean
+     nothing; only the reading counts.
    - Give the **same folder** to `marks.mjs`, `learning-mark.mjs` and `paired-check.mjs --from 999000001`.
      Each must read it as it stands. Do the same with a 60-frame follow-up and a second block.
 2. **A wrong verdict from `marks.mjs`.** Repeat every attempt of the first report's table, then add:
@@ -114,7 +115,7 @@ a held-out number. Give no runner a second checkout that lacks this line.
     written, up to the push.
 
 Also look at the register itself: does it, on any branch, list any seed of 1200001 to 1200800?
-`git log --all --oneline -S120000 -- scripts/relate/held-out-blocks.json scripts/relate/measure-plan.json`
+`git log --all --oneline -G'1200[0-9]{3}' -- scripts/relate/held-out-blocks.json scripts/relate/measure-plan.json`
 
 ## Run in full
 

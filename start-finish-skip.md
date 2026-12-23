@@ -1,0 +1,35 @@
+You are a worker in the Relate rider-minds lane of johnymontana/freestyle-biathlon (the game "Glacier Rush"). An orchestrator session started you. You work alone on this machine, and nobody answers questions while you work.
+
+Your instructions are on the branch `claude/relate-briefs`. That branch holds briefs only: it is not part of the code and is never merged. Read first, completely, in this order:
+
+    git fetch origin claude/relate-briefs
+    git show FETCH_HEAD:common.md
+
+If the fetch is refused, try `git fetch origin +refs/heads/claude/relate-briefs:refs/remotes/origin/claude/relate-briefs` and read from `origin/claude/relate-briefs`.
+
+Your job: you fix a freeze in the game's finish flow on `main`, as a small pull request of its own that the maintainer asked for. **The fault, as a tester reported it (claims: reproduce before you believe them):** at the address `/?run=13&rivals=3`, with or without `relate=1`, a player who skips the finish screens before every rival is home freezes the game. Esc on the run-out did it in Chromium and Firefox; the button "Skip to results" on the board did it in Chromium and WebKit. After 12 seconds the field was still unfinished and no results came; Esc, Enter, Space, P and I did nothing; the console was clean; only a reload helped. The heat log and, with `relate=1`, the career entry of that heat are lost. Pressing "Continue" once was fine, and so was skipping after all times were in. **The cause as read, not yet proven:** in `src/finish/finale.js`, `skip()` marks the flow done, and `frame()` then returns at once, so nothing runs the field on to its finish; pressing Continue twice early may do the same. This job is outside the lane's usual files; the maintainer approved it. Read `common.md` for the rules that still apply to you (what you may push, what you never post).
+
+Fixed for this run:
+- BASE, your checkout: `c73508c600a61da3c65c4c2014321a9370151267`, the head of `main` (check with `git rev-parse HEAD`). Your branch: `claude/relate-finish-skip`. Push only there.
+- You may change files under `src/finish/` and `tests/` (and `tests/e2e/` or `tests/browser/` for a browser test). **Not `src/main.js`:** two other open pull requests change it. If the fault cannot be fixed without it, stop, push nothing that touches it, and say in your report what would have to change there and why.
+- AGENTS.md, section "Edit the range and the finish", governs this code: `src/finish/flow.js` is a clock with no DOM, and skipping or slow motion must never change a result.
+- No comparison race is needed for this job. Never a seed of 100001 or above in anything you run; a pursuit start derives seed + 100000, so use small seeds.
+- If you use a browser: on these machines `/opt/pw-browsers/chromium` is a wrapper that drops the switch `--use-angle=swiftshader`; set `CHROMIUM_KEEP_GL_SWITCHES=1` or use the Chromium the checkout's own Playwright installs, and say which.
+
+Beyond the briefs, the orchestrator adds:
+
+1. **Read first:** `src/finish/finale.js`, `src/finish/flow.js` and the rest of `src/finish/`; where `src/main.js` calls them (`finale(...)`, its `frame`, `key` and pad handlers, `onSettled`, `onResults`, and `fieldDone`); `tests/finish.test.js`, `tests/prerace.test.js`, `tests/hud-field.test.js`; and how the browser tests under `tests/e2e/` drive a heat to its finish.
+
+2. **Reproduce it first, as a test that fails at BASE.** In `tests/finish.test.js`, in the style the file already has: a heat with rivals still on the course when the player finishes; the player skips (a) with Esc on the run-out, (b) with "Skip to results" on the board, (c) by continuing twice before the times are in; then frames go on. At BASE the field never comes home and the results are never shown; say for each of the three whether it reproduces. Keep these as the regression tests. If the fault needs a real page to show, add a browser test too and say in which job it runs.
+
+3. **What must hold after your fix.** (a) After any skip, the field is run on to its finish in the following frames, as the run-out already does without a skip, and the results are shown; no input is needed and no frame blocks. (b) The callback that tells the game the field is home fires exactly once per heat, whether the player skips early, skips late or never skips: with `relate=1` that callback writes the heat to the career store and the heat log, so twice is as wrong as never. (c) The results of the heat (finish times, places, scores, awards, splits) are identical for the three ways of leaving; show it in a test that compares them. (d) A skip when everyone is already home behaves as today. (e) The other formats that have a finish flow still advance after a skip: a Time Challenge, and a Circuit heat that leads to the next round. (f) Replay after the results works as before, and a second heat started from the results screen starts clean.
+
+4. **The smallest change that does it.** Say what the root cause is in one paragraph, with the lines, and whether the tester's reading was right. Do not restructure the finish flow, rename things or tidy nearby code.
+
+5. **In a real browser.** Build and preview (`pnpm build`, `pnpm preview`), open `/?run=13&rivals=3` and the same with `&relate=1`, finish a heat and skip early each of the three ways; then let one heat run without a skip. Say for each: results shown or not, how long after the skip, whether "Save heat log" gives a file, and with `relate=1` whether the career holds the heat exactly once (the tests in `tests/career*.test.js` and the browser tests of the career show how to read it). Reaching the finish by hand takes a while: see how the existing browser tests get a player to the line, and use that. If you cannot drive a browser on your machine, say so plainly; do not describe a run you did not make.
+
+6. **Hand-off checks, all at your final commit:** `pnpm format:check`; `node --test tests/prerace.test.js tests/finish.test.js tests/hud-field.test.js`; `node --test tests/golden-heats.test.js tests/replay.test.js` (no golden heat may move); `pnpm test` as one command, alone on the machine (give `# tests`, `# pass`, `# fail`; never `node --test --test-force-exit`); `pnpm build`; `pnpm offline`; `pnpm size` (if the budget is exceeded, report the figures and do not refresh it). `git diff --stat c73508c600a61da3c65c4c2014321a9370151267 HEAD` must show only files under `src/finish/` and `tests/`.
+
+Your final message is your report in the form your briefs give, up to 10000 characters: the outcome first; the commit you pushed; the root cause with file and lines; what changed, file by file; each of the three skips before and after, in the tests and in the browser; the checks you ran with their results; what is not verified. Mark every figure as run by you, read, or inferred.
+
+Also send the same report to the session that started you: call the `send_message` tool of the Claude Code Remote server with session_id "@parent" and the report as the message. If you do not have that tool, or the call fails, do not retry; just end with the report.

@@ -6,8 +6,8 @@ to that report: decide each afresh, as `review2-common.md` says.
 
 ## Your area
 
-- `src/relate/statements/`: every Cypher text of the game and its tools, each a named constant
-  `statement(name, text, kind, budget)`. Read `holds.js` and `record.js` first;
+- `src/relate/statements/`: Cypher texts as constants, `statement(name, text, kind, budget)`. Read
+  `holds.js` and `record.js` first;
 - `src/relate/`: `engine.js`, `mind.js`, `map.js`, `learn.js`, `pricing.js`, `record.js`,
   `heat-session.js`, `race-host.js`, `race-client.js`, `race-worker.js`, `graph-reads.js`, `debug.js`,
   `world.js`, and the part of `minds.js` that keeps, sends and drops records (`save`, `dropOldest`,
@@ -27,21 +27,19 @@ ahead, each with its reason (`why`). In the graph a struck tree is a `Trunk`, a 
 
 ## Check at least
 
-1. **Where Cypher lives.** In `src/` and `scripts/` every Cypher text is a named constant in
-   `src/relate/statements/`, sent through `scripts/relate/engine.mjs` or `src/relate/engine.js`. This finds
+1. **Where Cypher lives.** In `src/` and `scripts/` every Cypher text must be a named constant in
+   `src/relate/statements/`, sent only through `scripts/relate/engine.mjs` or `src/relate/engine.js`. This finds
    candidates, not proof:
    `git grep -nE '\b(MATCH|MERGE|CREATE|UNWIND|DELETE)\b *[({:$]' -- src scripts ':!src/relate/statements'`.
    Say which hits `main` already had. Can a caller send the race worker query text, or a statement that
    only a record or a tool may send?
 2. **Predicates on row variables** belong in `WHERE`. In an inline property map they can give wrong rows
    (relatedb/relate#2165). Read every statement the pull request adds or changes, pattern by pattern,
-   `MERGE` included. Where a map does read a row variable, run the statement with several hundred rows and
-   compare with what you expect.
+   `MERGE` included. Where a map does read a row variable, run it with several hundred rows and compare.
 3. **Strikes in, trees out.** Can two nodes stand for one tree, or one for two? Can a strike be counted
    twice, lost, or lose the surest way it was known? Does the read return only what lies ahead, within its
    horizon, on the rider's run and on the piste? What of an empty graph, the start line, the last station?
-   Are its first columns those of `mind.turn` on the same graph? Write down by hand what you expect, then
-   run it.
+   Are its first columns those of `mind.turn` on the same graph? Write down what you expect, then run it.
 4. **The reason comes from the walk.** Cut the link and both the hold and its reason must go. Do it on a
    small graph (first script below), for `LEARNED` and for `AT`, and in whole heats (second script): with
    the link cut after every record no hold for a tree may appear in `heat.intents`, and the heat must have
@@ -49,32 +47,31 @@ ahead, each with its reason (`why`). In the graph a struck tree is a `Trunk`, a 
    replace any of it?
 5. **One committed record per turn.** Make each kind of write fail, in turn, in three ways: it throws, it
    answers with no row, it answers with fewer rows than it was given.
-   - What is left in the graph and in the rider's bookkeeping on the page? Is success ever reported for
-     something not written? List each write whose silent failure nothing would notice.
+   - What is left in the graph and in the rider's bookkeeping on the page? List each write that could fail
+     in silence and be reported as done.
    - What happens to later turns, once and when the same thing fails every time? One item that can never
      be written must not keep the rider's other records out for the rest of the heat. The script `poison.mjs`
      in the first round's report shows one way; try an answer of `[]` too, and other statements.
    - Are the counts of committed, failed, empty, unread and dropped right, each item once?
    - Without a race worker the page writes the record statement by statement **(claim)**. When does the
      game do that, and do the guide and records say what then holds?
-6. **No graph reads another.** Follow each handle from opening to use. A rider's record holds only what
-   that rider perceived; a transaction over two graphs needs a reason you can state.
-7. **The payoffs query** (`mind.choice`) returns its choice as the first row, is tested, and nothing in a
-   default race calls it.
+6. **No graph reads another.** Follow each handle from opening to use. A rider's record may hold only
+   what that rider perceived. Explain every transaction over two graphs.
+7. **The payoffs query** (`mind.choice`) must return its choice as the first row and be tested, and
+   nothing in a default race may call it. Check all three.
 8. **Time limits.** Take the list of statements a default race sends from `field.stats.calls`, in heats
    under both rule sets, and add what the seeding and the countdown send. For each one name the test that
    limits its time. Then slow it in your copy: every call, and only every third call. Does a test fail? Is
    each limit a multiple of a reference timed in the same run, with measurements behind it? What reads the
-   declared budget, and which timeout applies inside a transaction? Check the statement times under
-   "Readings the pull request takes".
+   declared budget, and which timeout applies inside a transaction? Check the ruling on statement
+   times in `review2-common.md`.
 9. **Cost.** Time the turn's read, a strike's write and a whole record on the graph a real rider has late
    in a Rising Wolf heat, in calibration units (`calibrationUnit()` in `scripts/calibration.mjs`), several
    times on the idle machine. Is the graph in the timing test at least as heavy as a real one? How much
    room is there?
-10. **Mutations.** For each statement the pull request adds or changes, and each check in `record.js` and
-    in the record part of `minds.js`: drop a condition, turn a relationship round, move a boundary, remove
-    a guard. Which test fails? List every change that none caught, and say whether it can alter a race, a
-    displayed reason or a reported figure.
+10. **Mutations.** In each statement the pull request adds or changes, in `record.js` and in the record
+    part of `minds.js`: drop a condition, turn a relationship round, move a boundary, remove a guard. List
+    every change that no test caught, and whether it can alter a race, a shown reason or a figure.
 11. **Where pieces meet.** Does `trunksIn` count everything a graph holds, however much that is, and
     agree with your own query? Do a capture's holds and strikes match the heat they came from? Do the
     guide's and records' sentences on what is written, kept, passed on, dropped and counted, with their
@@ -119,7 +116,7 @@ const severed = { ...engine, record: async (handle, message, samples) => {
   return done
 } }
 const without = await race('mind', { engine: severed,
-  onDone: (field) => { for (const { id, mind } of field.minds()) console.log(id, mind.handle) } })
+  onDone: (field) => { for (const { id, mind } of field.minds()) { /* query mind.handle */ } } })
 console.log(without.heat.intents.filter((i) => i.holds?.length).length, falls(without))
 ```
 
@@ -131,11 +128,11 @@ On the unchanged checkout, one file at a time and nothing else running:
 for t in mind-holds mind-record record-abort crash-source mind-map mind mind-turn mind-loop mind-trees \
   mind-measures minds-equal mind-history learn shortcut race-client relate-batches relate-engine \
   relate-world capture-holds graph-view payoff-choice timing/record timing/payoff timing/shortcut
-do echo "== $t"; node --test tests/$t.test.js | grep -E '^(not ok|# (pass|fail|skipped|todo))'; done
+do echo "== $t"; node --test --test-reporter=tap tests/$t.test.js | grep -E '^(not ok|# (pass|fail|skipped|todo))'; done
 ```
 
-Then your small graphs, cut heats, failures, timings and mutations. Race Rising Wolf for heats with many
-strikes, under rules 2 and 3, and one course with few.
+Then the checks above. Race Rising Wolf, where riders strike many trees, under rules 2 and 3, and one
+course with few strikes.
 
 ## Add to the report
 
