@@ -63,6 +63,7 @@ if sec('pairs'):
     P = [(a, 'control') for a in arms if a.startswith('ctl')] + [('full','control'),('full','noroutes'),('public','noroutes'),('none','noroutes'),('public','none'),('oracle','none'),('full','public'),('oracle','public'),('trees','public'),('oracletrees','public'),('oracletrees','trees'),('true','public'),('true','trees'),('true-path','public-path'),('true-path','true'),('oracle','full'),
          ('public-path','public'),('trees-path','public-path'),('oracle-path','public-path'),('oracletrees-path','public-path'),('oracletrees-path','trees-path'),('public-blindfold','public'),('full-blindfold','public-blindfold'),('oracle-blindfold','public-blindfold'),('full','full-blindfold'),('oracle','oracle-blindfold'),('ctl-dodge-heard','ctl-dodge-sight'),('notrials','full'),('noroutes-notrials','noroutes'),('noroutes-notrials','control'),('notrials','noroutes-notrials'),('notrials','control'),('full-centre','full'),('full-centre','control'),('noroutes-centre','noroutes'),('full-centre','noroutes-centre'),('public-notrials','noroutes-notrials'),('notrials','public-notrials'),('true-notrials','public-notrials'),('full-dodge','full')]
     keys = ['falls','tree','knock','balance','mean s','median s','win s','ot/km','short','ice cells','well cells']
+    P += [(a,'noroutes-notrials') for a in ()]
     for a, b in P:
         cells = [(c, r) for c in HC for r in '32' if (a, c, r) in D and (b, c, r) in D]
         if not cells: continue
