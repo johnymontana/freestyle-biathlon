@@ -24,6 +24,7 @@
 // candidate as flagged is refused. present always acts on payoffs.
 // trunksKnown counts rows learned, linedUp the riders given an entrance and startFalls the falls in the
 // first 100 m. They are diagnostics, and no evidence of an effect.
+// Each heat in a saved baseline also has finishes, every rider's finish time.
 // --learning on requires cross-heat recall. Each arm has its own serial session
 // across courses and seeds in the order requested. Add learning to --ablate to
 // compare it with fresh minds in every heat.
@@ -38,6 +39,7 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { CANDIDATE_FLAGS, baselineKey, comparisonArms, seedList } from './comparison-plan.mjs'
 import { SOURCES } from './stand-in.mjs'
 import {
+  finishTimes,
   lineObserver,
   pairedMoves,
   startFalls,
@@ -123,6 +125,7 @@ function measure(course, heat, lines, quality, lattice, { memory, entry } = {}) 
     linedUp: entry?.linedUp().length ?? 0,
     meanFinish: mean(times),
     quality,
+    finishes: finishTimes(heat.riders),
   }
 }
 
