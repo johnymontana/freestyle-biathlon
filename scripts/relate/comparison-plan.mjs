@@ -21,35 +21,56 @@ export function seedList({ seeds, 'seed-start': first, 'seed-list': list }) {
   return Array.from({ length: count }, (_, i) => start + i)
 }
 
+// What each arm switches off.
+const SWITCHES = {
+  map: { routes: false },
+  knowledge: { map: BLIND_MAP },
+  // A second all-on race shows variation due to real engine timings.
+  repeat: {},
+  payoffs: { payoffs: false },
+  'what-if': { trials: false },
+  learning: { learning: null },
+}
+// The switches openMinds takes for one rider (perRider). An arm with any other cannot be split.
+const PER_RIDER = ['map', 'routes', 'payoffs', 'trials']
+const SPLITS = Object.keys(SWITCHES).filter((name) =>
+  Object.keys(SWITCHES[name]).every((key) => PER_RIDER.includes(key)),
+)
+
+function armNames(option, list, allowed, map) {
+  const names = list === undefined ? [] : list.split(',')
+  if (new Set(names).size !== names.length || names.some((name) => !allowed.includes(name)))
+    throw new Error(`--${option} expects distinct names from ${allowed}`)
+  for (const feature of ['map', 'knowledge', 'what-if'])
+    if (names.includes(feature) && map !== 'on') throw new Error(`--${option} ${feature} requires --map on`)
+  return names
+}
+
 // Each comparison switches off just one decision. Keep the private graph available
 // to the other decisions. Each arm gets a separate session over the same ordered heats.
 export function comparisonArms({ ablate, learning, map }) {
-  const switches = {
-    map: { routes: false },
-    knowledge: { map: BLIND_MAP },
-    // A second all-on race shows variation due to real engine timings.
-    repeat: {},
-    payoffs: { payoffs: false },
-    'what-if': { trials: false },
-    learning: { learning: null },
-  }
-  const names = ablate === undefined ? [] : ablate.split(',')
-  if (new Set(names).size !== names.length || names.some((name) => !Object.hasOwn(switches, name)))
-    throw new Error('--ablate expects distinct names from map,knowledge,payoffs,what-if,learning,repeat')
+  const names = armNames('ablate', ablate, Object.keys(SWITCHES), map)
   if (names.includes('learning') && learning !== 'on')
     throw new Error('--ablate learning requires --learning on')
-  for (const feature of ['map', 'knowledge', 'what-if'])
-    if (names.includes(feature) && map !== 'on') throw new Error('--ablate ' + feature + ' requires --map on')
   return Object.fromEntries(
     ['mind', ...names].map((name) => [
       name,
       {
         map: map === 'on',
         learning: learning === 'on' ? {} : null,
-        ...switches[name],
+        ...SWITCHES[name],
       },
     ]),
   )
+}
+
+// The features raced as a split field, each with the switches a rider has when it is off. They are
+// the ones the arm of that name sets for the whole field.
+export function splitArms({ split, learning, map }) {
+  const names = armNames('split', split, SPLITS, map)
+  // A rider would carry what it learned with the feature on into the heat where it is off.
+  if (names.length && learning === 'on') throw new Error('--split requires --learning off')
+  return Object.fromEntries(names.map((name) => [name, { ...SWITCHES[name] }]))
 }
 
 // Accept saved v2 and all-on observations only for the same inputs and code, even in
