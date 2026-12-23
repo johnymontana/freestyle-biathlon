@@ -445,7 +445,7 @@ test('the race starts only once every message of the loading is answered, and no
   sim.close()
 })
 
-test('a held-out seed is refused unless a registered run asks for it', async () => {
+test('a held-out seed is refused, and no option lets one through', async () => {
   // Entries of another seed and a limit of no time, so no heat of a held-out seed is raced here.
   const setup = setupOf(1, '2')
   const entries = setup.make()
@@ -455,7 +455,11 @@ test('a held-out seed is refused unless a registered run asks for it', async () 
   await assert.rejects(runMindHeat(course, entries, { ...options, ...more, device: {} }), refused)
   assert.throws(() => runDrawnHeat(course, entries, mixedDraws(0), options), refused)
   const asked = { ...options, heldOut: true }
-  assert.throws(() => runDrawnHeat(course, entries, mixedDraws(0), asked), /unfinished after 0 s/)
+  assert.throws(() => runDrawnHeat(course, entries, mixedDraws(0), asked), refused)
+  await assert.rejects(
+    runMindHeat(course, entries, { ...asked, ...more, device: { heldOut: true } }),
+    refused,
+  )
 })
 
 test('what a table or a device lacks stops the heat with its name', async () => {

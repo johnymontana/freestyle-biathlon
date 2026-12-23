@@ -54,6 +54,7 @@ export const SECONDS = {
   'scenery-skyline.test.js': [9, 37],
   'scenery-views.test.js': [20, 52],
   'shortcut.test.js': [7, 8],
+  'slow-worker.test.js': [53, 88],
   'split-field.test.js': [70, 85],
   'timing/payoff.test.js': [5, 0],
   'turn-trace.test.js': [13, 29],
