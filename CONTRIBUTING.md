@@ -161,7 +161,7 @@ A runner takes at most 100 seeds, so register the 400 as one range and split it 
     "start": HELD_OUT_START,
     "fps": ["unpaced", 60, 30],
     "courses": ["logan-pass", "rising-wolf", "lake-mcdonald", "garden-wall", "numa-woods", "iceberg-lake"],
-    "ablate": ["map"]
+    "ablate": ["trunks"]
   },
   { "label": "held-out-2", "start": HELD_OUT_START + 100 },
   { "label": "held-out-3", "start": HELD_OUT_START + 200 },

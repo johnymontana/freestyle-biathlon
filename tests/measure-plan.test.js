@@ -40,7 +40,7 @@ const plan = (changes) => ({
   rules: [2, 3],
   fps: ['unpaced', 60],
   courses: ['logan-pass', 'rising-wolf'],
-  ablate: ['map', 'repeat'],
+  ablate: ['trunks', 'repeat'],
   ...changes,
 })
 const entry = (start, id = 'p1-first', seeds = 100) => ({
@@ -73,11 +73,11 @@ test('a plan expands to one cell for each ruleset, block, frame rate and course'
   const first = ['--seeds', '100', '--seed-start', '1', '--rules', '2', '--fps']
   // A repeat of a deterministic unpaced heat would only cost time.
   assert.deepEqual(cells[1].args, [
-    ...[...first, 'unpaced', '--courses', 'rising-wolf', '--ablate', 'map'],
+    ...[...first, 'unpaced', '--courses', 'rising-wolf', '--ablate', 'trunks'],
     ...flags,
   ])
   assert.deepEqual(cells[2].args, [
-    ...[...first, '60', '--courses', 'logan-pass', '--ablate', 'map,repeat'],
+    ...[...first, '60', '--courses', 'logan-pass', '--ablate', 'trunks,repeat'],
     ...flags,
   ])
   assert.ok(!planCells(plan({ ablate: ['repeat'] }))[0].args.includes('--ablate'))
@@ -90,7 +90,7 @@ const final = (changes) =>
     blocks: [1, 2, 3, 4].map((i) => ({
       label: 'held-out-' + i,
       start: 939901 + 100 * i,
-      ...(i === 1 && { fps: ['unpaced', 60, 30], courses: ALL, ablate: ['map'] }),
+      ...(i === 1 && { fps: ['unpaced', 60, 30], courses: ALL, ablate: ['trunks'] }),
     })),
     fps: ['unpaced', 30],
     courses: COMPARISON_COURSES,
@@ -139,7 +139,16 @@ test('a plan has no more cells than one matrix can start', () => {
     id,
     rules: [2],
     courses: ALL.toSorted((a, b) => b.length - a.length).slice(0, 8),
-    ablate: ['map', 'knowledge', 'payoffs', 'what-if', 'repeat', 'placebo'],
+    ablate: [
+      'trunks',
+      'knows-own',
+      'knows-down',
+      'knows-marks',
+      'teach-falls',
+      'present',
+      'placebo',
+      'repeat',
+    ],
     flags: DEFAULTS,
     blocks: Array.from({ length: 16 }, (_, i) => ({
       label: 'b'.repeat(38) + i,
@@ -164,7 +173,7 @@ test('split arms run on the first block only, and a plan without them is as befo
   const cells = (changes) => planCells(checkPlan(single({ blocks, ...changes }), ledger))
   const before = cells({})
   assert.deepEqual(cells({ split: [] }), before)
-  const split = cells({ split: ['map', 'repeat'] })
+  const split = cells({ split: ['trunks', 'repeat'] })
   assert.deepEqual(
     split.map((c) => c.name),
     before.map((c) => c.name),
@@ -174,7 +183,7 @@ test('split arms run on the first block only, and a plan without them is as befo
     if (i % 4 > 1) assert.deepEqual(args, before[i].args)
     else {
       // The repeat of an unpaced heat is left out, as in the feature arms.
-      assert.equal(args[at + 1], i % 2 ? 'map,repeat' : 'map')
+      assert.equal(args[at + 1], i % 2 ? 'trunks,repeat' : 'trunks')
       assert.deepEqual(args.toSpliced(at, 2), before[i].args)
     }
   }
@@ -207,7 +216,7 @@ test('seeds outside the tuning range must be a fresh block that names the plan',
 test('one registered range can span several blocks, which must cover all of it', () => {
   const block = (label, start, more) => ({ label, start, ...more })
   const four = [
-    block('held-out-1', 940001, { ablate: ['map', 'repeat'] }),
+    block('held-out-1', 940001, { ablate: ['trunks', 'repeat'] }),
     block('held-out-2', 940101),
     block('held-out-3', 940201),
     block('held-out-4', 940301),
@@ -217,8 +226,8 @@ test('one registered range can span several blocks, which must cover all of it',
   const cells = planCells(wide([tuning, ...four]))
   assert.equal(cells.length, 20)
   const ablate = ({ args }) => args[args.indexOf('--ablate') + 1]
-  assert.equal(ablate(cells.find((c) => c.name === 'p1-first-r2-60-logan-pass-940001-off')), 'map,repeat')
-  assert.equal(ablate(cells.find((c) => c.name === 'p1-first-r2-unpaced-logan-pass-940001-off')), 'map')
+  assert.equal(ablate(cells.find((c) => c.name === 'p1-first-r2-60-logan-pass-940001-off')), 'trunks,repeat')
+  assert.equal(ablate(cells.find((c) => c.name === 'p1-first-r2-unpaced-logan-pass-940001-off')), 'trunks')
   // No arms means no option: compare.mjs refuses an empty list.
   assert.equal(cells.filter((c) => c.args.includes('--ablate')).length, 4)
 
@@ -267,22 +276,26 @@ test('a plan holds only known fields and values', () => {
     { fps: ['45'] },
     { courses: ['nowhere'] },
     { courses: 'logan-pass' },
-    { ablate: 'map' },
-    { ablate: ['map,payoffs'] },
+    { ablate: 'trunks' },
+    { ablate: ['trunks,placebo'] },
     { ablate: ['nothing'] },
     { ablate: ['learning'] },
-    ...['map', null, ['nothing'], ['map', 'map'], ['learning'], ['map,payoffs']].map((split) => ({ split })),
-    { split: ['map'], flags: { map: 'off' } },
-    { split: ['map'], flags: { learning: 'on' } },
-    { blocks: [{ ...tuning, split: ['map'] }] },
-    { flags: { split: 'map' } },
+    ...['trunks', null, ['nothing'], ['trunks', 'trunks'], ['learning'], ['trunks,placebo']].map((split) => ({
+      split,
+    })),
+    { ablate: ['present'], flags: { map: 'off' } },
+    { split: ['trunks'], flags: { learning: 'on' } },
+    { blocks: [{ ...tuning, split: ['trunks'] }] },
+    { flags: { split: 'trunks' } },
     { flags: { baseline: '/etc/passwd' } },
     { flags: { workers: '64' } },
     { flags: { learning: 'on; id' } },
     { flags: [] },
     { blocks: [] },
     ...[0, 101, '5', null].map((seeds) => ({ blocks: [{ ...tuning, seeds }] })),
-    ...['map', null, ['nothing'], ['map', 'map']].map((ablate) => ({ blocks: [{ ...tuning, ablate }] })),
+    ...['trunks', null, ['nothing'], ['trunks', 'trunks']].map((ablate) => ({
+      blocks: [{ ...tuning, ablate }],
+    })),
     { blocks: [{ ...tuning, rules: [2] }] },
     { blocks: [{ label: '`id`', start: 1 }] },
   ]
@@ -302,6 +315,24 @@ test('a plan holds only known fields and values', () => {
     assert.throws(() => checkLedger(bad))
 })
 
+test('a plan may race only the arms that compare.mjs would race for the judged mind', () => {
+  // Each switches off what this mind leaves off, or sets what it has: the runner would refuse it after the
+  // block was registered.
+  for (const arm of ['map', 'knowledge', 'payoffs', 'what-if', 'knows-saw', 'teach-strikes']) {
+    const twice = new RegExp(arm + ' .* race the same heats twice')
+    assert.throws(() => checkPlan(plan({ ablate: [arm] }), spent), twice, arm)
+    assert.throws(() => checkPlan(plan({ blocks: [{ ...tuning, ablate: [arm] }] }), spent), twice, arm)
+    assert.throws(() => checkPlan(plan({ split: [arm] }), spent), twice, arm)
+  }
+  assert.throws(() => checkPlan(plan({ ablate: ['entry'] }), spent), /entry requires --candidate on/)
+  for (const arm of ['trunks', 'knows-own', 'knows-marks', 'teach-falls', 'present', 'placebo', 'repeat'])
+    assert.ok(checkPlan(plan({ ablate: [arm] }), spent), arm)
+  assert.ok(checkPlan(plan({ split: ['trunks', 'placebo'] }), spent))
+  // A manual start races no arm the plan would be refused.
+  const byHand = dispatchPlan('940001', '51', spent)
+  assert.ok(checkPlan(byHand, [...spent, entry(940001, byHand.id)]))
+})
+
 test('a plan id cannot pass for an experiment', () => {
   for (const id of ['exp-a', 'exp-', 'exp-example'])
     assert.throws(
@@ -316,8 +347,8 @@ test('a dispatched run races the comparison courses and refuses spent seeds', ()
   const cells = planCells(dispatchPlan('940001', '51', spent))
   assert.equal(cells.length, 60)
   assert.equal(cells[0].name, 'dispatch-51-r2-unpaced-logan-pass-1-off')
-  assert.ok(cells[0].args.includes('map,knowledge,payoffs,what-if'))
-  assert.ok(cells[5].args.includes('map,knowledge,payoffs,what-if,repeat'))
+  assert.ok(cells[0].args.includes('trunks'))
+  assert.ok(cells[5].args.includes('trunks,repeat'))
   assert.deepEqual(
     cells.slice(0, 5).map(({ args }) => args[args.indexOf('--courses') + 1]),
     COMPARISON_COURSES,
@@ -466,7 +497,7 @@ test('a second plan is refused unless it is the one decision 14 allows', () => {
   no({ blocks: [...blocks.slice(1), { ...blocks[0], seeds: 50 }] }, four)
   no({ blocks: [...blocks.slice(1), { label: 'x', start: 960001 }] }, /record block 960001-960100/)
   for (const key of ['rules', 'fps', 'courses', 'ablate', 'split'])
-    no({ [key]: final()[key] ?? ['map'] }, new RegExp('a second plan has an unknown key: ' + key))
+    no({ [key]: final()[key] ?? ['trunks'] }, new RegExp('a second plan has an unknown key: ' + key))
   for (const key of ['fps', 'courses', 'ablate'])
     no({ blocks: [{ ...blocks[0], [key]: [] }, ...blocks.slice(1)] }, /a block has an unknown key/)
   // A plan can't hide that its range is a second block.

@@ -224,14 +224,16 @@ export function checkPlan(plan, ledger) {
       where + 'courses',
     )
     isArms(ablate, where + 'ablate')
-    if (ablate.length) comparisonArms({ ablate: ablate.join(','), learning, map })
+    // As compare.mjs will read them, with the mind it races: an arm it refuses would fail on the runner,
+    // after the block is spent.
+    if (ablate.length) comparisonArms({ ablate: ablate.join(','), learning, map, mind: RACED.mind })
   }
   if (!second) {
     choices(plan.rules, RULES, 'rules')
     checkRace(plan)
     const { split = [] } = plan
     isArms(split, 'split')
-    if (split.length) splitArms({ split: split.join(','), learning, map })
+    if (split.length) splitArms({ split: split.join(','), learning, map, mind: RACED.mind })
   }
 
   need(Array.isArray(plan.blocks) && plan.blocks.length > 0, 'blocks must be a list with at least one block')
@@ -358,7 +360,7 @@ export function dispatchPlan(start, run, ledger, used = []) {
     rules: RULES,
     fps: FPS,
     courses: COMPARISON_COURSES,
-    ablate: ['map', 'knowledge', 'payoffs', 'what-if', 'repeat'],
+    ablate: ['trunks', 'repeat'],
   }
 }
 

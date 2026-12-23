@@ -15,7 +15,7 @@ const plan = {
   id: 'demo',
   blocks: [
     { label: 'tuning', start: 1 },
-    { label: 'held-out-1', start: 940001, ablate: ['map'] },
+    { label: 'held-out-1', start: 940001, ablate: ['trunks'] },
     { label: 'held-out-2', start: 940003 },
   ],
   seeds: 2,
@@ -164,8 +164,8 @@ test('split arms and what they saved change nothing in the verdict', (t) => {
     )
     return { status, ...JSON.parse(stdout) }
   }
-  const raced = verdict(['map'], ({ baseline }) => {
-    for (const row of baseline.flat()) row.split = { map: [] }
+  const raced = verdict(['trunks'], ({ baseline }) => {
+    for (const row of baseline.flat()) row.split = { trunks: [] }
   })
   assert.equal(raced.status, 0)
   assert.deepEqual(raced, verdict())
