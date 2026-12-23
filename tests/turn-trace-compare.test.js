@@ -12,6 +12,7 @@ import {
   firstDifference,
   messageDigest,
   traceWriter,
+  plain,
 } from '../scripts/relate/turn-trace.mjs'
 import { grid } from './grid.js'
 import { forbidHeldOut } from './held-out.js'
@@ -500,6 +501,16 @@ test('the earliest of the finishes that differ is named, with how many riders di
     assert.equal(found.riders, riders.length)
     assert.match(found.text, says)
   }
+})
+
+test('a zero has one form in a trace, as JSON keeps no minus zero', () => {
+  const kept = plain({ x: -0, list: [-0, 0, -1] })
+  assert.ok(Object.is(kept.x, 0) && Object.is(kept.list[0], 0))
+  assert.deepEqual(kept, JSON.parse(JSON.stringify(kept)))
+  // Else a trace fresh from its heat would differ from the same trace read from a file.
+  const { trace } = drawn({ start: 'mass', riders: 8 }, 1 / 30, away)
+  const zero = plain(edited(trace, 'events', 0, (e) => ({ ...e, x: -0 })))
+  assert.equal(firstDifference(zero, JSON.parse(JSON.stringify(zero))), null)
 })
 
 test('a digest covers whatever a message carries', () => {
