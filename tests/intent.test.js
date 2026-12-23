@@ -14,6 +14,7 @@ import { heatSetup, linesFor, runHeat } from '../scripts/relate/heat-runner.mjs'
 import { read } from './count.js'
 import { grid } from './grid.js'
 import { course, dt, engine, entries, finishes, lines, mindHeat, v2Heat } from './minds.js'
+import { PRESENT } from './present-mind.js'
 
 const { createMind, freeMind, intend } = await import('../src/relate/mind.js')
 const { openMinds, tapedMinds } = await import('../src/relate/minds.js')
@@ -221,7 +222,8 @@ test('the replay tape carries the intents, and a tape without them reads as none
   const field = entries(3)
   const heat = new Heat(course, field, { seed: 2, rules: '2' })
   const tape = new ReplayTape(heat.riders[0].race, heat)
-  const minds = await openMinds(engine, heat, { lines, lattice })
+  // By default a rider has nothing to say this early in a race.
+  const minds = await openMinds(engine, heat, { ...PRESENT, lines, lattice })
   for (let k = 0; k < 900 && !heat.done; k++) {
     minds.frame()
     await minds.settle()
