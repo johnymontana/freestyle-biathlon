@@ -10,7 +10,7 @@ import { loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { captureSteps, readIntents } from '../scripts/relate/explore-capture.js'
 import { heatReport, loadCapture } from '../scripts/relate/load-capture.mjs'
 import { captureText, readCapture } from '../src/heat-capture.js'
-import { becauseOf, intentLog, loadHolds } from '../src/relate/statements/capture.js'
+import { BATCH, becauseOf, intentLog, loadHolds } from '../src/relate/statements/capture.js'
 import { hold } from '../src/rivals/holds.js'
 import { intent } from '../src/rivals/intent.js'
 import { read } from './count.js'
@@ -128,6 +128,30 @@ test('holds come back from the graph as the file had them, in order and with the
   t.after(() => other.free())
   for (const [statement, params] of steps) rows(other, statement, params)
   assert.deepEqual(readIntents(rows(other, intentLog)), back)
+})
+
+test('a capture with more holds than two batches keeps every one, each with its intent and its strike', (t) => {
+  // Three to an intent, so that the end of a batch falls between the holds of one. No two are alike.
+  const intents = Array.from({ length: Math.ceil((2 * BATCH + 1) / 3) }, (_, i) =>
+    taken(
+      'cde'[i % 3],
+      25 + i / 60,
+      settle(
+        25 + i / 60,
+        [0, 1, 2].map((n) => hold({ ...place, d: 500 + 3 * i + n, cause: why(n % 2 ? 0 : 2) })),
+      ),
+    ),
+  )
+  const of = file(intents)
+  const sizes = captureSteps(of)
+    .filter(([statement]) => statement === loadHolds)
+    .map(([, { holds }]) => holds.length)
+  assert.deepEqual(sizes, [BATCH, BATCH, 3 * intents.length - 2 * BATCH])
+  assert.ok(sizes[2] > 0 && BATCH % 3)
+  assert.deepEqual(
+    readIntents(rows(graph(t, of), intentLog)),
+    of.intents.map((it, seq) => ({ seq, ...it })),
+  )
 })
 
 test('a hold is tied to its intent and to the strike that taught it, and a band to no event', (t) => {
