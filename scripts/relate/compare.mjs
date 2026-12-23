@@ -2,13 +2,16 @@
 // once on policy v2 or v3 and once with a relate each (policy mind), with the measures #63 asks for.
 //   node scripts/relate/compare.mjs [--courses logan-pass,rising-wolf,lake-mcdonald] [--seeds 100]
 //     [--workers 1] [--riders 8] [--rules 2|3] [--difficulty normal|none] [--senses on|off] [--map on|off] [--json]
-//     [--seed-start 1] [--fps unpaced|60|30] [--ablate map,knowledge,payoffs,what-if] [--learning off] [--save-baseline FILE | --baseline FILE]
+//     [--candidate on|off] [--seed-start 1] [--fps unpaced|60|30] [--ablate map,knowledge,payoffs,what-if] [--learning off] [--save-baseline FILE | --baseline FILE]
 // --fps gives the scheduler real Relate call durations and the game budgets.
 // --ablate knowledge keeps public prices, while repeat reruns the full mind.
 // --seed-list 5,2,8 replaces --seed-start and --seeds and preserves that order.
 // --ablate re-races each named decision off, keeping all other decisions on.
 // --ablate map keeps the private graph for shortcut trials. Use --save-baseline to
 // reuse the v2 and normal mind heats later with --baseline and a new --ablate.
+// --candidate on makes the mind column the candidate of ./comparison-plan.mjs, with its trunks and fork
+// entrances from ./stand-in.mjs, and allows --ablate trunks,entry,hazards,present: the candidate with
+// one change each, present being the mind as it is without the flag.
 // --learning on requires cross-heat recall. Each arm has its own serial session
 // across courses and seeds in the order requested. Add learning to --ablate to
 // compare it with fresh minds in every heat.
@@ -21,7 +24,7 @@ import { availableParallelism } from 'node:os'
 import { setImmediate } from 'node:timers/promises'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { baselineKey, comparisonArms, seedList } from './comparison-plan.mjs'
-import { lineObserver, pairedMoves, watchMoves, moveSummary } from './mind-measures.mjs'
+import { lineObserver, pairedMoves, treeFalls, watchMoves, moveSummary } from './mind-measures.mjs'
 import { parseArgs } from 'node:util'
 import { makeCourse } from '../../src/geo.js'
 import { rulesetOf } from '../../src/race.js'
@@ -41,6 +44,7 @@ const { values } = parseArgs({
     ablate: { type: 'string' },
     fps: { type: 'string', default: 'unpaced' },
     learning: { type: 'string', default: 'off' },
+    candidate: { type: 'string', default: 'off' },
     'save-baseline': { type: 'string' },
     baseline: { type: 'string' },
     riders: { type: 'string', default: '8' },
@@ -64,7 +68,7 @@ const sd = (xs) => {
 const round = (v, n = 1000) => (v === null ? null : Math.round(v * n) / n)
 
 // The measures of one raced heat.
-function measure(course, heat, lines, quality) {
+function measure(course, heat, lines, quality, lattice) {
   const times = heat.riders.map((r) => r.finishedAt).filter((t) => t !== null)
   const scores = heat.riders.map((r) => r.race.score)
   const mistakes = heat.events.filter((e) => e.kind === 'fall' || e.kind === 'miss')
@@ -89,6 +93,8 @@ function measure(course, heat, lines, quality) {
     winner: heat.standings()[0].id,
     falls: falls.length,
     fallsByCause: Object.groupBy(falls, (e) => e.cause ?? 'unknown'),
+    ...treeFalls(heat.events, lattice.trees),
+    meanFinish: mean(times),
     quality,
   }
 }
@@ -102,6 +108,9 @@ function summary(heats) {
   out.shovesPerHeat = round(mean(heats.map((h) => h.shoves)))
   out.towSecondsPerHeat = round(mean(heats.map((h) => h.towSeconds)))
   out.fallsPerHeat = round(mean(heats.map((h) => h.falls)))
+  out.treeFallsPerHeat = round(mean(heats.map((h) => h.treeFalls)))
+  out.repeatTreeFallsPerHeat = round(mean(heats.map((h) => h.repeatTreeFalls)))
+  out.meanFinish = round(mean(heats.map((h) => h.meanFinish)))
   const causes = new Set(heats.flatMap((h) => Object.keys(h.fallsByCause)))
   out.fallsByCause = Object.fromEntries(
     [...causes].sort().map((c) => [c, heats.reduce((s, h) => s + (h.fallsByCause[c]?.length ?? 0), 0)]),
@@ -129,7 +138,7 @@ const settings = (seed) => ({
   difficulty: values.difficulty === 'none' ? null : values.difficulty,
 })
 
-function raceControl(course, seed) {
+function raceControl(course, seed, lattice) {
   // Under the graded range the game's rivals race policy v3 (#323), so the minds are held to that.
   const setup = heatSetup(course, { ...settings(seed), policy: RULE_POLICY })
   const watch = qualityObserver()
@@ -141,7 +150,7 @@ function raceControl(course, seed) {
     each: (h) => (watch.each(h), lines.each(h)),
     ...setup.options,
   })
-  return { ...measure(course, heat, lines, watch.result(heat)), riders: heat.riders.length }
+  return { ...measure(course, heat, lines, watch.result(heat), lattice), riders: heat.riders.length }
 }
 
 async function raceMinds(course, seed, engine, world, lattice, arm) {
@@ -168,7 +177,7 @@ async function raceMinds(course, seed, engine, world, lattice, arm) {
   // heatRecord checks the heat records as relate:quality would store it.
   heatRecord(course, heat, quality, { ...settings(seed), policy: 'mind', start: setup.startType })
   return {
-    ...measure(course, heat, lines, quality),
+    ...measure(course, heat, lines, quality, lattice),
     riders: heat.riders.length,
     ...moves(heat, field.stats),
   }
@@ -180,7 +189,7 @@ const seeds = seedList(values)
 const count = seeds.length
 values.seeds = String(count)
 if (!Number.isSafeInteger(workers) || workers <= 0) throw new Error('workers must be a positive integer')
-for (const key of ['senses', 'map', 'learning'])
+for (const key of ['senses', 'map', 'learning', 'candidate'])
   if (!['on', 'off'].includes(values[key])) throw new Error(`--${key} must be on or off`)
 if (!['unpaced', '30', '60'].includes(values.fps)) throw new Error('--fps expects unpaced, 60 or 30')
 const ids = values.courses.split(',')
@@ -205,7 +214,7 @@ async function stripe(index) {
         const seed = seeds[i]
         const row = { i, seed }
         if (!values.baseline) {
-          row.v2 = raceControl(course, seed)
+          row.v2 = raceControl(course, seed, lattice)
           row.mind = await raceMinds(course, seed, engine, world, lattice, arms.mind)
         }
         for (const name of features)
@@ -275,7 +284,7 @@ else {
   else
     for (const r of report) {
       console.log(
-        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, fps ${values.fps}, difficulty ${values.difficulty}, senses ${values.senses}, map ${values.map}, learning ${values.learning}, seeds ${values['seed-list'] ?? seeds[0] + '–' + seeds.at(-1)}\n`,
+        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, fps ${values.fps}, difficulty ${values.difficulty}, senses ${values.senses}, map ${values.map}, learning ${values.learning}, candidate ${values.candidate}, seeds ${values['seed-list'] ?? seeds[0] + '–' + seeds.at(-1)}\n`,
       )
       const flat = (s) => ({
         ...s,
@@ -300,6 +309,9 @@ else {
           'shovesPerHeat',
           'towSecondsPerHeat',
           'fallsPerHeat',
+          'treeFallsPerHeat',
+          'repeatTreeFallsPerHeat',
+          'meanFinish',
           'overtakesPerKm',
           ...Object.keys(r.mind.quality).map((k) => 'quality.' + k),
         ]

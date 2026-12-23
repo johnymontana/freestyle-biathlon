@@ -1,6 +1,7 @@
 import { REASONS } from '../../src/rivals/intent.js'
 import { stationAt } from '../../src/relate/lattice.js'
 import { laneAt } from '../../src/relate/senses.js'
+import { strikeOf } from './stand-in.mjs'
 
 // Observe only the headless brains. Count each logged turn at most once, even if a
 // held intent supplies the same input over many ticks. Between policy decisions
@@ -128,6 +129,32 @@ export function lineObserver() {
     }
   }
   return { each, lanes, ridden }
+}
+
+// Falls at a tree, and those among them at a trunk that some rider, the same one included, had struck
+// earlier in the heat. trees: the lattice's, whose nearest trunk on the same snow is the one struck.
+export function treeFalls(events, trees) {
+  const struck = new Map()
+  const trunkAt = (e) => {
+    let best = null
+    let nearest = Infinity
+    for (const t of trees) {
+      const off = Math.abs(t.d - e.d) + Math.abs(t.x - e.ax)
+      if (t.line === e.line && off < nearest) [best, nearest] = [t, off]
+    }
+    return best
+  }
+  for (const e of events) {
+    if (e.kind !== 'tree') continue
+    const trunk = trunkAt(e)
+    if (!struck.has(trunk)) struck.set(trunk, e.seq)
+  }
+  const falls = events.filter((e) => e.kind === 'fall' && e.cause === 'tree')
+  const repeats = falls.filter((e) => {
+    const strike = strikeOf(events, e)
+    return strike && struck.get(trunkAt(strike)) < strike.seq
+  })
+  return { treeFalls: falls.length, repeatTreeFalls: repeats.length }
 }
 
 // Only pair a rider at stations where both races put them on the piste. A fork

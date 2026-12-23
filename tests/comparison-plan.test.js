@@ -40,6 +40,22 @@ test('each paired comparison removes only its named decision and keeps its own l
   assert.throws(() => comparisonArms({ ...plan, ablate: 'unknown' }), /distinct names/)
 })
 
+test('the arms around the candidate change one thing in it, and present gives back the usual mind', () => {
+  const plan = { ablate: 'trunks,entry,hazards,payoffs,present', learning: 'off', map: 'on' }
+  const { mind, ...arms } = comparisonArms({ ...plan, candidate: 'on' })
+  assert.deepEqual([mind.routes, mind.hazards, mind.veto], [false, false, false])
+  assert.ok(mind.trunks && mind.entry)
+  const changed = (arm) => Object.keys(mind).filter((k) => arm[k] !== mind[k])
+  for (const name of ['trunks', 'entry', 'hazards']) assert.deepEqual(changed(arms[name]), [name])
+  assert.deepEqual(arms.payoffs, { ...mind, payoffs: false })
+  const usual = { routes: true, hazards: true, veto: true, trunks: null, entry: null }
+  assert.deepEqual(arms.present, { map: true, learning: null, ...usual })
+  for (const ablate of ['trunks', 'entry', 'hazards', 'present'])
+    assert.throws(() => comparisonArms({ ...plan, ablate }), /requires --candidate on/)
+  const key = (candidate) => baselineKey({ ...plan, candidate }, [1])
+  assert.notEqual(key('on'), key('off'))
+})
+
 test('baseline reuse allows a new arm but rejects a new seed order or learning mode', () => {
   const plan = { learning: 'on', map: 'on', courses: 'rising-wolf' }
   const saved = baselineKey(plan, [7, 1])
