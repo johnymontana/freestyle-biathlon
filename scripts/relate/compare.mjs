@@ -26,9 +26,10 @@
 // same mind, learning in the same way.
 // --candidate on makes the mind column the candidate of ./comparison-plan.mjs, with its trunks and fork
 // entrances from ./stand-in.mjs, and allows --ablate trunks,entry,hazards,present: the candidate with
-// one change each, present being the mind of --mind present. The candidate is the stand-in the first
-// experiments raced, kept so that their heats can be raced again. The built mind has the same rows from its
-// graph but for rounding (tests/minds-equal.test.js), and lines up for no fork.
+// one change each, present being the mind of --mind present. Its trunk rows are the ones the first
+// experiments raced, which also left the trial of a shortcut on. A stand-in that rounds and merges as a
+// graph does races the built mind's heats event for event (tests/minds-equal.test.js). The candidate's rows
+// can differ from the graph's in a last digit, and it lines up for forks.
 // The candidate takes five flags, for the mind column and every arm that does not set them itself:
 //   --knows own|saw|down|marks|heard   how a rider comes to know a struck trunk (saw)
 //   --teach falls|strikes              whether a strike must end in a fall to teach (falls)
@@ -48,8 +49,8 @@
 // asked, how many pairs of rider and entrance had a turn inside its row. finishes there is every rider's
 // finish time. decided, null for a mind that does not learn from its graph, has one entry for each hold a
 // rider took for a tree: who, how far down the course, how it knew, and the heat clock when an intent first
-// carried it. It is a decision and no turn of the skis, and a diagnostic too. knownTreeFalls counts knowledge that came too late to use: read it with
-// knownInTimeTreeFalls and knownNoticeMean.
+// carried it. It is a decision and no turn of the skis, and a diagnostic too. knownTreeFalls counts
+// knowledge that came too late to use: read it with knownInTimeTreeFalls and knownNoticeMean.
 // --learning on requires cross-heat recall. Each arm has its own serial session
 // across courses and seeds in the order requested. Add learning to --ablate to
 // compare it with fresh minds in every heat.
