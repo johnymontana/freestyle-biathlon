@@ -70,7 +70,10 @@ try {
     assert.equal(revisions > 0, history)
     const restored = riders.reduce((n, { mind }) => n + mind.social.causes.length, 0)
     assert.equal(restored > 0, seed > 1)
-    const work = { seed, turns, revisions, restored }
+    // Writes of a struck tree to the riders' graphs. One seen struck and then seen to bring its rider
+    // down is written twice, to the same Strike.
+    const strikes = field.stats.calls['mind.recordStrike']?.length ?? 0
+    const work = { seed, turns, revisions, restored, strikes }
     if (i >= 12) assert.deepEqual(work, heats[i % 12].work)
     heats.push({ work, opened, end: mib(), ...inUse() })
   }

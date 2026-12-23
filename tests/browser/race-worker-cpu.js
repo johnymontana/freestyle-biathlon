@@ -150,7 +150,28 @@ export async function readRaceMinds(page, run) {
 export async function watchRaceWorker(page, rate, slow) {
   const renderer = slow ? await raceFrame(page, rate) : null
   await page.evaluate((renderer) => {
-    const probe = (window.glacierRaceProbe = { starts: 0, timeouts: {}, messages: [] })
+    const probe = (window.glacierRaceProbe = {
+      starts: 0,
+      timeouts: {},
+      messages: [],
+      // By name: the graph each decision read went to, in order, and how many were a second try.
+      reads: { 'mind.turn': { graphs: [], retried: 0 }, 'mind.turnAhead': { graphs: [], retried: 0 } },
+      // Turn records sent, and those of them with a struck tree in them.
+      records: { sent: 0, withStrike: 0 },
+    })
+    // Count the messages themselves, as they leave for the engine. A retry sends the same parameters.
+    let tried
+    const count = ({ op, statement, handle, params, records }) => {
+      if (op === 'record') {
+        probe.records.sent++
+        if (records.some((r) => r.strikes?.length)) probe.records.withStrike++
+      } else if (op === 'call' && Object.hasOwn(probe.reads, statement)) {
+        const read = probe.reads[statement]
+        read.graphs.push(handle)
+        if (params === tried) read.retried++
+        tried = params
+      }
+    }
     // Observe the same deltas charged to spent(). A second message listener
     // reading event.data first could deserialize the reply outside the timer.
     probe.sample = (direction, name, ms, error) => {
@@ -171,6 +192,11 @@ export async function watchRaceWorker(page, rate, slow) {
           port1.terminate = () => port1.close()
           worker = port1
         } else worker = new Worker(...args)
+        const send = worker.postMessage.bind(worker)
+        worker.postMessage = (message) => {
+          count(message)
+          send(message)
+        }
         return worker
       },
     })
