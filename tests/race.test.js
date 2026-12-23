@@ -11,7 +11,8 @@ import { randomFrom } from '../src/botany.js'
 import { aimNextTarget } from './race-input.js'
 import { LOAD, STEADIER, TARGETS, zeroFor } from '../src/marksmanship.js'
 import { HEAT_SPARES } from '../src/range-grades.js'
-import { RULESETS, rulesetOf, wipeout, exitHold, proneExit, LOOP, loopAt } from '../src/race.js'
+import { animals, formPack } from '../src/wildlife.js'
+import { LEAP, RULESETS, rulesetOf, wipeout, exitHold, proneExit, LOOP, loopAt } from '../src/race.js'
 import { holdLeft } from '../src/rivals/field.js'
 import { comboScore, moves, stompWindow } from '../src/freestyle.js'
 import { CHAIN, RUSH, chainFactor } from '../src/economy.js'
@@ -245,6 +246,57 @@ test('yield protects wildlife and allows skier to continue', () => {
   assert.equal(animal.done, true)
   assert.equal(r.passes, 0)
 })
+// A rider in a tuck jumps ahead seconds short of a crossing of species standing in its line.
+function leapOver(name, { rules = '1b', ahead = 0.7, course = courses[0] } = {}) {
+  const heard = []
+  const r = new Race(course, (msg, sound, kind) => heard.push([kind, msg]), randomFrom(5), { rules })
+  const a = r.items.find((o) => o.kind === 'animal')
+  delete a.pack
+  Object.assign(a, { species: name, x: 0, active: true, walk: 0 })
+  if (name === 'Gray wolf') formPack(a, randomFrom(3))
+  r.items = [a]
+  Object.assign(r, { d: a.d - 60, phase: 'ski', speed: 26 })
+  const keys = new Set(['ArrowUp'])
+  let slowest = Infinity
+  for (let i = 0; i < 1200 && !a.done; i++) {
+    // A lone animal stays in the line until it freezes, however early it would run.
+    if (!a.pack && a.state !== 'freeze') a.x = 0
+    if (!r.air && ahead && a.d - r.d < r.speed * ahead) {
+      r.jump()
+      ahead = 0
+    }
+    r.update(1 / 120, keys)
+    slowest = Math.min(slowest, r.speed)
+  }
+  return { r, a, heard: heard.filter(([kind]) => kind === 'leap' || kind === 'pass'), slowest }
+}
+test('a jump that clears an animal in the way scores a leap and never yields (ADR 0059)', () => {
+  for (const rules of ['1b', '3'])
+    for (const name of [...species]) {
+      const { r, a, heard, slowest } = leapOver(name, { rules })
+      assert.ok(!a.yielded && slowest > 20, name)
+      assert.deepEqual([r.leaps, r.passes, r.score], [1, 1, LEAP], name)
+      assert.equal(a.state, 'freeze')
+      assert.ok(r.air && r.lift >= animals[name].clear - 0.1, name)
+      const label = name === 'Gray wolf' ? 'wolf pack' : name.toLowerCase()
+      assert.deepEqual(heard, [['leap', 'Jumped the ' + label + '  +500']])
+    }
+})
+test('the skier still yields on the snow, in a jump too low or short, and under rules 1 and 2', () => {
+  // Off the lip too late to rise over an elk, and so early that the jump lands short of it.
+  for (const [name, options] of [
+    ['Elk', { ahead: 0.28 }],
+    ['Elk', { ahead: 1.6 }],
+    ['Gray wolf', { ahead: 1.6 }],
+    ['Moose', { ahead: 0 }],
+    ['Wolverine', { rules: '1' }],
+    ['Wolverine', { rules: '2' }],
+  ]) {
+    const { r, a, heard } = leapOver(name, options)
+    assert.ok(a.yielded, name)
+    assert.deepEqual([r.leaps ?? 0, r.passes, heard.length], [0, 0, 0], name)
+  }
+})
 test('firing limited to ranges, cooldown, repeat hits, empty magazine and sweep', () => {
   const r = new Race(courses[0])
   r.shoot(0)
@@ -343,9 +395,9 @@ test("the range flag: versions 1 and 2 keep today's range, 1b and 3 add the grad
   assert.equal(rulesetOf('2').range, 1)
   assert.equal(rulesetOf('3').range, 2)
   assert.equal(rulesetOf('1b').range, 2)
-  // 1b is version 1 and 3 is version 2, each with the graded range.
-  assert.deepEqual({ ...rulesetOf('1b'), range: 1 }, { ...rulesetOf('1') })
-  assert.deepEqual({ ...rulesetOf('3'), range: 1 }, { ...rulesetOf('2') })
+  // 1b is version 1 and 3 is version 2, each with the graded range and animal jumps (ADR 0059).
+  assert.deepEqual({ ...rulesetOf('1b'), range: 1, leaps: false }, { ...rulesetOf('1') })
+  assert.deepEqual({ ...rulesetOf('3'), range: 1, leaps: false }, { ...rulesetOf('2') })
   for (const rules of ['5', '2b', '', undefined, 3])
     assert.throws(() => rulesetOf(rules), /unknown race rules/)
 })
