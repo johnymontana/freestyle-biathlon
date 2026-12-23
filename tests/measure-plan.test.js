@@ -963,6 +963,10 @@ test('a commit that changes more than the plan and the ledger starts nothing', (
   repo.git('rm', '--quiet', 'src/relate/think.js')
   const gone = repo.commit({ [PLAN]: plan({ id: 'two' }) })
   assert.throws(() => push(repo, before, gone), alone)
+  // This is said before the keys, which such a commit would have to name wrongly.
+  repo.branch('pr', before)
+  const keyed = { [PLAN]: final(), [LEDGER]: wide(repo.keys()), 'src/relate/think.js': '2' }
+  assert.throws(() => push(repo, before, repo.commit(keyed)), alone)
   // The same code in a commit before it is fine.
   repo.branch('pr', before)
   repo.commit({ 'src/relate/think.js': '2' })

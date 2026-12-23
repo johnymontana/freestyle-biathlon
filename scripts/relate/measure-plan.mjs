@@ -636,6 +636,12 @@ export function pushedPlan({ before, head, base, others, repo }) {
       ledger,
     )
   }
+  // The keys in the ledger are worked out before this commit, so no code may slip in with it.
+  const also = repo.changed(head).filter((path) => ![PLAN, LEDGER].includes(path))
+  need(
+    !also.length,
+    `the commit of the plan also changes ${also.slice(0, 3).join(', ')}${also.length > 3 ? ` and ${also.length - 3} more files` : ''}: commit the plan and the ledger alone`,
+  )
   const keys = repo.keys(head)
   const range = entryOf(plan, ledger)
   need(
@@ -647,12 +653,6 @@ export function pushedPlan({ before, head, base, others, repo }) {
   need(
     !of || entryOf({ id: of }, ledger).code === keys.code,
     `this commit holds other code than plan ${of} raced, so marks.mjs could not judge the two together`,
-  )
-  // The keys in the ledger are worked out before this commit, so no code may slip in with it.
-  const also = repo.changed(head).filter((path) => ![PLAN, LEDGER].includes(path))
-  need(
-    !also.length,
-    `the commit of the plan also changes ${also.slice(0, 3).join(', ')}${also.length > 3 ? ` and ${also.length - 3} more files` : ''}: commit the plan and the ledger alone`,
   )
   // Those of this push too, as marks.mjs will find them in the ledger.
   const firsts = range && !of && !plan.sixty ? otherFirsts(range, [...used, ...now, ...ledger], true) : []
