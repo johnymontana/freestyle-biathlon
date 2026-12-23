@@ -114,6 +114,39 @@ test('a plan can set how the candidate learns of trunks and race the other ways 
   assert.throws(() => armsOf({ flags: chase, ablate: ['entry-chase'] }), /race the same heats twice/)
 })
 
+test('a plan can race the built mind with its arms and settings, and slips nothing through them', () => {
+  const ablate = ['trunks', 'knows-marks', 'teach-falls', 'present']
+  const armsOf = (settings) =>
+    planCells(checkPlan(plan(settings), BRANCH)).map(({ args }) => {
+      const pairs = args.flatMap((a, i) => (i % 2 ? [] : [[a.slice(2), args[i + 1]]]))
+      return comparisonArms({ map: 'on', mind: 'built', ...Object.fromEntries(pairs) })
+    })
+  const flags = { learning: 'off' }
+  for (const arms of armsOf({ flags, ablate })) {
+    assert.deepEqual(Object.keys(arms), ['mind', ...ablate])
+    assert.deepEqual([arms.mind.knows, arms.mind.teach, arms.mind.trunks], ['saw', 'strikes', null])
+  }
+  for (const arms of armsOf({ flags: { ...flags, knows: 'marks', teach: 'falls' }, ablate: ['trunks'] }))
+    assert.deepEqual([arms.mind.knows, arms.mind.teach, arms.trunks.knows], ['marks', 'falls', 'none'])
+  const old = { flags: { ...flags, mind: 'present' }, ablate: ['map', 'knowledge', 'payoffs', 'what-if'] }
+  for (const arms of armsOf(old)) assert.equal(arms.mind.routes, true)
+  // As with the candidate, the comparison and not the plan's check refuses an arm that changes nothing.
+  for (const name of ['knows-saw', 'teach-strikes', 'map'])
+    assert.throws(() => armsOf({ flags, ablate: [name] }), /race the same heats twice/, name)
+  for (const wrong of [
+    { flags: { ...flags, mind: 'present\n::error::x' } },
+    { flags: { ...flags, knows: 'saw --seed-list 931001' } },
+    { flags: { ...flags, knows: '931001' } },
+    { flags: { ...flags, teach: '0xE34B9' } },
+    { flags: { ...flags, 'seed-list': '931001' } },
+    { flags, ablate: ['trunks,present'] },
+    { flags, ablate: ['knows-931001'] },
+    { flags, ablate: ['trunks', '--seed-start'] },
+    { flags, ablate: [...ablate, 'trunks'] },
+  ])
+    assert.throws(() => checkPlan(plan(wrong), BRANCH), Error, JSON.stringify(wrong))
+})
+
 test('split arms run on the first block only, and may be new', () => {
   const blocks = [
     { ...tuning, seeds: 50 },

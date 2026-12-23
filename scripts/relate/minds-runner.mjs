@@ -46,7 +46,8 @@ export const courseWorld = (engine, course) => openWorld(engine, course, {})
 // same heat. Resolves to { heat, updates, field }, the field closed. world: null gives the minds
 // no snow to see. brains: the minded riders' brains by id, when the drives are wrapped.
 // onOpen(field, heat) runs once the minds are open, before the first update; each(heat, field)
-// after every update.
+// after every update. onDone(field, heat) runs once everyone has finished, before the minds are closed:
+// no turn is under way then and none starts.
 export async function runMindHeat(
   course,
   entries,
@@ -88,6 +89,7 @@ export async function runMindHeat(
     wait = 'frame',
     brains,
     onOpen = () => {},
+    onDone,
   },
 ) {
   const paced = fps !== 'unpaced'
@@ -134,6 +136,11 @@ export async function runMindHeat(
       each(heat, field)
     }
     if (learning && heat.done) await field.rememberLearning()
+    if (onDone && heat.done) {
+      field.stopTurns()
+      await field.settle()
+      await onDone(field, heat)
+    }
   } finally {
     await field?.close()
   }
