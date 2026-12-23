@@ -373,6 +373,72 @@ test('every finished turn is counted once, also one whose decision read throws',
   assert.equal(committed + failed + empty + unread, field.stats.finished)
 })
 
+test('a turn whose look at the snow throws is counted as failed, by either path', async (t) => {
+  for (const worker of [true, false]) {
+    const db = await mindEngine({ worker })
+    const own = await courseWorld(db, course)
+    let looks = 0
+    const broken = {
+      ...db,
+      async call(handle, statement, ...rest) {
+        if (statement.name === 'senses.inView' && ++looks % 3 === 0)
+          throw new Error('senses.inView: test failure')
+        return db.call(handle, statement, ...rest)
+      },
+    }
+    const heat = new Heat(course, entries(1), { seed: 4, rules: '2' })
+    // A world without its stored hazard list is read through the engine.
+    const field = await openMinds(broken, heat, {
+      lines,
+      lattice,
+      callMs: 1,
+      budgetMs: Infinity,
+      world: () => ({ handle: own.handle }),
+    })
+    t.after(() => field.close().then(() => own.free()))
+    for (let i = 0; i < 1500; i++) {
+      field.frame()
+      await settle()
+      heat.update(dt, new Set(), 0)
+      const { committed, failed, empty, unread } = field.stats.records
+      // At every draw, also between a turn's record and its replan.
+      assert.equal(committed + failed + empty + unread, field.stats.finished)
+    }
+    await field.settle()
+    const { records, errors } = field.stats
+    assert.ok(looks >= 9, `${looks} looks`)
+    assert.equal(records.failed, Math.floor(looks / 3))
+    assert.equal(errors, records.failed)
+    assert.deepEqual(records.reasons, { 'senses.inView': records.failed })
+    assert.deepEqual([records.unread, records.dropped], [0, 0])
+  }
+})
+
+test('the intent of a dropped record is written by the next one', async (t) => {
+  let failing = 0
+  const { field, heat, messages, step, mind } = await faulty(t, () => failing-- > 0)
+  const newest = () => messages.flatMap((m) => m.records).findLast((r) => r.intent)
+  let carried = 0
+  for (let round = 0; round < 15 && !heat.done; round++) {
+    failing = 8
+    for (let i = 0; i < 600 && failing > 0; i++) await step()
+    for (let i = 0; i < 14; i++) await step()
+    await field.settle()
+    const { intent, t: at } = newest()
+    if (intent.t !== undefined) carried++
+    const { tactic, target, lane, expiry, reason } = intent
+    assert.deepEqual(
+      read(
+        mind.handle,
+        `MATCH (:Self)-[i:INTENDS]->(t:Tactic) RETURN t.name AS tactic, i.target AS target, i.lane AS lane,
+         i.expiry AS expiry, i.reason AS reason, i.t AS t`,
+      ),
+      [{ tactic, target, lane, expiry, reason, t: intent.t ?? at }],
+    )
+  }
+  assert.ok(carried > 0, 'no intent outlived its record')
+})
+
 test('on simulated time a paced heat repeats exactly, however busy the machine is', async () => {
   const run = async () => {
     let ms = 0

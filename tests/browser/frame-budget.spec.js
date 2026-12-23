@@ -26,11 +26,12 @@ const P95_MS = THROTTLE === 4 ? 7 : 8
 const WAIT = 1_800_000
 // The marks of #430 are for page and race worker both 4× slower, over at least 150 finished turns:
 // 90% of the turns with something to record commit all of it, and under 2% of decisions are late.
-// One minute may hold fewer turns. Then race again on the same runner, with a fresh field and
-// worker each time, and pool the samples. Every sample still has to pass every frame check.
+// Race at least two heats on the same runner, with a fresh field and worker each time, and more
+// while they hold fewer turns. Pool them. Every sample still has to pass every frame check.
 const MARKS = THROTTLE === 4 && SLOW_RACE_WORKER
 const FINISHED_TURNS = MARKS ? 150 : 1
 const COMMIT_SHARE = 0.9
+const MIN_SAMPLES = MARKS ? 2 : 1
 const SAMPLES = MARKS ? 6 : 1
 const RUN = 13
 
@@ -71,7 +72,7 @@ test(
   async () => {
     const samples = []
     const sum = (key) => samples.reduce((n, s) => n + s[key], 0)
-    while (samples.length < SAMPLES && (!samples.length || sum('finished') < FINISHED_TURNS)) {
+    while (samples.length < MIN_SAMPLES || (samples.length < SAMPLES && sum('finished') < FINISHED_TURNS)) {
       console.log(`Sample ${samples.length + 1} of at most ${SAMPLES}`)
       samples.push(await raceSample())
     }
@@ -257,6 +258,9 @@ async function raceSample() {
     assert.ok(p95 < P95_MS, `95th percentile ${p95} ms`)
     assert.deepEqual(errors, [])
     const { finished, onTime, records } = stats
+    // Every finished turn has one verdict on its record. One left out would flatter the share.
+    const counted = records.committed + records.failed + records.empty + records.unread
+    assert.equal(counted, finished, 'a finished turn is in no record count, or in two')
     return { turns, finished, onTime, late, missed, ...records, frames }
   } finally {
     await context.close()
