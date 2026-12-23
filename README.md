@@ -71,3 +71,4 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `p1-marks3-fix-3.md`: the third round of the judging tool's fixer. `p1-join-4.md`: stage 4 of the join fixer. `p1-compare2.md` and `start-p1-compare2.md`: a second fixer for the comparison tool's findings.
 - `review2-common.md` and `review2-<area>.md` (mind, graph, compare, judging, tests, browser, outcomes): DRAFTS of the briefs for the second review round, still being checked. Not in use until this line says so.
 - `start-ci-timing.md`: start file of the builder that finds why a timing test of `tests/course-graph.test.js` failed in a coverage leg of #434 and mends the test by measurement.
+- `forklines-2.md`: second round of the builder of work 1c: the fixed lines merged with the rider minds of #432, small mind checks, a proposed tuning-seed experiment and a draft of the pull request text.
