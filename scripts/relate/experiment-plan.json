@@ -1,11 +1,12 @@
 {
-  "id": "exp-example",
-  "purpose": "An example. This id never starts anything, so give your experiment its own.",
+  "id": "exp-writes-1",
+  "purpose": "One committed record per turn: frame checks at 1, 4 and 6 times slowdown, and outcomes on tuning seeds, for the writes branch merged with the package branch.",
   "blocks": [{ "label": "tuning", "start": 1 }],
-  "seeds": 10,
+  "seeds": 30,
   "rules": [2, 3],
-  "fps": ["unpaced", 60],
-  "courses": ["logan-pass", "rising-wolf"],
-  "ablate": ["map", "payoffs"],
-  "flags": { "learning": "off" }
+  "fps": ["unpaced", 30],
+  "courses": ["logan-pass", "rising-wolf", "lake-mcdonald"],
+  "ablate": ["repeat"],
+  "flags": { "learning": "off" },
+  "frames": [1, 4, 6]
 }
