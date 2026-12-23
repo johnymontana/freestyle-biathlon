@@ -327,9 +327,13 @@ test('the wider read is retried at once too, before the next draw', async (t) =>
 
 // The watcher's looks from the round of a strike on, while the first `bad` rounds cannot write its
 // record: on the worker the whole record fails, and on the page a statement after the strikes or, with
-// `at`, that one. trunks: a source in place of the graph.
+// `at`, that one. trunks: a source in place of the graph. alone: the strike is all its turn has to
+// write.
 const TRAFFIC = ['mind.perceive', 'mind.refreshNear', 'mind.situation']
-async function faulty(t, { bad, db = worker, at = db.record ? ['mind.record'] : TRAFFIC, ...options }) {
+async function faulty(
+  t,
+  { bad, db = worker, at = db.record ? ['mind.record'] : TRAFFIC, alone = false, ...options },
+) {
   let left = 0
   const s = await stage(t, {
     db,
@@ -340,7 +344,7 @@ async function faulty(t, { bad, db = worker, at = db.record ? ['mind.record'] : 
         : undefined,
   })
   // With the traffic in it no turn's record is empty, whatever else the turn perceived.
-  s.field.watch()
+  s.field.watch(!alone)
   await s.round()
   s.strike()
   const looks = []
@@ -425,8 +429,13 @@ test('the graph and a source in its place let go of a strike on the same turn', 
     [LET_GO - 1, LET_GO],
     [LET_GO, -1],
   ])
-    for (const options of [{}, { trunks }])
-      assert.equal(heldFrom((await faulty(t, { bad, ...options })).looks), from, `${bad} bad rounds`)
+    for (const alone of [false, true])
+      for (const options of [{}, { trunks }])
+        assert.equal(
+          heldFrom((await faulty(t, { bad, alone, ...options })).looks),
+          from,
+          `${bad} bad rounds, alone: ${alone}`,
+        )
 })
 
 test('on the page a strike counts as known once it is in the graph, whatever fails after it', async (t) => {
@@ -453,16 +462,23 @@ test('on the page a strike counts as known once it is in the graph, whatever fai
 })
 
 test('a source of trunks takes the graph’s place, and hears all that the graph is told, as soon', async (t) => {
-  for (const db of [worker, engine])
+  // On the page a statement after the strike fails, so there the traffic is always in the record.
+  for (const [db, knows, alone] of [
+    [worker, 'saw', false],
+    [worker, 'saw', true],
+    [worker, 'marks', true],
+    [engine, 'saw', false],
+  ])
     for (const bad of [0, 1, 3, 4, 6]) {
-      const graph = await faulty(t, { bad, db })
+      const graph = await faulty(t, { bad, db, knows, alone })
       const heard = []
       const outside = await faulty(t, {
         bad,
         db,
-        knows: 'saw',
+        knows,
+        alone,
         trunks(heat) {
-          const { rows, observe } = trunkMemory(heat, { knows: 'saw', teach: 'strikes' })
+          const { rows, observe } = trunkMemory(heat, { knows, teach: 'strikes' })
           return {
             rows,
             observe(rider, w) {
@@ -472,9 +488,11 @@ test('a source of trunks takes the graph’s place, and hears all that the graph
           }
         },
       })
-      const what = `${bad} bad rounds, ${db === worker ? 'worker' : 'page'}`
+      const what = `${bad} bad rounds, ${db === worker ? 'worker' : 'page'}, ${knows}, alone: ${alone}`
       assert.equal(heldFrom(outside.looks), heldFrom(graph.looks), what)
       assert.ok(heldFrom(graph.looks) > 0, what)
+      // As many records written, failed and empty: what holds one up holds up the other.
+      assert.deepEqual(outside.field.stats.records, graph.field.stats.records, what)
       // Every turn's events, once each and in order.
       assert.equal(heard.length, graph.field.stats.turns / 3)
       heard.forEach(([from], i) => assert.equal(from, heard[i - 1]?.[1] ?? 0))
@@ -501,6 +519,8 @@ async function race(id, { rules = '2', seed = 1, fps = 'unpaced', ...options } =
   // What each turn's graph knew to be ahead on the rider's own snow as the turn asked for its decision,
   // read from the graph itself, whatever the turn asked it.
   const ahead = []
+  // The strikes sent to be written.
+  const wrote = []
   let open = null
   const watched = {
     ...worker,
@@ -512,6 +532,10 @@ async function race(id, { rules = '2', seed = 1, fps = 'unpaced', ...options } =
         for (const { trunk } of known) ahead.push({ rider: id, tick: open.heat.ticks, trunk })
       }
       return worker.call(handle, statement, ...rest)
+    },
+    record(handle, message, samples) {
+      wrote.push(...message.records.flatMap((r) => r.strikes))
+      return worker.record(handle, message, samples)
     },
   }
   const { heat, field: minds } = await runMindHeat(at, field, {
@@ -532,6 +556,7 @@ async function race(id, { rules = '2', seed = 1, fps = 'unpaced', ...options } =
     heat,
     stats,
     ahead,
+    wrote,
     calls: Object.fromEntries(Object.entries(calls).map(([k, v]) => [k, v.length])),
     again,
   }
@@ -581,6 +606,11 @@ test('a default heat is one read and at most one record a turn, and nothing old 
       assert.ok(Math.abs(strike.d - d) < 3 && Math.abs(strike.ax - x) < 2)
       assert.ok(by.t - strike.t > 0.39, `${by.t - strike.t} s`)
     }
+    // A strike teaches by itself: with teach at 'falls' none is written before its fall is known.
+    assert.ok(
+      raced.wrote.some((strike) => strike.fall === null),
+      what,
+    )
     // And the other way: each tree a rider's graph has ahead of it when a turn begins is held by the
     // tick that turn takes effect.
     assert.ok(raced.ahead.length >= holds.length, what)
