@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { comparisonArms } from '../scripts/relate/comparison-plan.mjs'
 import { DEFAULTS, RACED, planCells } from '../scripts/relate/measure-plan.mjs'
+import { MIND } from '../src/relate/minds.js'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const START = 999000001
@@ -96,10 +97,10 @@ test('the mind that is judged is the registered one, switch by switch', () => {
     veto: false,
     trunks: null,
     entry: null,
-  }) // The game passes none of these to openMinds, so its defaults are what a player meets.
-  const game = readFileSync(join(root, 'src/relate/minds.js'), 'utf8')
-  for (const [name, value] of Object.entries({ knows: "'saw'", teach: "'strikes'" }))
-    assert.ok(game.includes(`\n    ${name} = ${value},\n`), name)
-  for (const name of ['routes', 'payoffs', 'trials', 'hazards', 'veto'])
-    assert.ok(game.includes(`\n    ${name} = false,\n`), name)
+  })
+  // The game passes none of these to openMinds, so its defaults are what a player meets.
+  // tests/mind-defaults.test.js holds that openMinds takes them from MIND, and the game names none.
+  assert.equal(MIND.knows, 'saw')
+  assert.equal(MIND.teach, 'strikes')
+  for (const name of ['routes', 'payoffs', 'trials', 'hazards', 'veto']) assert.equal(MIND[name], false, name)
 })
