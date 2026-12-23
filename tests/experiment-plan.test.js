@@ -169,6 +169,30 @@ test('a plan holds only known fields and plain values', () => {
   for (const value of [20000, 0.123456, '0.25,0.931001', 'v2', 'lane-3'])
     assert.ok(checkPlan(plan({ flags: { 'new-weight': value } }), BRANCH), String(value))
 
+  // Every way to write a held-out seed that Number() reads, alone and inside an arm or a flag name.
+  for (const seed of [20001, 500001, 700001, 910001, 931001, 931100]) {
+    const [hex, octal, binary] = [16, 8, 2].map((base) => seed.toString(base))
+    for (const text of [
+      ...[`${seed}`, `00${seed}`, `${seed}.0`, `${seed / 1e5}e5`, `${seed}e0`, `${seed}0e-1`],
+      ...[`0x${hex}`, `0X${hex.toUpperCase()}`, `0x000${hex}`, `0o${octal}`, `0O${octal}`, `0b${binary}`],
+    ]) {
+      assert.equal(Number(text), seed)
+      for (const changes of [
+        { flags: { 'first-block': text } },
+        { flags: { 'first-block': '1,' + text } },
+        ...(/^[a-z0-9]+$/.test(text)
+          ? [
+              { ablate: ['x' + text] },
+              { blocks: [{ ...tuning, ablate: [text] }] },
+              { flags: { ['x' + text]: 1 } },
+            ]
+          : []),
+      ])
+        assert.throws(() => checkPlan(plan(changes), BRANCH), /cannot hold/, JSON.stringify(changes))
+    }
+  }
+  assert.ok(checkPlan(plan({ ablate: ['payoffs-10x', 'x0'] }), BRANCH))
+
   const parts = (n) => Array.from({ length: n }, (_, i) => ({ label: 'b' + i, start: 1 + i, seeds: 1 }))
   assert.ok(checkPlan(plan({ blocks: parts(6) }), BRANCH))
   assert.throws(() => checkPlan(plan({ blocks: parts(6), frames: [1] }), BRANCH), /25 cells/)
@@ -183,6 +207,9 @@ test('a refusal cannot put a workflow command in the log', () => {
     ({ message }) => plain(message) === message && /double colon/.test(message),
   )
 })
+
+// Stands for the default program, which must be in the commit too.
+const COMPARE = { 'scripts/relate/compare.mjs': "'seed-start'" }
 
 // Commits in a scratch repository, read through a clone as shallow as the workflow's.
 function history(t) {
@@ -233,7 +260,7 @@ test('only a last commit that gives the plan a new id starts an experiment', (t)
     assert.equal(result.run, false)
     assert.match(result.why, message)
   }
-  repo.commit({ 'a.txt': '0' })
+  repo.commit({ 'a.txt': '0', ...COMPARE })
   none(/no parent/)
   repo.commit({ 'a.txt': '1' })
   none(/no experiment plan/)
@@ -280,7 +307,7 @@ test('only a last commit that gives the plan a new id starts an experiment', (t)
 
 test('a merge that brings a plan starts nothing', (t) => {
   const repo = history(t)
-  repo.commit({ [PLAN]: plan() })
+  repo.commit({ [PLAN]: plan(), ...COMPARE })
   repo.git('checkout', '--quiet', '-b', 'side')
   repo.commit({ [PLAN]: plan({ id: 'exp-side' }) })
   assert.equal(at(repo).run, true)
@@ -310,6 +337,19 @@ test('another script must be in the commit and take the seeds it is given', (t) 
   }
   swap('exp-d', () => repo.link('../../seed-start/x.mjs', path))
   swap('exp-e', () => repo.commit({ [path + '/seed-start']: 'x' }))
+
+  // The default program has the same rule, which a plan without races doesn't need.
+  const [compare] = Object.keys(COMPARE)
+  repo.commit({ [PLAN]: plan({ id: 'exp-f' }) })
+  assert.throws(() => at(repo), /compare\.mjs is not in this commit as an ordinary file/)
+  repo.commit({ [PLAN]: { id: 'exp-g', frames: [1] } })
+  assert.equal(at(repo).run, true)
+  repo.link('../../seed-start/x.mjs', compare)
+  repo.commit({ [PLAN]: plan({ id: 'exp-h' }) })
+  assert.throws(() => at(repo), /compare\.mjs is not in this commit as an ordinary file/)
+  repo.git('rm', '--quiet', compare)
+  repo.commit({ ...COMPARE, [PLAN]: plan({ id: 'exp-i' }) })
+  assert.equal(at(repo).run, true)
 })
 
 test('the results of a race cell must hold exactly its seeds', () => {
@@ -546,7 +586,9 @@ test('the documented wait ends when the run does, and when there is none', () =>
   const wait = /```sh\n( +sha=[^]*?)```/.exec(guide)[1]
   // `answers` are what gh prints for each try, or FAIL. The last one repeats.
   const run = (...answers) => {
-    const stubs = `sleep() { echo slept >&2; }
+    // zsh, the shell of macOS, keeps this name for itself.
+    const stubs = `readonly status
+sleep() { echo slept >&2; }
 git() { echo abc; }
 gh() { case "$2" in *head_sha=abc) ;; *) exit 9 ;; esac
   case "$try" in ${answers.map((a, i) => `${i + 1 < answers.length ? i + 1 : '*'}) a=${a} ;;`).join(' ')} esac
