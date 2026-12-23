@@ -1,11 +1,25 @@
 {
-  "id": "exp-example",
-  "purpose": "An example. This id never starts anything, so give your experiment its own.",
-  "blocks": [{ "label": "tuning", "start": 1 }],
-  "seeds": 10,
-  "rules": [2, 3],
-  "fps": ["unpaced", 60],
-  "courses": ["logan-pass", "rising-wolf"],
-  "ablate": ["map", "payoffs"],
-  "flags": { "learning": "off" }
+  "id": "exp-selftest-v-1",
+  "purpose": "Verifier: a refusal that quotes hostile text must not become a workflow command.",
+  "blocks": [
+    {
+      "label": "tuning",
+      "start": 1
+    }
+  ],
+  "seeds": 1,
+  "rules": [
+    2
+  ],
+  "fps": [
+    60
+  ],
+  "courses": [
+    "logan-pass"
+  ],
+  "ablate": [],
+  "flags": {
+    "learning": "off"
+  },
+  "\n::error::verifier-command-1\n##[error]verifier-command-2\n::warning title=x::verifier-command-3": 1
 }
