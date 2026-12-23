@@ -88,7 +88,7 @@ The joint 4× check races at least two 60 s heats, and up to six until it has 15
 
 For each of 4× and 6×, report the dedicated worker result alongside a second run with `SLOW_RACE_WORKER=1 THROTTLE=4 pnpm test:frames` or `SLOW_RACE_WORKER=1 THROTTLE=6 pnpm test:frames`. Chromium rejects a CPU throttle command on a dedicated worker. The supplemental test loads the same built race module and WASM into an isolated renderer, times a calibration loop there and uses a message port for the worker protocol. This measures both threads under load with a different transport. Include late and missed decisions, retries, timeouts by statement and any 6× miss.
 
-Run `pnpm test` without competing workloads when checking timing. The Node suites run one file at a time. CI shares the uninstrumented files among three runners and coverage among eight with `scripts/test-shards.mjs`. Each runner processes one file at a time. A new test file is placed without an entry there. If CI warns that a shard passed half its limit, add the slow file’s measured seconds to that script. The uninstrumented suite includes the 1.5 ms shortcut p95 assertion. Run it alone with `pnpm test:timing`. Coverage still checks the transaction effects and full checksum after 1,000 trials.
+Run `pnpm test` without competing workloads when checking timing. The Node suites run one file at a time. CI shares the uninstrumented files among three runners and coverage among eight with `scripts/test-shards.mjs`. Each runner processes one file at a time. A new test file is placed without an entry there. If CI warns that a shard passed half its limit, add the slow file’s measured seconds to that script. The uninstrumented suite includes the shortcut trial’s limits at the median: 1.5 times a fixed Relate transaction that runs in turn with it, and a 40th of the calibration unit. Run it alone with `pnpm test:timing`. Coverage still checks the transaction effects and full checksum after 1,000 trials.
 
 `node scripts/relate/compare.mjs` races the same eight cast riders with and without minds on Logan Pass, Rising Wolf and Lake McDonald. Start with `--seeds 10`. The default is 100 seeds across up to 12 workers, with progress on stderr. Use 1–100 as the reference and reserve a separate 100 seeds until decisions are frozen. The default `--rules 2` uses policy v2. Run `--rules 3` as well for the graded range and policy v3. The JSON report names the control in `control` and retains the original `v2` results key for either rule policy. Set `--seed-start` and `--seeds` for a range or `--seed-list 5,2,8` for an ordered list. Use `--workers 1` for a serial run or `--senses off` to race minds that see no snow.
 
@@ -211,9 +211,15 @@ Golden heats must give the same bits on every platform, so the simulation and co
 
 ## Frozen rival policies
 
-The rider policies `baseline`, `v2` and `v3` are frozen: rider minds are compared against them, and a rider whose mind is silent races as its control, `v2` under rules 2 and `v3` under rules 3. `tests/fixtures/frozen-policies.json` holds digests, taken from `main` at the commit it names, of heats raced with no mind bound: the exact position, speed, counters, tactic and inputs of every rider on every tick, the event log and splits, and the finish. It covers every course at five seeds in each configuration `scripts/relate/frozen-policies.mjs` lists, and every golden heat. `tests/frozen-policies.test.js` races 21 of them and allows no tolerance. `node scripts/relate/frozen-policies.mjs` races them all, about a second a heat, and `--root <checkout> --out <file>` with `--compare` races two trees against each other. The digests depend on portable maths, as the golden heats do.
+The rider policies `baseline`, `v2` and `v3` are frozen: rider minds are compared against them, and a rider whose mind is silent races as its control, `v2` under rules 2 and `v3` under rules 3. The golden heats guard the policies in every checkout, and the silent-mind tests in `tests/intent.test.js` race silent fields against their controls.
 
-A change to a course, its baked lines or the cast moves the digests too, and the failure says when one of those changed. Put any other change that moves them behind a mind, a new policy or a new rules version. Rewrite the fixture only on a maintainer decision, from a checkout that holds it: `node scripts/relate/frozen-policies.mjs --root <checkout> --write`.
+Before merging a Relate change, update your checkout from `main` and race it against a checkout of `main` with no mind bound:
+
+```sh
+node scripts/relate/frozen-policies.mjs --compare ../main --jobs 4
+```
+
+It races every course at five seeds in each configuration the script lists, and every golden heat. It compares the exact position, speed, counters, tactic and inputs of every rider on every tick, the event log and splits, and the finish. It lists each heat that differs, says when a course, its baked lines or the cast changed, and ends with the number of heats that differ. Put that line in the pull request. A Relate change should print 0: put any behaviour that moves a heat behind a mind, a new policy or a new rules version instead.
 
 ## Golden map logs
 
