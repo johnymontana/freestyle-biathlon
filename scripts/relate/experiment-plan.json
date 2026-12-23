@@ -1,11 +1,11 @@
 {
-  "id": "exp-example",
-  "purpose": "An example. This id never starts anything, so give your experiment its own.",
+  "id": "exp-base-1",
+  "purpose": "The package branch as it is, on the same tuning seeds as the writes experiment, to compare outcomes with.",
   "blocks": [{ "label": "tuning", "start": 1 }],
-  "seeds": 10,
+  "seeds": 30,
   "rules": [2, 3],
-  "fps": ["unpaced", 60],
-  "courses": ["logan-pass", "rising-wolf"],
-  "ablate": ["map", "payoffs"],
+  "fps": ["unpaced", 30],
+  "courses": ["logan-pass", "rising-wolf", "lake-mcdonald"],
+  "ablate": ["repeat"],
   "flags": { "learning": "off" }
 }
