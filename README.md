@@ -62,3 +62,6 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `start-p1-mind-verify-2.md`: start file of the verifier of the mind fixer's later work (an intent that cannot be written; the six items).
 - `paddock-p0-c-addendum.md`: addendum of the third worker of the paddock news experiment (the chain rule on Mount Brown and Iceberg Lake), word for word.
 - `pace-a-report-2.md`: second message of the builder of work 2's real-time page (new head 5c79fbb; one earlier claim withdrawn), word for word.
+- `pace-t-fix-report-2.md`: report of the fixer of work 2, piece T, on its second round (head f42f416), word for word. Claims, not facts.
+- `start-pace-t-fix-verify-2.md`: start file of the verifier of that second round.
+- `pace-a-report-3.md`: third message of the builder of work 2's real-time page (where a trace begins on its page; a warning about the game's own loading), word for word.
