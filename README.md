@@ -31,3 +31,5 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
   adds to the briefs). A worker whose prompt names one reads it first and follows it.
 - `p1-marks2.md`, `p1-marks2-report.md`, `p1-marks2-templates.md`: package 1 track J (the judging tool follows
   decisions 11 and 13 to 15), its builder's report, and the plan templates with their fill scripts.
+- `p1-join.md`: package 1, the join fixer (joins the built pieces into one branch, then fixes the findings on
+  the comparison and judging tools). `p1-docs.md`: package 1, the docs fixer (guides and design records).
