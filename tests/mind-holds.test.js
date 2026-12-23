@@ -293,6 +293,7 @@ test('a mark says neither who nor when, and seeing the strike as well adds both'
   await learnAll(mind, [mark(12)])
   assert.deepEqual((await ahead(mind))[0].why, { ...why, how: 'saw', rider: ana, t: 41 })
   assert.equal(n(mind, '(:Strike)-[:BY]->()'), 1)
+  assert.equal(known(mind)[0].fall, 14)
 })
 
 test('a fall that follows is added to the strike the rider already saw', async (t) => {
@@ -327,9 +328,12 @@ test('only trunks ahead, in reach, on this run and on this line are returned', a
     ...{ along: 3, across: 2, how: 'saw', sure: 1, mine: false, rider: ana, t: 1, fall: null, now: 1 },
   })
   assert.equal(n(mind, '(p:Trunk)'), 6)
+  // Offsets on a fork are measured on another line, so the same figures are another trunk.
+  await learnAll(mind, [saw(7, { d: 611, x: 0 })])
+  assert.equal(n(mind, '(p:Trunk)'), 7)
   const at = async (where) => (await ahead(mind, where)).map((r) => r.d)
-  assert.deepEqual(await at(), [570, 750])
-  assert.deepEqual(await at({ d: 570 }), [750])
+  assert.deepEqual(await at(), [570, 611, 750])
+  assert.deepEqual(await at({ d: 611 }), [750])
   assert.deepEqual(await at({ line: 0 }), [610])
   assert.deepEqual(await at({ d: 800, to: 1000 }), [])
 })
