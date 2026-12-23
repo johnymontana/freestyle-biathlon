@@ -7,8 +7,8 @@ Settle three findings of an independent review: **M4** (a rider learns of strike
 **M5** (nothing ties the mind the game races to the mind the tools measure) and **M6** (a rider may
 be steered across the tree it avoids). The orchestrator's rulings below bind you.
 
-The test of `common.md` holds: with the feature off, does a rider do something different that a player
-or a comparison table would notice? The two counts asked for below check correctness only.
+The test of `common.md` holds: with the feature off, does a rider do something different that a
+player or a comparison table would notice? The two counts asked for below check correctness only.
 
 Facts were read at `53fa118c0928a57b3c9550d31c4c5a46e5f4d95a` (**BASE**, the head of pull request
 #432, `claude/relate-decisions`) or at the branch named. "(claim)": not checked.
@@ -37,6 +37,7 @@ Your one branch is `claude/relate-p1-mind`, new, from BASE. Merge into it, each 
 commit, the two commits your starting message names, in this order:
 
 ```sh
+git fetch origin main claude/relate-p1-g claude/relate-p1-f
 git checkout -b claude/relate-p1-mind 53fa118c0928a57b3c9550d31c4c5a46e5f4d95a
 git merge --no-ff --no-edit <commit of claude/relate-p1-g>     # 42ec11d when this was written
 git merge --no-ff --no-edit <commit of claude/relate-p1-f>     # aeed851 when this was written
@@ -47,12 +48,12 @@ git merge --no-ff --no-edit <commit of claude/relate-p1-f>     # aeed851 when th
 - A trial merge of these commits had no conflict. If yours has one: in `minds-runner.mjs` keep G's
   `onDone` and F's options without defaults; in `minds.js` and `mind-trees.test.js` start from F,
   elsewhere from G. Keep every test case of both.
-- Run the focused tests of section 7, then push. This commit is **START** in `fix.md`: your "before".
+- Run the focused tests of section 7, then push. This is **START** in `fix.md`: your "before".
 
-**Order:** M5, M4, any later finding graded blocker or should fix, then M6. Push each when its checks
-pass and name the commit in a short `send_message` to session_id `"@parent"` (if that fails, go on).
-Later findings come in the starting message or a later one: fix each or show it wrong with a run, one
-commit each.
+**Order:** M5, M4, any later finding graded blocker or should fix, then M6. Push each when its
+checks pass and name the commit in a short `send_message` to session_id `"@parent"` (if that fails,
+go on). Later findings come in the starting message or a later one: fix each or show it wrong with a
+run, one commit each.
 
 ## 3. Files
 
@@ -62,10 +63,9 @@ commit each.
 
 **You may not change:** `src/main.js` (decision 7 of issue #430), `src/heat.js`,
 `src/rivals/policy.js`, `AGENTS.md`, `CONTRIBUTING.md`, anything under `docs/`, golden files, baked
-lines or packs, budgets, limits, and every other comparing or judging tool. Report each sentence of a
-guide or of record 0060 (`docs/adr/ADR/0060.md` on `claude/relate-p1-adr`) that your work made
-untrue: a **docs fixer** corrects them. M4 as ruled makes none of 0060 untrue; M5 touches
-"`scripts/relate/minds-runner.mjs` has the same defaults"; for M6 see section 6.
+lines or packs, budgets, limits, and every other comparing or judging tool. Report each sentence of
+a guide or of record 0060 (`docs/adr/ADR/0060.md` on `claude/relate-p1-adr`) that your work made
+untrue: a **docs fixer** corrects them. M4 and M5 as ruled make none of 0060 untrue.
 
 A new test file slower than 5 s needs an entry in `scripts/test-shards.mjs`. The **join fixer**, who
 merges your branch later, adds it: you report the file's time, run alone. The open drafts #408 and
@@ -73,8 +73,8 @@ merges your branch later, adds it: you report the file's time, run alone. The op
 
 ## 4. M5: one definition of the mind the game races
 
-**Evidence.** At BASE the defaults stand in `openMinds` (`minds.js`), again in `runMindHeat`
-(`minds-runner.mjs`), and since G a third time in `comparison-plan.mjs` (`LEFT_OFF`, `BUILT_FLAGS`, and
+**Evidence.** The defaults stand in `openMinds` (`minds.js`), again in `runMindHeat`
+(`minds-runner.mjs`) and, since G, in `comparison-plan.mjs` (`LEFT_OFF`, `BUILT_FLAGS`, and
 `sources` inside `comparisonArms`). They agree today. With `knows` changed to `'down'` in
 `openMinds` every focused test passed, although the race changed on seeds 21102 and 21104. With
 `knows: 'none'` added to the call in `src/main.js` (near line 1410) 114 tests passed.
@@ -83,20 +83,19 @@ merges your branch later, adds it: you report the file's time, run alone. The op
 
 1. The defaults of the steering options are written once, frozen and exported, in
    `src/relate/minds.js`: `map: true, knows: 'saw', teach: 'strikes', routes: false, payoffs: false,
-   trials: false, hazards: false, veto: false, trunks: null, entry: null, history: true`. Decide
-   about `luck: 0` (tooling only) and say so. The other options do not steer and stay out.
+   trials: false, hazards: false, veto: false, trunks: null, entry: null, history: true`. Whether
+   `luck: 0` (tooling only) joins them is your choice. The other options do not steer: leave them.
 2. `openMinds`, `runMindHeat` and G's built mind take them from there. F at `aeed851` already
    removed the second copy: its `runMindHeat` hands on the options without defaults, all but
-   `trunks = null` and `entry = null` (functions there, called to make the source). Check this at
-   your merged head, leave what is right alone, and say so.
+   `trunks = null` and `entry = null` (there, functions that make the source). Check this at your
+   merged head, leave what is right alone, and say so.
 3. A test fails if any of the three departs from it.
 4. A test reads `src/main.js` as text and fails if its `openMinds` call names a steering option.
 
 **Traps.**
 
-- Write `knows = MIND.knows` in the parameter list (`MIND` is only a suggested name). Do not write
-  `{ ...MIND, ...options }`: F's runner passes `undefined` for what its caller left out, and a
-  spread lets `undefined` win.
+- Write `knows = MIND.knows` in the parameter list (`MIND`: any name), not
+  `{ ...MIND, ...options }`: F's runner passes `undefined` for what its caller left out, and in a spread `undefined` wins.
 - `comparisonArms` spreads `steers` *after* `map: map === 'on'`. A definition spread in whole would
   bring `map: true` and silently undo `--map off`. Keep the flag working, with a test. The exact
   shape of an arm is pinned in `tests/comparison-plan.test.js`: keep those assertions.
@@ -105,9 +104,9 @@ merges your branch later, adds it: you report the file's time, run alone. The op
 - `LEFT_OFF` also serves `--candidate on`, which repeats past experiments, and `PRESENT` is the mind
   before tree learning. Neither may follow a change of the definition: keep both as literals.
 - Pin the values once as literals in the test (comparing the definition with itself proves nothing),
-  then show that each of the three resolves to them. For `openMinds` that needs
-  one read-only property of the field, or the like; weigh its bytes. For `runMindHeat`,
-  `onOpen(field, heat)` runs before the first tick; throw from it to end there.
+  then show that each of the three resolves to them. For `openMinds` that needs one read-only
+  property of the field, or the like; weigh its bytes. For `runMindHeat`, `onOpen(field, heat)` runs
+  before the first tick; throw from it to end there.
 - The text test must find exactly one call `openMinds(engine, heat, {`, read to its closing bracket,
   and refuse a spread as well as a named option. Make the check a function of the text, so that the
   test can feed it an altered copy.
@@ -127,10 +126,10 @@ passed the place. What a turn perceives is usable from the rider's next turn, no
 reason given for a choice comes from the row the graph returned, not from a template in JavaScript."
 
 **Evidence.** `inView` in `perceive()` tests an event against the rider's place on its *next turn*,
-when it may have closed in on the tree or left a fork. In 50
-heats (Rising Wolf, rules 3, seeds 21101 to 21125, unpaced and 30) 28 of 961 `saw` lessons had
-neither strike nor fall in view when it happened, and 22 of 542 holds rested on them. Furthest 85.4
-m; longest wait from strike to lesson 0.52 s. The reviewer's script, word for word:
+when it may have closed in on the tree or left a fork. In 50 heats (Rising Wolf, rules 3, seeds
+21101 to 21125, unpaced and 30) 28 of 961 `saw` lessons had neither strike nor fall in view when it
+happened, and 22 of 542 holds rested on them. Furthest 85.4 m; longest wait from strike to lesson
+0.52 s. The reviewer's script, word for word:
 
 ```js
 const root = 'file://' + process.argv[2] + '/', seed = +process.argv[3], fps = process.argv[4]
@@ -156,9 +155,8 @@ process.exit(0)
 
 `node r.mjs <checkout> 21121 30` printed `rider-09 holds trunk 1129.2 struck at 65.17 when it was at
 [d, line] [ 1047.72, -1 ] hold at 65.78` (81.4 m). `node r.mjs <checkout> 21120 30` printed
-`rider-09 holds trunk 1669.5 struck at 102.77 ... [ 1645.63, 2 ] hold at 103.25` (on fork 2; the
-dots are the reviewer's). Unless your starting message gives you those seeds, find cases on tuning
-seeds (section 8).
+`rider-09 holds trunk 1669.5 struck at 102.77 ... [ 1645.63, 2 ] hold at 103.25` (on fork 2). Unless
+your starting message gives you those seeds, find cases on tuning seeds (section 8).
 
 **What today's rule accepts** (`strikesIn` in `perceive.js`; the strike must be on the piste, line
 -1):
@@ -172,12 +170,12 @@ seeds (section 8).
 | 5. level `marks`: the scar of a strike ahead | `mark` | a state at the turn | the same |
 
 Keep this list. The levels (`knows`) add up: `none`; `own` is way 1; `saw` adds 2 and 3; `down` adds
-4; `marks` adds 5. In view: on the watcher's line, at most 80 m ahead or 20 m behind. `VIEW` does not
-change.
+4; `marks` adds 5. In view: on the watcher's line, at most 80 m ahead or 20 m behind. `VIEW` does
+not change.
 
 **Hard limits.** Nothing the control races changes. No random draw. A tape still replays without
 Relate. Exact, by tick, never interpolated. The same in the page and in Node, at every pacing and
-rate. No native `Math` function that `tests/portable-math.test.js` refuses.
+rate. No native `Math` that `tests/portable-math.test.js` refuses.
 
 ### Ways to do it
 
@@ -188,13 +186,13 @@ are already in `heat.events` (`Heat.update` runs every drive first, then moves t
 So keep a mark, the number of events at the last look. If the list has grown, append `{ to:
 heat.events.length, d: race.d, line: race.line?.i ?? -1 }` and move the mark. The place for event
 number `seq` is that of the first entry with `to > seq`. For an event past the mark it is the
-rider's place now, which is exact too: a turn starts between two ticks. Start the mark
-at the number of events when the field is bound. Cost: one comparison a rider and tick, an entry only
-on ticks with events. The place is that at the *end* of the event's tick, as in the reviewer's script.
+rider's place now, which is exact too: a turn starts between two ticks. Start the mark at the number
+of events when the field is bound. Cost: one comparison a rider and tick, an entry only on ticks
+with events. The place is that at the *end* of the event's tick, as in the reviewer's script.
 
 **(b) Test each new strike or fall on its tick** and keep the numbers of those in view. Same cost,
-but the view test moves into the tick path, and the stand-in would have to trust its answer.
-(`heat.hear` runs in mid-tick, when only some riders have moved: do not use it.)
+but the view test moves into the tick path, and the stand-in would have to trust its answer. (Do not
+use `heat.hear`: it runs in mid-tick.)
 
 (a) keeps the rule in `perceive.js`. The choice is yours: take a simpler exact way if you find one,
 and say why.
@@ -204,25 +202,25 @@ and say why.
 - **`field.frame()` is not once a tick**: it is once a drawn frame. Do not sample there.
 - **Turns fail and records wait.** A turn whose read fails looks again from the same `since`. Drop
   an entry only when no later turn can ask for its events.
-- **It cuts both ways.** A rider who saw a strike from the piste, then entered a fork, *does* learn.
+- **It cuts both ways.** Who saw a strike from the piste, then entered a fork, *does* learn.
 - **The start.** The game opens minds while a heat may already run. An event from before the first
   mark has no place: it is not learned by sight. Do not guess.
 - **The stand-in must change with the graph.** `trunkMemory` judges view itself, from `witnessed.at`
   (the turn's place, set in `turn()` of `minds.js`). Give `witnessed` a field with a *copy* of the
   places (it can wait with a record) and let the stand-in judge from those. Keep `witnessed.at` and,
   with `asRaced: true` (what `--candidate on` races), the old rule.
-- **Never fall back silently** to the turn's place where the log is missing. `tests/perceive.test.js`
-  and `feelings.test.js` call `perceive()`, and `tests/holds.test.js` a stand-in's `observe()`, by
-  hand and without places. Let them pass places, or an empty log (every event past the mark); keep
-  every assertion. "over a heat a rider is told of the strikes the stand-in teaches it" needs the
-  real places of its heat.
+- **Never fall back silently** to the turn's place where the log is missing.
+  `tests/perceive.test.js` and `feelings.test.js` call `perceive()`, and `tests/holds.test.js` a
+  stand-in's `observe()`, by hand and without places. Let them pass places, or an empty log (every
+  event past the mark); keep every assertion. "over a heat a rider is told of the strikes the
+  stand-in teaches it" needs the real places of its heat.
 - **`stage()` in `tests/mind-trees.test.js`** places riders by hand and never drives them. There
   events lie past the mark and use the rider's place now. So in tests 1 to 3 below, sample between
   the strike and the move: call `field.holds(watcher)` (tests pass no heat: use the one `openMinds`
   has), or drive the rider. `round()` moves the clock 0.25 s, but at `rate: 2` a rider thinks every
   0.5 s: move the clock further, or it fails with "no rider thinks".
-- **Leave `seen` alone.** It feeds feelings and keeps today's rule: they are not to change here, and
-  `minds-equal` pins digests of heats with the old mind. Say so in the report.
+- **Leave `seen` alone.** It feeds feelings, which are not to change here, and `minds-equal` pins
+  digests of heats with the old mind.
 
 ### Tests that must exist
 
@@ -234,7 +232,7 @@ and say why.
 4. A whole heat: the set of `saw` lessons equals the set worked out from places the test itself
    records after every `heat.update`, in both directions. Explain any exception in the test (known
    as `crashed` already; the heat's last turn).
-5. A strike whose turn's read fails is still judged by its own tick on the turn after.
+5. A strike whose turn's read fails is still judged by its own tick on the next turn.
 6. Show each of 1, 2 and 4 failing on START's code (`fix.md`, section 4).
 
 ### Measure
@@ -243,12 +241,11 @@ and say why.
   unpaced and 30 (100 heats), at five turns a second and again at two. After: 0 unseen.
 - **On against off:** Rising Wolf, tuning seeds 1 to 100, rules 2 and 3, unpaced and 30, before and
   after. Give falls a heat for control, on and off, and the paired on minus off with a 95% bootstrap
-  interval: both rule sets pooled for each pacing (200 heats), and each alone.
-  Control and off (`knows: 'none'`) must be equal before and after. The reviewer had (25 seeds,
-  rules 3) on minus off -0.88 [-1.71, -0.05] unpaced, -1.00 [-2.20, 0.20] at 30. The effect may
-  shrink: say so plainly.
+  interval: both rule sets pooled for each pacing (200 heats), and each alone. Control and off
+  (`knows: 'none'`) must be equal before and after. The reviewer had (25 seeds, rules 3) on minus
+  off -0.88 [-1.71, -0.05] unpaced, -1.00 [-2.20, 0.20] at 30. If the effect shrinks, say so.
 - **Cost a tick:** `lab.mjs silent`, before and after in turn, five times each, nothing else
-  running. Report medians. Add no timing limit.
+  running. Report medians; add no limit.
 
 ## 6. M6: steer round the trunk, or round the place where the striker slid off
 
@@ -256,31 +253,32 @@ and say why.
 
 **Evidence.** The reviewer took 282 holds off the tape one at a time and raced each heat again
 (Rising Wolf, rules 3, unpaced, 21101 to 21125): 57 strikes prevented, 4 caused, 11 either way, 210
-neither. Falls up to 38 m past the tree: 38 with the hold, 67 without. Caused: 21112
-rider-05, 21107 rider-06, 21113 rider-08 and rider-11, all at the tree near 1129 m. On 21113
-rider-08 was steered from offset -4.4 to -5.7 and struck the far edge.
+neither. Falls up to 38 m past the tree: 38 with the hold, 67 without. Caused: 21112 rider-05, 21107
+rider-06, 21113 rider-08 and rider-11, all at the tree near 1129 m. On 21113 rider-08 was steered
+from offset -4.4 to -5.7 and struck the far edge.
 
 **Why, from the code.** `collide()` in `src/ski-contact.js` pushes the striker to the edge of the
 trunk, and the event's `ax` is its offset there. `mind.recordStrike` (`statements/holds.js`) stores
-that as `x` of the `Trunk`, and `mind.turnAhead` returns it. `heldSteer` (`src/rivals/holds.js`) aims
-2.2 m to either side of it (`HOLDS.aim`) when the pass would be nearer than 1.7 m (`HOLDS.clear`). A trunk's half-width is 0.53 to 0.73 m, so from the edge
-one side has about 1.3 m less room than the other. The tree at 1129 m has its middle at -4.92 and
-half-width 0.67, so it spans -5.59 to -4.26.
+that as `x` of the `Trunk`, and `mind.turnAhead` returns it. `heldSteer` (`src/rivals/holds.js`)
+aims 2.2 m to either side of it (`HOLDS.aim`) when the pass would be nearer than 1.7 m
+(`HOLDS.clear`). A trunk's half-width is 0.53 to 0.73 m, so from the edge one side has about 1.3 m
+less room than the other. The tree at 1129 m has its middle at -4.92 and half-width 0.67, so it
+spans -5.59 to -4.26.
 
 **Neither the graph nor the event holds the middle.** It is only in the course's list:
-`lattice.trees` has `{ d, x, radius, trunk, line }` for each tree. The variant would look up the
-tree *of a strike the rider has learned* as it writes that strike, store the middle on the `Trunk`
-and return it by the same `mind.turnAhead` query. On Rising Wolf, Garden Wall and Numa
-Woods no two trees near the piste stand closer than 13 m, so the nearest to the strike is the right
-one; refuse a match further off than a strike can be. A rider may use the place of a tree it has
-learned of, never of one it has not (the maintainer: "The map's benefit must come from what a rider
-learned, not from prices that already know the course"), and the reason comes from the query that
-walked the graph. If adopted, two sentences of record 0060 become untrue: the place comes "never
-from the course's list of trees", and it is "at the edge of the trunk and not its centre".
+`lattice.trees` has `{ d, x, radius, trunk, line }` for each tree. The variant looks up the tree *of
+a strike the rider has learned* as it writes that strike, stores the middle on the `Trunk` and
+returns it by the same `mind.turnAhead` query. On Rising Wolf, Garden Wall and Numa Woods no two
+trees near the piste stand closer than 13 m, so the nearest to the strike is the right one; refuse a
+match further off than a strike can be. A rider may use the place of a tree it has learned of, never
+of one it has not (the maintainer: "The map's benefit must come from what a rider learned, not from
+prices that already know the course"), and the reason comes from the query that walked the graph. If
+adopted, two sentences of record 0060 become untrue: the place comes "never from the course's list
+of trees", and it is "at the edge of the trunk and not its centre".
 
-**The variant:** steer round the middle, `clear` and `aim` unchanged; try no other number. Build it in
-a scratch worktree. Another fixer (`claude/relate-p1-limits`) also edits `statements/holds.js`: follow
-your starting message on merging it.
+**The variant:** steer round the middle, `clear` and `aim` unchanged; try no other number. Build it
+in a scratch worktree. Another fixer (`claude/relate-p1-limits`) also edits `statements/holds.js`:
+follow your starting message on merging it.
 
 **Method**, tuning seeds only; "today" is your last pushed commit:
 
@@ -292,22 +290,21 @@ your starting message on merging it.
 3. Only then Garden Wall and Numa Woods the same way, and the count on seeds 26 to 100.
 
 **Adopt only if all hold:** both Rising Wolf intervals are wholly below zero; "caused" on seeds 1 to
-100 is not higher than today's; on neither other course is a pooled interval wholly above zero.
-Then change the stand-in the same way, so that `tests/minds-equal.test.js` passes for the right
-reason; add a test with the tree at 1129 m; repeat all of M4's tests and measurements. Otherwise the
-branch holds no trace of the variant, and the report has the figures.
+100 is not higher than today's; on neither other course is a pooled interval wholly above zero. Then
+change the stand-in the same way, so that `tests/minds-equal.test.js` passes for the right reason;
+add a test with the tree at 1129 m; repeat all of M4's tests and measurements. Otherwise the branch
+holds no trace of the variant, and the report has the figures.
 
 ## 7. Checks before every push
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm format:check
-node --test tests/perceive.test.js tests/mind-trees.test.js tests/holds.test.js \
-  tests/mind-holds.test.js tests/intent.test.js tests/mind.test.js tests/mind-loop.test.js \
-  tests/mind-record.test.js tests/minds-equal.test.js tests/comparison-plan.test.js \
-  tests/experiment-plan.test.js tests/feelings.test.js tests/portable-math.test.js \
-  tests/golden-heats.test.js <your new files>
-git diff --stat 53fa118 -- tests/fixtures src/assets          # must print nothing
+node --test --test-concurrency=1 \
+  tests/{perceive,mind-trees,holds,mind-holds,intent,mind,mind-loop,mind-record}.test.js \
+  tests/{minds-equal,comparison-plan,experiment-plan,feelings,portable-math,golden-heats}.test.js \
+  <your new files>
+git diff --stat 53fa118 -- tests/fixtures src/assets    # must print nothing
 node scripts/relate/frozen-policies.mjs --compare <a checkout of origin/main, installed> \
   --courses rising-wolf,logan-pass,garden-wall --seeds 1,2 --jobs 4      # 0 differ
 pnpm build && pnpm offline && pnpm size
@@ -324,14 +321,14 @@ And:
 - **Size.** All JavaScript is 578.7 of 581.6 KiB at BASE. Report it before and after every change
   under `src/`. If a change cannot fit, stop and report; never raise the budget.
 - **Before the last push**, the whole `pnpm test` once, alone on the machine (about 25 minutes at
-  BASE, about 35 with G's new test).
-  `tests/race-client.test.js` fails now and then at BASE and is another fixer's: rerun it alone, report.
+  BASE, 35 with G's new test). `tests/race-client.test.js` fails now and then at BASE and is another
+  fixer's: rerun it alone, report.
 
 ## 8. Scripts
 
-Save these outside the checkout. **They have raced no real heat yet**: try each on one tuning seed,
-and mend it if it is wrong. Give the checkout as an absolute path. They
-use a mass start; a pursuit start races a held-out seed.
+Save these outside the checkout. **They have raced no real heat yet**: try each on one tuning seed
+and mend what is wrong. Give the checkout as an absolute path. They use a mass start; a pursuit start races a
+held-out seed.
 
 `lab.mjs` races minded heats and saves them, or races silent ones against the control. `told`: what
 was sent to be written. `places`: where every rider stood at the end of a strike's or fall's tick.
@@ -444,7 +441,7 @@ for (const h of JSON.parse(readFileSync(file, 'utf8'))) {
 console.log(JSON.stringify(tally))
 ```
 
-**The table.** One cell; repeat for `--rules 3`, for `--fps 30`, and in the before copy:
+**The table**, one cell; repeat for `--rules 3`, `--fps 30` and in the before copy:
 
 ```sh
 node scripts/relate/compare.mjs --courses rising-wolf --seed-start 1 --seeds 100 --rules 2 \

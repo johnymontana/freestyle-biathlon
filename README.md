@@ -37,3 +37,4 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
   (round 1, commit 53fa118), word for word, for the fixers of their findings.
 - `p1-mind.md`: package 1, the mind fixer (when a rider counts as having seen a strike, one definition of the
   mind the game races, an intent that can never be written, where a hold steers).
+- `work7-survey-check.md`: the second reading of the survey of work 7 (which claims stand, and what to change in its design).
