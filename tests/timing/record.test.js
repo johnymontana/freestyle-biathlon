@@ -8,7 +8,7 @@ import { mindView, recordTurn } from '../../src/relate/record.js'
 import { read } from '../count.js'
 import { engine, entries, lattice, lines } from '../minds.js'
 
-// Limits on the median, in calibration units (scripts/calibration.mjs).
+// Limits on the median and on the 95th percentile, in calibration units (scripts/calibration.mjs).
 //
 // Measured 2026-12-23 on a 4-core x64 machine with Node 22, a process a run: 20 runs idle and 18
 // beside three heats, with a unit of 64 to 118 ms. The shares of both overlap. A usual record took
@@ -32,6 +32,10 @@ const LIMITS = {
   'mind.report': OTHER,
   'mind.intends': OTHER,
 }
+
+// The median alone passes a statement that is slow on every third call. The two that a race sends most of
+// its Relate time on have a limit here too.
+const P95 = { 'mind.recordStrike': 1 / 5, 'mind.turnAhead': 1 / 5 }
 
 // Each block opens a mind of its own, as a default race does, so its graph never outgrows the block.
 // It starts with 20 known strikes and ends with 40. Riders on Rising Wolf ended six heats with 0 to 7.
@@ -161,8 +165,12 @@ test('a turn’s record and the read of known trunks take under their shares of 
     const { median, p95, worst } = sampleStats(times)
     const share = median / unit
     const text = `${name}: median ${median.toFixed(3)} ms, ${share.toFixed(4)} of a ${unit.toFixed(1)} ms unit`
-    t.diagnostic(`${text}; p95 ${p95.toFixed(2)}, worst ${worst.toFixed(2)}, ${times.length} samples`)
+    t.diagnostic(
+      `${text}; p95 ${p95.toFixed(2)} (${(p95 / unit).toFixed(4)}), worst ${worst.toFixed(2)}, ${times.length} samples`,
+    )
     if (share >= LIMITS[name]) missed.push(text + ', limit ' + LIMITS[name])
+    const slow = p95 / unit
+    if (slow >= P95[name]) missed.push(`${name}: p95 ${slow.toFixed(4)} of a unit, limit ${P95[name]}`)
   }
   assert.deepEqual(missed, [])
 })
