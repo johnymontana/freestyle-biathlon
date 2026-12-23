@@ -1,6 +1,8 @@
 // The trace of a heat with minds: every draw, every message to the race worker, when its answer was
 // handled, and what the heat became. A page writes one from a real worker and Node one from a
-// simulated worker, and firstDifference() names where two of them part. A trace is plain JSON:
+// simulated worker, and compareTraces() names where two of them part. Whoever reports on two traces
+// prints compareTraces(...).text, which also says what was compared: the bare null of firstDifference()
+// for no difference does not, and by default the answers are left out. A trace is plain JSON:
 //   format    TRACE_FORMAT
 //   heat      { course, seed, rules, options, commit, engine }: which heat, and what raced it
 //   draws     [{ index, dt, ticks, tick, clock, lengths }]: the draw's place from 0, seconds drawn, the
