@@ -21,3 +21,6 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
   an experiment report and the fixer of findings. Each is read with `common.md` and the job's own brief.
 - `<job>-report.md`: a builder's or experimenter's report, published for its verifier or skeptic.
 - `two-medicine-trace.md`, `fork-trap-survey-extract.md`: findings other briefs cite.
+- `pace-t-report.md`: the report of work 2's piece T (branch `claude/relate-pace-t`), for its verifier and for
+  the builders of pieces A and B.
+- `p1-h.md`, `p1-h-report.md`, `p1-h-capture.txt`: package 1 piece H (the built mind in a browser, the guides).
