@@ -17,7 +17,7 @@ import { appendFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { lines } from '../../src/geo.js'
-import { comparisonArms, seedList } from './comparison-plan.mjs'
+import { comparisonArms, seedList, splitArms } from './comparison-plan.mjs'
 
 export const PLAN = 'scripts/relate/measure-plan.json'
 export const LEDGER = 'scripts/relate/held-out-blocks.json'
@@ -49,7 +49,7 @@ const FLAGS = {
   riders: [2, 3, 4, 5, 6, 7, 8],
   senses: ['on', 'off'],
 }
-const KEYS = ['id', 'purpose', 'blocks', 'seeds', 'rules', 'fps', 'courses', 'ablate', 'flags']
+const KEYS = ['id', 'purpose', 'blocks', 'seeds', 'rules', 'fps', 'courses', 'ablate', 'split', 'flags']
 
 const need = (ok, message) => {
   if (!ok) throw new Error(message)
@@ -152,15 +152,19 @@ export function checkPlan(plan, ledger) {
     lines.map((l) => l.id),
     'courses',
   )
-  const { flags = {}, ablate } = plan
+  const { flags = {}, ablate, split = [] } = plan
   only(flags, Object.keys(FLAGS), 'flags')
   for (const [name, value] of Object.entries(flags)) choices([value], FLAGS[name], 'flags.' + name)
-  const checkArms = (arms, where) => {
+  const { learning = DEFAULTS.learning, map = DEFAULTS.map } = flags
+  const isArms = (arms, where) =>
     need(Array.isArray(arms) && arms.every(isName), where + ' must be a list of arm names')
-    if (arms.length)
-      comparisonArms({ ablate: arms.join(','), learning: flags.learning ?? 'off', map: flags.map ?? 'on' })
+  const checkArms = (arms, where) => {
+    isArms(arms, where)
+    if (arms.length) comparisonArms({ ablate: arms.join(','), learning, map })
   }
   checkArms(ablate, 'ablate')
+  isArms(split, 'split')
+  if (split.length) splitArms({ split: split.join(','), learning, map })
 
   need(Array.isArray(plan.blocks) && plan.blocks.length > 0, 'blocks must be a list with at least one block')
   for (const block of plan.blocks) {
@@ -190,14 +194,16 @@ export function checkPlan(plan, ledger) {
 }
 
 // One runner per cell. `args` are compare.mjs arguments, one to a string. Unpaced heats are
-// deterministic, so the repeat arm runs only in the paced cells.
+// deterministic, so the repeat arm runs only in the paced cells. Split arms run on the first block.
 export function planCells(plan) {
   const { learning = 'off' } = plan.flags ?? {}
   return plan.rules.flatMap((rules) =>
     plan.fps.flatMap((fps) =>
-      planBlocks(plan).map(({ label, start, seeds, ablate }) => {
+      planBlocks(plan).map(({ label, start, seeds, ablate }, i) => {
         // compare.mjs races the control and the full mind alone when --ablate is left out.
-        const arms = ablate.filter((arm) => arm !== 'repeat' || fps !== 'unpaced')
+        const raced = (list) => list.filter((arm) => arm !== 'repeat' || fps !== 'unpaced')
+        const arms = raced(ablate)
+        const split = raced((i === 0 && plan.split) || [])
         const options = {
           seeds,
           'seed-start': start,
@@ -205,6 +211,7 @@ export function planCells(plan) {
           fps,
           courses: plan.courses.join(','),
           ...(arms.length && { ablate: arms.join(',') }),
+          ...(split.length && { split: split.join(',') }),
           ...plan.flags,
         }
         return {
