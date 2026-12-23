@@ -47,6 +47,11 @@ export const ARMS = {
   'full-centre': { hook: { centre: true } },
   'noroutes-centre': { routes: false, hook: { centre: true } },
   'full-dodge': { hook: { dodge: 'known' } },
+  // Skeptic: the learned and sight versions of the last word on the full mind.
+  'full-heard': { hook: { dodge: 'heard' } },
+  'full-saw': { hook: { dodge: 'saw' } },
+  'full-sight': { hook: { dodge: 'sight' } },
+  'notrials-heard': { trials: false, hook: { dodge: 'heard' } },
   'trees-path': all({ map: 'blind', know: 'trees', follow: 'path' }),
   true: all({ map: 'blind', know: 'true' }), // public prices, trees shut, and every cell at its true time
   'true-path': all({ map: 'blind', know: 'true', follow: 'path' }),
@@ -90,6 +95,10 @@ export const HOOKS = {
   'ctl-dodge-sight': { dodge: 'sight' },
   'ctl-dodge-heard': { dodge: 'heard' },
   'ctl-dodge-saw': { dodge: 'saw' },
+  // Skeptic: no steering in the air, and foresight that is allowed to act far beyond the last moment.
+  'ctl-ground-sight': { dodge: 'sight', ground: true },
+  'ctl-ground-heard': { dodge: 'heard', ground: true },
+  'ctl-far-known': { dodge: 'known', far: true },
   'ctl-shortA': forced('shortcut', false),
   'ctl-shortB': forced('shortcut', true),
   'ctl-airA': forced('air', false),
@@ -113,7 +122,8 @@ function hooks(h, seed, ids, trees, struck) {
     centre: () => !!h.centre,
     fork: h.fork && ((rider, g) => (g.type === h.fork.type ? chosen(rider) : null)),
     avoid: h.dodge && ((rider, r, want, reach) => {
-      const span = clamp(1.6 * r.speed, 20, 60)
+      if (h.ground && r.air) return null
+      const span = h.far ? 150 : clamp(1.6 * r.speed, 20, 60)
       let t = null
       for (const q of trees) if (q.d > r.d && q.d - r.d < span && (!t || q.d < t.d) && knows(rider, q)) {
         const p = r.lateral + (want - r.lateral) * Math.min(1, (q.d - r.d) / reach)

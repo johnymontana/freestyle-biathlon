@@ -28,7 +28,7 @@ if (!isMainThread) {
   const have = new Map()
   for (const [arms, courses, ruleList, seeds] of jobs) {
     const [lo, hi] = seeds.split('-').map(Number)
-    if (!(lo >= 1 && hi <= 100)) throw new Error('tuning seeds 1 to 100 only')
+    if (!(lo >= 20001 && hi <= 20999)) throw new Error('skeptic: verification seeds 20001 to 20999 only')
     // Seed first, so a list cut short leaves every arm with the same seeds.
     for (let seed = lo; seed <= hi; seed++) for (const arm of arms.split(',')) for (const course of courses.split(',')) for (const rules of ruleList.split(',')) {
       const f = file({ arm, course, rules })
