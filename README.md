@@ -42,3 +42,4 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `review-r1-tests-report.md`, `review-r1-browser-report.md`, `review-r1-tools-report.md`: the reports of three more reviewers
   of pull request #432 (round 1, commit 53fa118), word for word, for the fixers of their findings.
 - `trial-report.md`: the report of the builder of the shortcut trial (work 1b), word for word. `start-trial-verify.md`: the starting message of its verifier.
+- `forklines-report.md`: the report of the builder of work 1c (the fork trap in the baked lines), word for word. `start-forklines-verify.md`: the starting message of its verifier.
