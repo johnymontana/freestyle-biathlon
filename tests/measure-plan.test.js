@@ -945,6 +945,31 @@ test('a 60 fps follow-up spends no seed, and starts once on the code of its firs
   assert.throws(() => whole.next({ [PLAN]: sixtyPlan() }), /raced 60 fps on all 400 seeds already/)
 })
 
+test('a commit that changes more than the plan and the ledger starts nothing', (t) => {
+  const repo = history(t)
+  const before = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent, 'src/relate/think.js': '1' })
+  repo.branch('pr')
+  const no = (files, message) => {
+    repo.branch('pr', before)
+    const head = repo.commit({ [PLAN]: plan({ id: 'two' }), ...files })
+    assert.throws(() => push(repo, before, head), message)
+  }
+  const alone = /: commit the plan and the ledger alone/
+  no({ 'src/relate/think.js': '2' }, /the commit of the plan also changes src\/relate\/think\.js: commit/)
+  no({ 'docs/new.md': '' }, alone)
+  no({ a: '', b: '', c: '', d: '' }, /also changes a, b, c and 1 more files: commit/)
+  // A file moved or taken away counts too.
+  repo.branch('pr', before)
+  repo.git('rm', '--quiet', 'src/relate/think.js')
+  const gone = repo.commit({ [PLAN]: plan({ id: 'two' }) })
+  assert.throws(() => push(repo, before, gone), alone)
+  // The same code in a commit before it is fine.
+  repo.branch('pr', before)
+  repo.commit({ 'src/relate/think.js': '2' })
+  const both = { [PLAN]: plan({ id: 'two', ...held(940001) }), [LEDGER]: [...spent, entry(940001, 'two')] }
+  assert.equal(push(repo, before, repo.commit(both)).run, true)
+})
+
 test('a second plan that could never be judged does not start', (t) => {
   const { repo, keys, first, next } = afterFirst(t)
   const files = (changes, cells, k = keys) => ({
@@ -1270,9 +1295,15 @@ test('a run whose commit left every branch still spends its id and seeds', async
   const ranSub = [{ id: 41, head: sub, jobs: [cell('sub', 950001)] }]
   repo.branch('pr', BEFORE)
   repo.git('merge', '--quiet', '--squash', 'sub')
-  const squashed = repo.commit({ 'b.txt': 'the squash also carries other work' })
+  // With words of its own, or it would be the very commit that ran.
+  repo.git('commit', '--quiet', '--no-gpg-sign', '-m', 'squashed')
+  const squashed = repo.git('rev-parse', 'HEAD')
   repo.git('branch', '--quiet', '-D', 'sub')
   await assert.rejects(run(repo, { BEFORE, HEAD: squashed }, ranSub), /sub was already used/)
+  // A squash that also carries other work is refused before GitHub is asked.
+  repo.git('reset', '--quiet', '--soft', BEFORE)
+  const carries = repo.commit({ 'b.txt': 'other work' })
+  await assert.rejects(run(repo, { BEFORE, HEAD: carries }, ranSub), /also changes b\.txt/)
 
   // Earlier runs that raced nothing, belong to a fork, or came later spend nothing.
   const free = fresh(used('free', 960001))

@@ -7,7 +7,7 @@
 //   node scripts/relate/measure-plan.mjs --ci
 //     decides from the workflow's environment and writes the matrix to GITHUB_OUTPUT.
 // A push starts a comparison only when its last commit is an ordinary one that changes a plan that
-// was already there. A merge never does. Plan ids and held-out seeds are used once, so they are looked
+// was already there, and nothing else but the ledger. A merge never does. Plan ids and held-out seeds are used once, so they are looked
 // up in every earlier version of the plan and the ledger, on this branch and on every other one. A branch
 // can be rewound or deleted, so the workflow also asks GitHub what its earlier runs raced.
 // The plan is untrusted input: every value is checked here and reaches compare.mjs as a separate
@@ -648,6 +648,12 @@ export function pushedPlan({ before, head, base, others, repo }) {
     !of || entryOf({ id: of }, ledger).code === keys.code,
     `this commit holds other code than plan ${of} raced, so marks.mjs could not judge the two together`,
   )
+  // The keys in the ledger are worked out before this commit, so no code may slip in with it.
+  const also = repo.changed(head).filter((path) => ![PLAN, LEDGER].includes(path))
+  need(
+    !also.length,
+    `the commit of the plan also changes ${also.slice(0, 3).join(', ')}${also.length > 3 ? ` and ${also.length - 3} more files` : ''}: commit the plan and the ledger alone`,
+  )
   // Those of this push too, as marks.mjs will find them in the ledger.
   const firsts = range && !of && !plan.sixty ? otherFirsts(range, [...used, ...now, ...ledger], true) : []
   return { run: true, why: 'the plan changed in the last commit of this push', plan, ledger, keys, firsts }
@@ -705,6 +711,11 @@ export function openRepo(cwd) {
           .map(([commit, ref]) => [ref.slice(prefix.length), commit]),
       )
     },
+    // The files that an ordinary commit changes.
+    changed: (commit) =>
+      git('diff-tree', '-r', '-z', '--no-commit-id', '--name-only', '--no-renames', commit)
+        .split('\0')
+        .filter(Boolean),
     parents: (commit) => git('rev-list', '--parents', '-n', '1', commit).trim().split(' ').slice(1),
     isAncestor(a, b) {
       try {
