@@ -68,21 +68,37 @@ test('a plan expands to one cell for each ruleset, frame rate, block and slowdow
 })
 
 test('a plan can set how the candidate learns of trunks and race the other ways as arms', () => {
-  const flags = { candidate: 'on', knows: 'marks', teach: 'strikes', payoffs: 'off', learning: 'off' }
-  const ablate = ['trunks', 'knows-own', 'knows-saw', 'knows-heard', 'teach-falls', 'entry', 'present']
-  for (const { args } of planCells(checkPlan(plan({ flags, ablate }), BRANCH))) {
-    // As compare.mjs reads them.
-    const pairs = args.flatMap((a, i) => (i % 2 ? [] : [[a.slice(2), args[i + 1]]]))
-    const arms = comparisonArms({ map: 'on', ...Object.fromEntries(pairs) })
-    assert.deepEqual(Object.keys(arms), ['mind', ...ablate])
+  const flags = {
+    candidate: 'on',
+    knows: 'down',
+    teach: 'strikes',
+    payoffs: 'off',
+    late: 'on',
+    entry: 'off',
+    learning: 'off',
   }
+  const levels = ['knows-own', 'knows-saw', 'knows-marks', 'knows-heard']
+  const ablate = ['trunks', ...levels, 'teach-falls', 'late-off', 'entry-clear', 'entry-all', 'present']
+  // The arms of each cell, as compare.mjs reads them.
+  const armsOf = (settings) =>
+    planCells(checkPlan(plan(settings), BRANCH)).map(({ args }) => {
+      const pairs = args.flatMap((a, i) => (i % 2 ? [] : [[a.slice(2), args[i + 1]]]))
+      return comparisonArms({ map: 'on', ...Object.fromEntries(pairs) })
+    })
+  for (const arms of armsOf({ flags, ablate })) assert.deepEqual(Object.keys(arms), ['mind', ...ablate])
   for (const wrong of [
     { flags: { ...flags, knows: 'marks,heard;' } },
+    { flags: { ...flags, entry: 'clear;off' } },
+    { flags: { ...flags, late: '20001' } },
     { flags: { ...flags, 'knows-seed': 'marks' } },
     { flags, ablate: ['knows=saw'] },
     { flags, ablate: ['knows-saw', 'knows-saw'] },
   ])
     assert.throws(() => checkPlan(plan(wrong), BRANCH), Error, JSON.stringify(wrong))
+  // The plan's check knows no arm by name. The comparison refuses an arm that is the candidate itself
+  // before it races a heat.
+  for (const name of ['knows-down', 'teach-strikes', 'payoffs', 'late-on', 'entry-off', 'entry'])
+    assert.throws(() => armsOf({ flags, ablate: [name] }), /race the same heats twice/, name)
 })
 
 test('only tuning seeds can be reached, or the verification pool on a branch for it', () => {
