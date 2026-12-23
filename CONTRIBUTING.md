@@ -171,7 +171,7 @@ The seed limit binds the plan, not the code on your branch. A plan cannot pass a
 
 - `"script": "split"` runs `scripts/relate/split.mjs` in place of `compare.mjs`. It gets the same arguments, so it must take `--seed-start` and the rest, print a JSON report whose `seeds` lists every seed in order and write `{ "baseline": [...] }` to the `--save-baseline` file, with one list of heats per course and a `seed` in each heat. It must be an ordinary file, not a link.
 - `"frames": [1, 4, 6]` adds a cell for each slowdown that builds the game and runs `pnpm test:frames`. Its result is `frames.log`, kept even when a frame budget is missed and the cell fails. The 1× cell took 12 minutes in the first run. A plan with only `id`, `purpose` and `frames` races nothing else.
-- On a branch named `claude/relate-exp-verify-<name>`, a block may use seeds 20001–20999 instead. Keep those for checking a finished choice, and never tune on them.
+- On a branch named `claude/relate-exp-verify-<name>`, a block may use seeds 20001–29999 instead. Keep those for checking a finished choice, and never tune on them.
 
 #### Other measurements of the minds
 

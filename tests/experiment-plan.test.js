@@ -144,6 +144,7 @@ test('only tuning seeds can be reached, or the verification pool on a branch for
   for (const [start, seeds] of [
     [20001, 100],
     [20900, 100],
+    [29900, 100],
   ]) {
     assert.ok(checkPlan(plan(block(start, seeds)), VERIFY))
     assert.throws(() => checkPlan(plan(block(start, seeds)), BRANCH), /may only use seeds 1-100$/)
@@ -164,8 +165,9 @@ test('only tuning seeds can be reached, or the verification pool on a branch for
     ['1', 1],
     [null, 1],
     [20000, 2],
-    [20901, 100],
-    [21000, 1],
+    [29901, 100],
+    [30000, 1],
+    [100001, 1],
     [500001, 1],
     [931001, 1],
     [2 ** 32 + 1, 1],
