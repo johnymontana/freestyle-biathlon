@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -110,6 +110,7 @@ const refused = (dir, message, ...args) => {
 }
 // The last --ledger given counts.
 const ledgerOf = (dir) => ['--ledger', join(dir, 'ledger.json')]
+const reportOf = (dir, name) => JSON.parse(readFileSync(join(dir, name, 'report.json'), 'utf8'))
 // Edits one cell by name.
 const at = (name, edit) => ({ change: (cell) => cell.name === name && edit(cell) })
 // Gives the mind other values on every seed of the held-out cells named "rules fps course".
@@ -345,6 +346,24 @@ test('results that do not belong together carry no verdict', (t) => {
     }),
   )
   refused(mixed, /reports another fallsPerHeat for the mind/)
+  // The same values, saved for other seeds than the report names.
+  const seeds = results(t)
+  writeFileSync(join(seeds, name, 'report.json'), JSON.stringify({ ...reportOf(seeds, name), seeds: [1, 2] }))
+  refused(seeds, /reports other seeds than it saved/)
+  refused(
+    changed((cell) => delete cell.baseline[0][1].mind.falls),
+    /has no falls for seed 940002/,
+  )
+  refused(join(seeds, 'nowhere'), /nowhere does not exist/, ...ledgerOf(seeds))
+  mkdirSync(join(seeds, 'empty', '.part-1'), { recursive: true })
+  refused(join(seeds, 'empty'), /empty holds no cells/, ...ledgerOf(seeds))
+  const wide = results(t)
+  writeFileSync(join(wide, name, 'baseline.json'), JSON.stringify({ baseline: [[], []] }))
+  refused(wide, /did not save the heats of rising-wolf and no others/)
+  rmSync(join(wide, name, 'baseline.json'))
+  refused(wide, /baseline\.json is missing/)
+  refused(results(t, { change: (cell) => delete cell.measure.commit }), /does not name its commit/)
+  refused(results(t), /usage: node/, '--json', '--markdown')
 })
 
 test('the 60 fps cells must equal the unpaced ones on every seed, in every saved field', (t) => {

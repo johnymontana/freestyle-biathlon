@@ -317,8 +317,8 @@ function judgeSecond(first, result, second) {
   checkControls(second.pooled)
   const judged = missed.map((cell) => {
     const [one, two] = [first, second].map(({ pooled }) => pooled.find((c) => keyOf(c) === keyOf(cell)).rows)
+    // checkPlan lets no two plans share a seed.
     const both = [...one, ...two]
-    need(new Set(both.map((r) => r.seed)).size === both.length, `${at(cell)} has a seed in both blocks`)
     const [a, b, all] = [one, two, both].map((rows) => ({ seeds: rows.length, ...judgeAll(rows) }))
     return { ...cell, first: a, second: b, pooled: all, pass: passes(all) }
   })
