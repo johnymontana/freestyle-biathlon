@@ -4,6 +4,7 @@ import test from 'node:test'
 import { rows } from '../scripts/relate/engine.mjs'
 import { courseWorld, mindEngine, runMindHeat } from '../scripts/relate/minds-runner.mjs'
 import { Heat } from '../src/heat.js'
+import { circuitFeelings } from '../src/relate/feelings.js'
 import { openMinds, tapedMinds } from '../src/relate/minds.js'
 import { createMind, freeMind } from '../src/relate/mind.js'
 import { applyRecord, mindView, recordTurn } from '../src/relate/record.js'
@@ -101,6 +102,54 @@ test('a record is all or nothing: a failing statement leaves the graph and the c
   const good = { mind: mindView(mind), records: [{ ...record, intent: null }] }
   assert.equal((await recordTurn(engine, mind.handle, good)).revisionSeq, 1)
   assert.notDeepEqual(contents(mind.handle), before)
+})
+
+test('a rider answers every event of a record, each once, also when a call fails between them', async (t) => {
+  const riders = entries()
+  const self = { ...riders[0].persona, id: riders[0].id }
+  const others = riders.slice(1, 5).map(({ id, persona }) => ({ id, name: id, persona }))
+  const seen = others.map(({ id }, seq) => {
+    const kind = seq === 1 ? 'shove' : 'overtake'
+    return { seq, kind, rider: id, other: self.id, d: 10 + seq, t: 5 + seq }
+  })
+  const open = async () => {
+    const social = circuitFeelings().seed(self, others)
+    const options = { lattice, lines, map: true, seed: 7, social, rivals: social.rivals }
+    const mind = await createMind(engine, self, options)
+    t.after(() => freeMind(engine, mind))
+    return mind
+  }
+  const [whole, stepped, broken] = [await open(), await open(), await open()]
+  const record = { ...blank(9), seen }
+  const done = await recordTurn(
+    engine,
+    whole.handle,
+    structuredClone({ mind: mindView(whole), records: [record] }),
+  )
+  assert.deepEqual(
+    done.calls.map(([name]) => name),
+    ['mind.witness', 'mind.cleanPass', 'mind.react', 'mind.cleanPass', 'mind.cleanPass'],
+  )
+  assert.deepEqual(
+    done.fresh.map((e) => e.seq),
+    seen.map((e) => e.seq),
+  )
+  assert.ok(await applyRecord(engine, stepped, structuredClone(record)))
+  assert.deepEqual(contents(stepped.handle), contents(whole.handle))
+  // The page's calls are their own transactions: what failed is taken up where it stopped.
+  const left = structuredClone(record)
+  const failing = {
+    ...engine,
+    call: (handle, statement, params) =>
+      statement.name === 'mind.react' ? null : engine.call(handle, statement, params),
+  }
+  assert.equal(await applyRecord(failing, broken, left), null)
+  assert.deepEqual(
+    left.felt.map((e) => e.seq),
+    [1, 2, 3],
+  )
+  assert.ok(await applyRecord(engine, broken, left))
+  assert.deepEqual(contents(broken.handle), contents(whole.handle))
 })
 
 // The engine as the page reaches it through the race worker, with the messages it sends.

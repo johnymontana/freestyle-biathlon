@@ -178,7 +178,8 @@ export async function applyRecord(engine, mind, r, stale) {
   const { situation, near } = r.traffic ?? {}
   const done = await perceive(engine, mind, { situation, near, seen: r.seen }, r.saw, r.t, [...r.crashes], {
     stale,
-    witnessed: () => ([r.felt, r.seen, r.traffic] = [r.seen, [], null]),
+    // A copy, since perceive still walks the list it was given while felt() empties this one.
+    witnessed: () => ([r.felt, r.seen, r.traffic] = [[...r.seen], [], null]),
     felt: () => r.felt.shift(),
     crashed: () => r.crashes.shift(),
     looked: () => (r.saw = []),
