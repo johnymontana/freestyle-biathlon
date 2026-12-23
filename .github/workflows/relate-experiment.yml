@@ -1,0 +1,113 @@
+name: Relate experiment
+
+# A comparison on tuning seeds, started by a push to a work branch. It is never evidence for the
+# outcome marks: mind-frames.yml runs those. See "Experiment branches" in CONTRIBUTING.md.
+on:
+  push:
+    branches: ['claude/relate-exp-**']
+
+permissions:
+  contents: read
+
+jobs:
+  # Decide whether this push starts an experiment, and which cells it has.
+  plan:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      plan: ${{ steps.decide.outputs.plan }}
+      matrix: ${{ steps.decide.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          # The last commit and its parents.
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Read the plan and what the last commit changed
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          BRANCH: ${{ github.ref_name }}
+          HEAD: ${{ github.sha }}
+        run: node scripts/relate/experiment-plan.mjs --ci
+
+  cell:
+    name: ${{ matrix.name }}
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      # Leave runners for other work.
+      max-parallel: 10
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Record what this cell measures
+        shell: bash
+        env:
+          BRANCH: ${{ github.ref_name }}
+          PLAN: ${{ needs.plan.outputs.plan }}
+          CELL: ${{ toJSON(matrix) }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          jq -n --arg commit "$commit" --arg branch "$BRANCH" --argjson plan "$PLAN" --argjson cell "$CELL" \
+            '{experiment: true, $commit, $branch, $plan, $cell}' | tee measure.json
+
+      - name: Race the comparison
+        id: race
+        if: ${{ !matrix.frames }}
+        shell: bash
+        env:
+          CELL: ${{ toJSON(matrix) }}
+        run: |
+          script=$(jq -er '.script' <<<"$CELL")
+          args=$(jq -er '.args[]' <<<"$CELL")
+          mapfile -t args <<<"$args"
+          node "scripts/relate/$script.mjs" "${args[@]}" --workers 3 --save-baseline baseline.json --json >report.json
+
+      # As the measure job of mind-frames.yml.
+      - if: matrix.frames
+        run: pnpm exec playwright install --with-deps --only-shell chromium
+      - if: matrix.frames
+        run: pnpm build
+      - name: Measure sixty-second heats with seven minds
+        id: frames
+        if: matrix.frames
+        shell: bash
+        env:
+          THROTTLE: ${{ matrix.frames }}
+          SLOW_RACE_WORKER: ${{ matrix.frames == 1 && '0' || '1' }}
+        run: pnpm test:frames 2>&1 | tee frames.log
+
+      # A missed frame budget fails its cell, but the log is the result. A race that failed has none.
+      - if: ${{ !cancelled() && (steps.race.outcome == 'success' || steps.frames.outcome == 'success' || steps.frames.outcome == 'failure') }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            baseline.json
+            report.json
+            frames.log
+            measure.json
+          if-no-files-found: error
+          retention-days: 14
+          # Lets a cell be run again.
+          overwrite: true
