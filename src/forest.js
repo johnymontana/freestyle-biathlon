@@ -155,7 +155,7 @@ export function forest(
   let lastChase = false,
     lastDetail
   const last = new T.Vector3(Infinity, 0, 0)
-  return {
+  const woods = {
     guide: guideStops(course, plants),
     update(pos, d, clock, beam, gusts, chase, blocked, detail = 1) {
       force.value = 0.55 + 1.13 * gusts
@@ -213,4 +213,15 @@ export function forest(
       }
     },
   }
+  // Relate's web build only: draws exactly these trees, struck so far, at `shade` of their light.
+  if (typeof __RELATE__ !== 'undefined' && __RELATE__)
+    woods.shade = (struck, shade) => {
+      for (const p of plants) {
+        if (!p.hazard) continue
+        p.light ??= p.tint
+        p.tint = p.light * (struck.some((t) => t.d === p.d && t.x === p.x) ? shade : 1)
+      }
+      last.set(Infinity, 0, 0)
+    }
+  return woods
 }

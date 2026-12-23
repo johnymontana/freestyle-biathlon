@@ -37,6 +37,13 @@ export async function raceDebug({
     graphs ? import('./graph-overlay.js') : null,
   ])
   if (signal.aborted) return null
+  // Prototype (#430, work 7): marks on struck trees, with &marks=natural, patrol, both or none.
+  const look = new URLSearchParams(location.search).get('marks')
+  const marks = look ? await (await import('./strike-marks.js')).strikeMarks({ world, run, look }) : null
+  if (signal.aborted) {
+    marks?.dispose()
+    return null
+  }
   const riders = field.minds()
   const ids = heat.riders.map((r) => (r === heat.player ? 'player' : r.id))
   const view = tools?.inspector({ engine, field, heat, world })
@@ -120,6 +127,7 @@ export async function raceDebug({
       if (overlay && (on || done)) overlay.frame({ clock: heat.clock, spent: 0, panels, replay: on })
     },
     frame() {
+      marks?.follow()
       if (!live()) return
       frameBase = last
       last = clock.frame()
@@ -168,6 +176,7 @@ export async function raceDebug({
       open?.remove()
       watch?.remove()
       snow?.dispose()
+      marks?.dispose()
     },
   }
 }

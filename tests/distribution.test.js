@@ -80,6 +80,11 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       'assets/relate/graph-view.js',
       'assets/relate/inspect.js',
       'assets/relate/inspect.js',
+      // Prototype of the marks on struck trees (#430): the handle and a chunk a look, loaded
+      // only with ?relate=1&graphs=debug&marks=.
+      'assets/relate/mark-boughs.js',
+      'assets/relate/mark-patrol.js',
+      'assets/relate/strike-marks.js',
       'assets/relate/scheduler.js',
       // The lattice, which pack.js and minds.js share, and the seed helper, which minds.js and
       // heat-session.js share.
@@ -259,7 +264,10 @@ test('Relate is compiled into the web build and out of the offline file', async 
     if (item.type !== 'chunk') continue
     assert.doesNotMatch(item.code, /graphOverlay|graph\.paddock|mindView|inspect\.ahead|Rider minds/)
     for (const id of Object.keys(item.modules)) {
-      assert.doesNotMatch(id, /\/relate\/(debug|graph-overlay|graph-view|inspect|snow-markers)\.js$/)
+      assert.doesNotMatch(
+        id,
+        /\/relate\/(debug|graph-overlay|graph-view|inspect|snow-markers|strike-marks|mark-boughs|mark-patrol)\.js$/,
+      )
     }
   }
   // Nor the career store (#70): no worker, client or store name.
