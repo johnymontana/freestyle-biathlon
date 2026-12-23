@@ -25,8 +25,8 @@ you may search the description of #432 for the measurements:
 
 1. **The first round's twelve findings**, each decided by running something. For S1 to S5, repeat the
    code change or script of the report in your copy, then try a second way to cause the same fault. For
-   S2 that means a build and the browser test: once with the report's change, once with another way of
-   losing decisions (late instead of unread, for example). The lines may have moved; search for the code.
+   S2 that means a build and the browser test, once, with the report's change; the `browser` reviewer
+   tries other ways of losing decisions. The lines may have moved; search for the code.
 
 2. **Nothing was skipped, deleted or loosened.** Go through both diffs:
 
@@ -48,8 +48,8 @@ you may search the description of #432 for the measurements:
    - renamed tests: does the name say what the test checks?
 
    For each, find the reason and the measurements, and judge them. A raised limit whose measurements
-   are neither in the repository nor in the pull request is a blocker. Give one table of all of them,
-   the justified included, and mark those new since `53fa118`.
+   are neither in the repository nor in the pull request breaks a rule that does not bend.
+   Give one table of all of them, the justified included, and mark those new since `53fa118`.
 
 3. **The timing limits.** The rule: a limit is a multiple of a reference timed in the same run, with
    measurements behind it. `tests/timing/` holds three such files.
@@ -64,6 +64,10 @@ you may search the description of #432 for the measurements:
    - Other tests hold statements to a declared number of milliseconds through `assertBudget`. Find
      what a declared limit becomes there, which of these tests the pull request adds or changes, and
      what happens to them when the machine is busy.
+   - Some tests state no limit but exercise code that reads the clock
+     (`git grep -n 'performance.now' -- src/relate`; `tests/race-client.test.js` is one). Find those this
+     pull request changes whose result can depend on it. Run each ten times idle and ten times with every
+     core busy, and report every failure.
 
    ```sh
    git grep -lE 'assertBudget\(|calibrationUnit|calibrate\(' -- tests      # files that hold times
@@ -114,9 +118,10 @@ you may search the description of #432 for the measurements:
    ```
 
    Name the job that runs each file the last command prints. Find any job that can pass without running
-   its tests. A file missing from the table counts as one or two seconds: find every file that takes far
-   longer than the table says. Report each shard's
-   real time against its limit, from your commit's run (`R` as in `review2-common.md`):
+   its tests. The required `verify` check must fail unless every unit shard passed (decision 24): follow
+   what happens to it when a shard fails, is skipped or is cancelled. A file missing from the
+   table counts as one or two seconds: find every file that takes far longer than the table says. Report
+   each shard's real time against its limit, from your commit's run (`R` as in `review2-common.md`):
 
    ```sh
    gh api "$R/actions/runs/<run id>/jobs?per_page=100" --jq '.jobs[] |
@@ -133,8 +138,8 @@ you may search the description of #432 for the measurements:
 
 9. **CI for this commit.** Every job of every workflow, its conclusion, and the cause of each that did
    not succeed or was skipped. Name the jobs whose green only means "it ran". Decision 8 in issue #430
-   allows one named failure of `smoke`; decision 9 has its cause fixed on `main`, so treat a red `smoke`
-   as red.
+   allows one named failure of `smoke`; decision 9 had its cause fixed in a pull request of its own
+   **(claim)**, so treat a red `smoke` as red.
 
 10. **The guides.** Check each sentence about running tests, about the timing limits, the number of CI
     runners and the memory test against the code. Run each test command the guides give.
@@ -146,12 +151,12 @@ you may search the description of #432 for the measurements:
   `main` too. Compare the total with the sum over CI's unit shards.
 - `pnpm test:timing`, on Node 22 and, if you can get it, on Node 24.
 - `node --test tests/circuit/memory.test.js`, compared with the log of the CI job `mind-memory`.
-- `pnpm build`, then the 4x browser check once on unchanged code, to compare your changed builds with.
-  `SLOW_RACE_WORKER=1` slows the race worker as well; add `RACE_SECONDS=20` for shorter heats on your
-  changed builds:
+- `pnpm build`, then the 4x browser check once on unchanged code with short heats, to compare your changed
+  build with. If the unchanged build fails at that length, lengthen both. The `browser` reviewer runs the
+  check in full. `SLOW_RACE_WORKER=1` slows the race worker as well:
 
   ```sh
-  CHROMIUM_KEEP_GL_SWITCHES=1 SLOW_RACE_WORKER=1 THROTTLE=4 pnpm test:frames
+  CHROMIUM_KEEP_GL_SWITCHES=1 SLOW_RACE_WORKER=1 THROTTLE=4 RACE_SECONDS=20 pnpm test:frames
   ```
 
 Say which Node version you used. CI uses Node 24, and the guide allows 22.12 and later. A newer Node may

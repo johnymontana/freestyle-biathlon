@@ -49,13 +49,15 @@ two files by hand and commit.
 **A results folder** has one folder a cell with `measure.json`, `report.json` and `baseline.json`. The
 job `compare` and `fetch-measure.mjs` show what each holds; `planCells` in `measure-plan.mjs` gives the
 cells. The tests build such folders from made-up numbers. Write a builder of your own, take the keys and
-the plan from your clone, and run `marks.mjs` from there, since it also reads the register's history.
+the plan from your clone, and run all three programs from there: `marks.mjs` and `learning-mark.mjs` read
+the register, and `marks.mjs` its history too.
 
 **The held-out guard without racing.** Never test it by starting a held-out heat. In a copy of the code,
 make the first statement in the constructor of `Heat` (`src/heat.js`)
 `throw new Error('a heat was built, seed ' + seed)`. Then a runner either refuses the seed itself or
 reaches your error, and nothing races. For each runner, first see your error with seed 1. Only then try
-a held-out number. Give no runner a second checkout that lacks this line.
+a held-out number. Give no runner a second checkout that lacks this line. A script that builds a `Race`
+without a `Heat` never reaches your error: judge it by reading, and give it no held-out number.
 
 ## Check at least
 
@@ -64,10 +66,15 @@ a held-out number. Give no runner a second checkout that lacks this line.
      learning off. Is anything raced twice, missing or extra?
    - Fill that one folder with real rows. Run the listed `compare.mjs` commands as the job `compare` does,
      but **first change `--seed-start` and `--seeds` to two or three seeds of your block** (three seeds:
-     about 760 heats). Then relabel and repeat the rows until every cell is full. The figures then mean
-     nothing; only the reading counts.
+     about 760 heats). Then relabel and repeat the rows, in the same order in every cell, until every
+     cell is full. The figures then mean nothing; only the reading counts.
+   - Make each relabelled folder agree with itself: `measure.json` (plan, cell, arguments, keys), the
+     settings, seed list and averages in `report.json`, and the `key` in `baseline.json`: 64 hex digits,
+     which two cells share only when their settings and seeds are the same. A refusal that your
+     relabelling caused is not a finding.
    - Give the **same folder** to `marks.mjs`, `learning-mark.mjs` and `paired-check.mjs --from 999000001`.
-     Each must read it as it stands. Do the same with a 60-frame follow-up and a second block.
+     Each must read it without a change made for one of them. Do the same with a
+     60-frame follow-up and a second block.
 2. **A wrong verdict from `marks.mjs`.** Repeat every attempt of the first report's table, then add:
    - control and mind swapped, in one cell and in all; the wrong control under rules 3; the arm's rows in
      the mind's place; a mind with another switch on;
@@ -102,13 +109,16 @@ a held-out number. Give no runner a second checkout that lacks this line.
      or just beside zero;
    - a fault in one cell: a missing seed, a seed twice, on and off swapped, another arm in its place.
 
-   The means must agree exactly and the ends within 0.05. What tells the person who judges that they do
+   The means must agree exactly, the ends within 0.05, and the two upper ends must lie on the same side of
+   zero; otherwise there is no verdict. What tells the person who judges that they do
    not, or that one refused?
 8. **By hand:** one ratio over 400 seeds and one pooled over 800 where the two blocks have different
    control means.
 9. **Judged code and merged code.** The rules let the merged head differ from the judged commit only by
-   guides, the plan and register, and a merge of `main`. How would someone holding only the repository and the
-   results find out that it differs by more? Is that written down?
+   guides, the plan and register, and a merge of `main`, and equal heats on tuning seeds must then be shown
+   between the two commits. Anything else means a new run on a new block. Is there a tool or a written step
+   for that comparison? How would someone holding only the repository and the results
+   find out that it differs by more? Is that written down?
 10. **Do the tests notice?** In your copy, remove one refusal or change one constant at a time, at least
     fifteen, spread over all the scripts of your area. For each, name the test that fails, or report that none does.
 11. **The guides,** sentence by sentence: follow the steps for a held-out run in your clone exactly as

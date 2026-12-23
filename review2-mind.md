@@ -27,10 +27,11 @@ at past events. `holding()` in `minded.js` applies the holds.
   counts. A rider that saw a strike and left the piste before its next turn still learns of it.
 - What a rider witnesses for its **feelings** (`seen` in `perceive()`), and the levels `down` and
   `marks`, which are off, are judged from where the rider is at its turn.
-- A hold stands where the strike left the rider who struck the tree, not at the trunk's middle. The
-  course's own list of trees is never used to place one.
-- A strike or an intent that can never be written is let go after a bounded number of turns and counted
-  as dropped, so that it cannot shut out the rider's later records for good.
+- **Where a hold stands.** The pull request's choice is the place where the strike left the rider who
+  struck the tree, not the trunk's middle. Find out whether the code does that, whether anything reads
+  the course's own list of trees for it, and what the choice costs (check 6).
+- **What can never be written.** One strike or intent that always fails must not keep the rider's later
+  records out for good, and what is given up must be counted. Find out whether that holds.
 
 ## Check at least
 
@@ -64,7 +65,8 @@ at past events. `holding()` in `minded.js` applies the holds.
    up, or steer a rider off the piste, into another tree or past a gate? What happens when the rider
    falls, takes a fork or enters a range? Follow real riders event by event. For M6, take each hold out
    of a heat's tape in turn, race the tape again, and count strikes at that tree: prevented, caused,
-   struck either way, neither. Also count the holder's falls just past the tree.
+   struck either way, neither. Also count the holder's falls just past the tree. About 25 heats are
+   enough; expect some 300 replays.
 7. **Late, missed and failed turns.** Slow the engine down and follow a rider: wrap `engine.call` in
    `onOpen`, so that each call first waits for some `setImmediate`s, at `fps: '30'` (one passes for each
    drawn frame). `field.stats` then counts `late`, `missed` and `records`. Is a late intent still right

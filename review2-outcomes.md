@@ -34,6 +34,8 @@ does. `placebo` is one such arm; find out how many heats it changes before you l
 - *against the control:* mind minus control, and the mind's mean over the control's mean for falls and for
   overtakes per kilometre. **A report, not a verdict:** 100 or 200 seeds are too few to judge a mark
   (decision 5). Say what a ratio near or past a mark makes likely for the registered run;
+- *without learning:* `trunks` minus control, for the same measures. If they differ, what in the mind
+  causes it?
 - *the registered figure:* Rising Wolf, falls a heat, mind minus `trunks`, rules 2 and 3 together, unpaced
   and at 30, on your first 100 seeds and on all 200.
 
@@ -77,14 +79,18 @@ Check on all the heats you have:
 **The frozen policies.** Make a second checkout at `origin/main`
 (`git worktree add --detach <scratch>/main origin/main`, then `pnpm install --frozen-lockfile` there).
 With your own short script, race heats without minds in both, on **all 14 courses** (`lines` in
-`src/geo.js`), tuning seeds 1 to 5: `baseline` and `v2` under rules 2, `v3` under rules 3 and 1b, 280
-heats a side. `simulate(course, settings)` in `scripts/relate/heat-runner.mjs` of each checkout returns
+`src/geo.js`), tuning seed 1: `baseline` and `v2` under rules 2, `v3` under rules 3 and 1b, 56 heats a
+side. `simulate(course, settings)` in `scripts/relate/heat-runner.mjs` of each checkout returns
 `record`, with events, splits and riders. Pass `difficulty: 'normal'` for `v2` and `v3`, not for
 `baseline`, which refuses it. Everything must be equal. If `main` is past the merge base, compare with the
-merge base too. Then the repository's own tool:
+merge base too. Then the repository's own tool, which races seeds 1 to 5 (840 heats a side). Read it whole
+first. The list leaves out only `golden`, whose Logan Pass pursuits first race a seed above 100000; the
+test files below race those heats.
 
 ```sh
-node scripts/relate/frozen-policies.mjs --compare <scratch>/main --jobs 4
+C=baseline,v2,v3,v2-rules-1,v3-rules-1b,baseline-rules-1,baseline-rules-3,rival-rules-1
+C=$C,v3-pursuit,v3-showoff,v2-game,v3-game
+node scripts/relate/frozen-policies.mjs --compare <scratch>/main --configs $C --jobs 4
 # after changing one number of a rival policy in your copy <scratch>/mut:
 node scripts/relate/frozen-policies.mjs --compare <scratch>/main <scratch>/mut --courses rising-wolf --jobs 4
 node --test tests/golden-heats.test.js tests/golden-trace.test.js

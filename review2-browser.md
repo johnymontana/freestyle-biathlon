@@ -62,8 +62,8 @@ The first round's report of this area is `review-r1-browser-report.md`; its find
 8. **The guides and records, sentence by sentence,** wherever they say what a rider does, what is on or off,
    what a command does or prints, or what a check measures, including sentences the pull request did not touch
    but made false. Run the cheap commands. In particular:
-   - all of "Rider minds" in `CONTRIBUTING.md`, the lines on Relate in `AGENTS.md`, and the sentences on
-     `?relate=1` in `docs/gameplay.md`;
+   - all of "Rider minds" in `CONTRIBUTING.md`, the lines on Relate in `AGENTS.md` with its lists of test
+     files (decision 23), and the sentences on `?relate=1` in `docs/gameplay.md`;
    - records 0051 to 0055, 0057 and 0060: does each say what runs by default and which option turns the
      rest on? Do the dated notes agree with the code and with each other?
    - does the new record meet `docs/adr/README.md` (front matter, typed links, index row)?
@@ -77,12 +77,12 @@ The first round's report of this area is `review-r1-browser-report.md`; its find
 First as a player gets it: `pnpm preview` serves `dist/` on port 4173. Open `?relate=1&rivals=7&run=13`
 (Rising Wolf) for at least a minute of race time, `?relate=1&rivals=3&run=1` (Logan Pass), the same without
 `relate=1`, and `Glacier-Rush.html` from disk with the network off. Each must race without an error. Read the
-console and the monitor's Relate line (key G). These heats draw random seeds.
+console and the monitor's Relate line (key G). These heats draw random seeds: use them to look, not for figures.
 
 To race a seed of your block, use the game's test hooks (`src/e2e.js`). Save this outside the checkout:
 
 ```js
-// node page.mjs <absolute path of the checkout> <seed> <log file>, while pnpm preview runs
+// CHROMIUM_KEEP_GL_SWITCHES=1 node page.mjs <absolute path of the checkout> <seed> <log file>, while pnpm preview runs
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 const [root, seed, file] = process.argv.slice(2)
@@ -136,7 +136,8 @@ one build twice on one seed, to learn whether a page heat repeats at all. If you
 `pnpm build`, `pnpm offline`, `pnpm size`, `pnpm test:e2e`,
 `node --test tests/distribution.test.js tests/relate-off.test.js tests/relate-world.test.js tests/adr.test.js`,
 `node --test tests/circuit/memory.test.js`. Then, with nothing else running:
-`THROTTLE=1 pnpm test:frames` and `THROTTLE=4 SLOW_RACE_WORKER=1 pnpm test:frames`. Your own timings are
+`CHROMIUM_KEEP_GL_SWITCHES=1 THROTTLE=1 pnpm test:frames` and
+`CHROMIUM_KEEP_GL_SWITCHES=1 THROTTLE=4 SLOW_RACE_WORKER=1 pnpm test:frames`. Your own timings are
 **indicative only**: put them beside GitHub's, with the browser build and processor count.
 
 ## Add to the report

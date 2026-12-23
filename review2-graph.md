@@ -36,6 +36,8 @@ ahead, each with its reason (`why`). In the graph a struck tree is a `Trunk`, a 
 2. **Predicates on row variables** belong in `WHERE`. In an inline property map they can give wrong rows
    (relatedb/relate#2165). Read every statement the pull request adds or changes, pattern by pattern,
    `MERGE` included. Where a map does read a row variable, run it with several hundred rows and compare.
+   Parameters must be small and batched (relatedb/relate#2209): what is the largest parameter each of
+   these statements can get late in a heat, and with a full backlog of unwritten records?
 3. **Strikes in, trees out.** Can two nodes stand for one tree, or one for two? Can a strike be counted
    twice, lost, or lose the surest way it was known? Does the read return only what lies ahead, within its
    horizon, on the rider's run and on the piste? What of an empty graph, the start line, the last station?

@@ -1,7 +1,8 @@
 # Second independent review of pull request #432: what every reviewer must know
 
 Read `common.md` first, then this file, then the brief of your own area (`review2-<area>.md`), then
-the first round's report of your area. Where this file differs from `common.md`, this file wins.
+the first round's report of your area. Where this file differs from `common.md`, this file wins. **Do not
+run the command `common.md` gives for issue #430:** the one to use is below.
 
 You are a **reviewer**. You did not write the code. You get the acceptance criteria, the diff and an
 earlier independent reviewer's report, but no summary by the people who wrote the code. That is on
@@ -59,15 +60,15 @@ Read the diff for your area, the whole of any file you judge, `AGENTS.md`, the s
 minds" (with its subsections) and "Frozen rival policies" of `CONTRIBUTING.md`, and the decision
 records `docs/adr/ADR/0051.md` to `0055.md` and any record this pull request adds or changes.
 
-Of issue #430 read only the maintainer's decisions, the pass marks and the rules, not the whole body as
-`common.md` says: the rest reports the authors' progress. This prints the part you need:
+Of issue #430 read only the maintainer's decisions, the pass marks and the rules, not the whole body: the
+rest reports the authors' progress. This prints the part you need:
 
 ```sh
 gh api repos/johnymontana/freestyle-biathlon/issues/430 --jq .body |
   awk '/^## Maintainer/{p=1} /^## Work, in order/{p=0} /^## Rules that are easy/{p=1} p'
 ```
 
-Decisions 5 to 15 bear on this pull request. Sentences there in italics that begin "Measured",
+Decisions 5 to 15 and 22 to 24 bear on this pull request. Sentences there in italics that begin "Measured",
 "Checked" or "Found" are the authors' measurements: claims, never evidence.
 
 The rules by which held-out seeds will be judged are registered on that issue. Read the copy:
@@ -77,7 +78,8 @@ them. What it says about earlier figures and expected effects is a claim.
 Until your findings are written, do **not** read the description, comments or reviews of pull request
 #432, the comments on issue #430, any other file of the branch `claude/relate-briefs`, or saved results
 of earlier runs (on `claude/relate-exp-*` or any other branch). They hold the authors' own readings. If
-your area's brief names an exception, use it for that check only, and last.
+your area's brief names an exception, use it for that check only, and last. The description itself is no
+area's to review in this round, so do not list it as a gap.
 
 A comment, a commit message, a guide or a test name makes a claim. So does every line in these briefs
 marked **(claim)**: it was read at an earlier commit than yours. Check it before you rely on it.
@@ -125,29 +127,33 @@ do something different, and would anyone notice?
 3. **One committed record per turn.** Everything a turn writes is one transaction. On a slow device a
    turn's record is either all there or absent, and the counts say which.
 4. **Honest tests.** The shortcut timing test has a calibrated limit with measurements behind it. No
-   test was skipped, deleted or loosened to get green.
+   test was skipped, deleted or loosened to get green. CI's required `verify` check must fail unless every
+   unit shard passed (decision 24).
 5. **Tools that cannot mislead.** `compare.mjs` races the control, the mind the game opens, and arms
    that differ from it in one thing. An arm that would switch off nothing, and two arms that race the
-   same heats, are refused. A report says which mind and switches were raced. A test proves that the
-   graph gives the same heat, event for event, as a plain JavaScript stand-in for its rows
-   (`scripts/relate/stand-in.mjs`). A comparison on GitHub starts only on seeds its plan may use. A
+   same heats, are refused (`repeat` excepted: it is meant to equal the mind). A report says which mind
+   and switches were raced. A test proves that the graph gives the same heat, event for event,
+   as a plain JavaScript stand-in for its rows (`scripts/relate/stand-in.mjs`). A comparison on GitHub starts only on seeds its plan may use. A
    registered held-out block is raced once, and the verdict follows the registered rules alone.
 6. **In the browser** the mind stays inside the frame budget at normal speed and at four times CPU
    slowdown, memory stays inside its mark, the size budget holds or is refreshed with a stated
    reason, and nothing of Relate is in the offline file `Glacier-Rush.html` or fetched without
    `?relate=1`.
 7. **Guides and decision records describe the mind the game races**, the tools as they are, and the
-   limits of what was measured.
+   limits of what was measured. `AGENTS.md` keeps no line on rider minds that this pull request made
+   untrue, and its lists of test files name the new ones (decision 23).
 
 ## Acceptance: rules that do not bend
 
 All those under "Rules that do not bend" in `common.md`: they are the maintainer's, and each is a
-criterion here. Three go further than that list:
+criterion here. Four go further than that list:
 
 - A timing test that fails under load is a failing test: "calibrate it with measurements or move it to
   a serial job."
 - Code that a heat reaches uses `src/portable-math.js`, never an approximated native function
   (`AGENTS.md`).
+- The rule about named Cypher constants governs the game and the tools. A test may read a graph with its
+  own query text, sent through the gateway (decision 22).
 - **In this pull request no golden heat, golden trace, baked line or course pack may move.**
 
 ## Acceptance: the hard marks, which block a merge
@@ -194,8 +200,6 @@ does not follow it, say so with evidence.
 
 - **Sight.** A rider learns by sight only of a strike that was within its view at the tick it happened,
   judged from the rider's own place at that tick.
-- **Cypher in tests.** Test files may send Cypher of their own through the gateway, as on `main`. The
-  rule about named constants governs the game and the tools.
 - **Statement times.** `mind.turnAhead` (the read that returns the struck trees ahead) declares a limit
   of 2 ms. Its 95th percentile and that of `mind.recordStrike` (the write of a strike) must stay under a
   fifth of a calibration unit, a fixed workload timed on the same machine (`tests/timing/record.test.js`).
@@ -219,7 +223,8 @@ does not follow it, say so with evidence.
 **Already decided, so not a finding by itself:** the parts listed as off by default being off; courses
 staying as they are; no effect where riders strike no tree; and today's 4x browser check running the
 Battery saver setting (two turns a second) on a race clock that can fall behind real time (decision 18).
-A guide or record that hides or denies one of these limits **is** a finding.
+A guide or record that hides or denies one of these limits **is** a finding. The race-quality bands are
+only reported and block nothing, so no area races them.
 
 ## The first round's findings
 
@@ -229,8 +234,8 @@ numbers and commands belong to `53fa118`, so find the place again. A changed lin
 nothing by itself: repeat what showed the fault, then try a second way to cause it.
 
 Then look for what the changes since broke or left half done, above all where pieces meet: two tools
-that must agree, a guide sentence about a tool that changed. Check the guides and decision records of your area against the code, sentence by sentence
-where they say what a rider or a tool does.
+that must agree, a guide sentence about a tool that changed. Check the guides and decision records of your
+area against the code, sentence by sentence where they say what a rider or a tool does.
 
 ## What you may run
 
@@ -241,15 +246,21 @@ once you send your final message, nobody continues your work. Judge a test run b
 `# fail` counts, and never use `--test-force-exit`: it can exit 0 with failing or unrun tests. Rerun a
 failed timing test alone before you call it a failure, and report both results.
 
+**If time runs short,** do first the first round's blockers, then the checks a hard mark rests on, then
+the rest in the order of your brief. List what you left out under "Not verified".
+
 **Browser runs:** set `CHROMIUM_KEEP_GL_SWITCHES=1`. Some machines wrap Chromium in a script that
 otherwise drops the tests' graphics switches, and such figures cannot be compared.
 
 **Seeds.** Your own block for your evidence, tuning seeds 1 to 100 to reproduce something, nothing else.
 **Race no seed of 100001 or above**, whatever a tool allows. A pursuit start in `heats.mjs` or
 `heatSetup` first races another heat on your seed plus 100000 unless you set `pursuit: 'par'`
-(`startFor` in `scripts/relate/heat-runner.mjs`); a mass start, the default, does not. If a tool derives
-such a seed, stop it and say so. The one exception is the repository's own test suite, which races some
-such heats without minds (`tests/heat.test.js`): you may run it as it stands. Typing a held-out number
+(`startFor` in `scripts/relate/heat-runner.mjs`); a mass start, the default, does not.
+`frozen-policies.mjs` does the same in its `golden` set when Logan Pass is among the courses: leave
+that set out with `--configs`, as `review2-outcomes.md` shows. If another tool derives such a seed, stop
+it and say so. Two exceptions: the repository's own test suite races some such heats without minds (`tests/heat.test.js`,
+`tests/golden-heats.test.js`), and you may run it as it stands; and a heat played by hand in the page draws
+a random seed, as for any player, which is fine for looking but never a figure. Typing a held-out number
 into a plan or a made-up results folder is fine. Racing it is not.
 
 **The tools (claims; each file's header has its usage).** All are in `scripts/relate/`.
@@ -258,7 +269,7 @@ into a plan or a made-up results folder is fine. Racing it is not.
 | --- | --- |
 | `compare.mjs` | races control, mind and arms on the same seeds |
 | `effects.mjs DIR [--json]` | on minus off for each arm, as information |
-| `frozen-policies.mjs --compare <checkout of main> --jobs 4` | the frozen policies against `main`, tick by tick |
+| `frozen-policies.mjs --compare <checkout of main> --configs <names> --jobs 4` | the frozen policies against `main`, tick by tick |
 | `experiment-plan.mjs --branch <name>` | what a push to an experiment branch would start |
 | `fill-plan.mjs first\|second\|sixty <id> …` | writes the plan and register entry of a held-out run; starts nothing |
 | `measure-plan.mjs [--before <commit>]` | checks the committed plan and lists its cells |
@@ -278,16 +289,17 @@ node scripts/relate/compare.mjs --courses rising-wolf --seed-start <first> --see
 
 - One call races one rule set (`--rules 2` or `3`) at one pacing (`--fps unpaced`, `60` or `30`), on one
   or more courses (`--courses a,b`). **Name the courses:** two of the three defaults have no tree on the
-  piste.
-- Arms of the built mind for `--ablate a,b`: `trunks` (tree learning off), `knows-own`, `knows-down`,
-  `knows-marks`, `teach-falls`, `present`, `placebo` (the same mind with other random draws) and
-  `repeat` (the same mind again). `map`, `knowledge`, `payoffs` and `what-if` belong to `--mind present`,
-  an earlier mind that steered by its map and that the game does not use.
+  piste **(claim)**.
+- `--ablate a,b` names the arms. An unknown name makes the tool list those it takes, and the header of
+  `compare.mjs` says what each is meant to change **(claim)**. `trunks` is meant to be the built mind with
+  tree learning off, `placebo` the same mind with other random draws, `repeat` the same mind again. Whether
+  an arm changes that and nothing else, and whether one that changes nothing is refused, is for you to
+  find out. `--mind present` races an earlier mind, which the game is not meant to use; it takes other names.
 - `--candidate on` puts the JavaScript stand-in in the graph's place. The warning about it in `common.md`
   holds until you have seen for yourself what it races.
-- The report has `control` (the frozen policy raced), `settings` and `switches` (what the mind and each
-  arm had on). In the saved file, `baseline` is a list with one entry for each course, in the order of
-  `--courses`; each entry lists one row a seed, with the keys `seed`, `v2`, `mind` and one for each arm.
+- The report is JSON. Read its keys, and find out whether they say which control, which mind and which
+  switches were raced. In the saved file **(claims)**, `baseline` is a list with one entry for each
+  course, in the order of `--courses`; each entry lists one row a seed, with the keys `seed`, `v2`, `mind` and one for each arm.
   **`v2` is the control under either rule set.** Rows hold totals (`falls`, `treeFalls`,
   `overtakesPerKm`, `meanFinish`) and `finishes`, each rider's finish time by rider id, not events.
 

@@ -12,7 +12,7 @@ name. Every figure of this pull request, on tuning or held-out seeds, comes out 
 In `scripts/relate/`:
 
 - `compare.mjs` (races the columns, prints and saves the result), `comparison-plan.mjs` (turns the
-  command line into minds and arms, and refuses what it should);
+  command line into minds and arms, and is meant to refuse what it must);
 - `minds-runner.mjs` and `heat-runner.mjs` (race one heat with and without minds), `stand-in.mjs` (plain
   JavaScript that hands a rider the rows its graph would give);
 - `mind-measures.mjs` (what is counted), `split-field.mjs` (half the riders with a feature, half
@@ -40,7 +40,7 @@ held" on the mind column, the measures and saved baselines, are yours to repeat 
 
 1. **The mind column is the mind the game opens.** Read the one call of `openMinds` in `src/main.js` and
    what it leaves to the defaults. Then race the same seeds twice, with `compare.mjs` and with the script
-   of `review2-common.md`, whose `race('mind')` names no option (`field.steers` says what steered it).
+   of `review2-common.md`, whose `race('mind')` names no option (`field.steers` says what steered it **(claim)**).
    Compare every rider's finish time, and the control's with `race('v2')` or `race('v3')`. Do this under
    rules 2 and 3, unpaced and at 30. In your copy, change one default in `src/relate/minds.js`, then one
    option in the call in `src/main.js`: does a test fail each time?
@@ -69,8 +69,8 @@ held" on the mind column, the measures and saved baselines, are yours to repeat 
    start by hand makes (`dispatchPlan` in `measure-plan.mjs`), the plans `fill-plan.mjs` writes, and the
    examples in the guide. Would `compare.mjs` race each of them?
 
-4. **The report says what was raced.** From the printed header, from `--json` (`control`, `settings`,
-   `switches`) and from the saved file, could a reader who has nothing else name the mind, the control and
+4. **The report says what was raced.** From the printed header, from `--json` and from the
+   saved file, could a reader who has nothing else name the mind, the control and
    every switch of every arm? Try `--mind present`, `--candidate on`, `--map off`, `--senses off` and
    `--split`. Then try to reuse one mind's saved heats for another with `--save-baseline` and
    `--baseline`: other mind, other `--knows`, rules, pacing, seed order, changed code.
