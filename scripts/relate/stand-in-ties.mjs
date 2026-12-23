@@ -15,6 +15,7 @@ import { TACTICS, pick, tactics } from '../../src/rivals/tactics.js'
 //   feud-target   with several riders in reach, shove the one this rider has a feud with
 //   feud-pass     pass him close enough to shove
 //   feud-aside    a rider who never shoves moves out of his way, so he loses the tow
+//   feud-seek     a rider who shoves draws alongside him when the rule has nothing better to do
 //   shove-back    a rider who never shoves shoves back the last one who shoved it
 //   tow           ride ahead of a crew-mate without boosting, to pull it along
 //   player-*      what a rider with a grudge against the player does to them
@@ -24,11 +25,13 @@ export const ARMS = [
   'sham',
   'player-shove',
   'player-pass',
+  'player-seek',
   'player-block',
   'player-wait',
   'feud-target',
   'feud-pass',
   'feud-aside',
+  'feud-seek',
   'shove-back',
   'tow',
 ]
@@ -41,6 +44,8 @@ export const TIES = {
   fork: 120,
   // A close pass, inside the reach of a shove and outside contact.
   pass: 1.05,
+  // From this near a rider draws alongside another, along and across.
+  seek: { along: 6, across: 5 },
   // How long a rider that moved out of a rival's way stays there.
   aside: 3,
   tow: { from: 8, to: 20, done: 6, most: 6, rest: 10, clear: 20, before: 150 },
@@ -184,6 +189,18 @@ export function createTies(
     const { aim } = now.inputs
     return act('slingshot', view, { aim: { ...aim, offset: Math.sign(aim.offset) * TIES.pass } })
   }
+  // Ride beside him, as close as a pass, where the rule's own shove has its chance.
+  function seek(rider, view, now, is) {
+    if (!(rider.persona.aggression >= 0.5) || now.name !== 'settle') return null
+    if (!view.canShove || view.balance <= TACTICS.shoveBalance) return null
+    for (const other of heat.riders) {
+      const he = is(rider, other) && seen(rider, heat, other.id)
+      if (!he || he.air || he.gap > TIES.seek.along || Math.abs(he.across) > TIES.seek.across) continue
+      const offset = he.across > 0 ? -TIES.pass : TIES.pass
+      return { name: 'settle', inputs: { aim: { follow: he.i, offset } } }
+    }
+    return null
+  }
   function aside(rider, view, now) {
     if (!(rider.persona.aggression < 0.5) || now.name !== 'settle') return null
     const last = move('aside', rider)
@@ -301,12 +318,14 @@ export function createTies(
       ['feud-target', () => aimShove(rider, now, foe)],
       ['feud-pass', () => closePass(rider, view, now, foe)],
       ['feud-aside', () => aside(rider, view, now)],
+      ['feud-seek', () => seek(rider, view, now, foe)],
       ['shove-back', () => shoveBack(rider, view, now)],
     ]
     if (hates(rider))
       rules.push(
         ['player-shove', () => aimShove(rider, now, him)],
         ['player-pass', () => closePass(rider, view, now, him)],
+        ['player-seek', () => seek(rider, view, now, him)],
         ['player-block', () => blockPlayer(rider, view, now)],
         ['player-wait', () => waitForPlayer(rider, view, now)],
       )

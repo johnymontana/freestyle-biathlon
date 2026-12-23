@@ -113,6 +113,10 @@ test('a feud passes close, moves aside or shoves back', () => {
   const pass = ask(['feud-pass'], 'slingshot', { r07: {}, r10: { d: 6 } })
   assert.deepEqual([pass.name, pass.inputs.aim], ['slingshot', { follow: 1, offset: TIES.pass }])
   assert.equal(ask(['feud-pass'], 'slingshot', { r07: {}, r11: { d: 6 } }), null)
+  const near = { r07: {}, r10: { d: 4, lateral: 3 } }
+  assert.deepEqual(ask(['feud-seek'], 'settle', near).inputs, { aim: { follow: 1, offset: -TIES.pass } })
+  assert.equal(ask(['feud-seek'], 'draft', near), null)
+  assert.equal(ask(['feud-seek'], 'settle', { r08: {}, r07: { d: 4, lateral: 3 } }), null)
   const back = { r08: { d: 20 }, r07: { d: 10 } }
   assert.deepEqual(ask(['feud-aside'], 'settle', back).inputs, { aim: { at: 1.9 } })
   assert.equal(ask(['feud-aside'], 'draft', back, { inputs: {} }), null)
@@ -168,6 +172,8 @@ test('three riders hold a grudge against the player, and none at the easiest dif
   const beside = { r06: {}, r11: { lateral: 1 }, you: { lateral: -1 } }
   assert.deepEqual(ask(['player-shove'], 'shove', beside, right).inputs, { shove: -1 })
   assert.equal(ask(['player-pass'], 'slingshot', { r06: {}, you: { d: 6 } }).arm, 'player-pass')
+  assert.equal(ask(['player-seek'], 'settle', { r06: {}, you: { d: 4 } }).arm, 'player-seek')
+  assert.equal(ask(['player-seek'], 'settle', { r12: {}, you: { d: 4 } }), null)
 })
 
 test('no tie acts on a rider that recovers, comes to a range or is off the snow', () => {
