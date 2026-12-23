@@ -8,10 +8,11 @@ import { trialRoute } from '../../src/relate/statements/map.js'
 import { conditions, tryLine } from '../../src/relate/statements/shortcut.js'
 import { engine, persona, proposal, trialMind } from '../shortcut.js'
 
-// Two limits on the median trial. The first is against a fixed Relate transaction on its own small
-// graph, run in turn with the trial: a scan, a priced write, a Dijkstra search and a rollback, as in a
-// trial. Both see the same host, Node version and competing work, so their ratio holds still where
-// milliseconds and calibration units do not. Never tune the reference with the trial.
+// Two limits on the median trial and one on slow trials. The first is against a fixed Relate
+// transaction on its own small graph, run in turn with the trial: a scan, a priced write, a Dijkstra
+// search and a rollback, as in a trial. Both see the same host, Node version and competing work, so
+// their ratio holds still where milliseconds and calibration units do not. Never tune the reference
+// with the trial.
 //
 // Measured 2026-12-23 on four cores, one process a run, 76 runs on Node 22 and 24, half of them
 // with four CPU burners: 1.13 to 1.26 reference transactions, while the median trial read 0.89 to
@@ -21,11 +22,27 @@ import { engine, persona, proposal, trialMind } from '../shortcut.js'
 // calibration unit (scripts/calibration.mjs). The trial took 0.0116 to 0.0208 of it idle: the unit is
 // plain JavaScript and follows WASM speed loosely. That is why it is the outer limit.
 //
-// The first limit was 1.5 ms at p95. One stall longer than a trial moves p95, and an idle host here
-// and CI's slowest runner both missed it.
+// The old limit was 1.5 ms at p95. Stalls move p95, and an idle host here and CI's slowest runner both
+// missed it. But a median cannot see a slowdown of fewer than half the trials, so the third limit is on
+// the share of trials that used over 2.5 times their median CPU time, less the same share of the
+// reference transactions. CPU time leaves out the waits for a busy core: by the clock the unslowed
+// share reached 0.064 with burners, too close to a real slowdown. By CPU time it was -0.014 to 0.006
+// in 71 runs, 40 of them with burners. With one trial in ten made three times as long it was 0.072 to
+// 0.100, and with one in twenty 0.031 to 0.052. Fewer than that, or a minority slowed by less than 2.5
+// times, still passes.
 const REFERENCE_RATIO = 1.5
 const TRIAL_SHARE = 1 / 40
+const SLOW_EXCESS = 0.03
 const BLOCKS = 20
+
+const cpuNow = () => {
+  const { user, system } = process.cpuUsage()
+  return (user + system) / 1000
+}
+const slowShare = (times) => {
+  const limit = 2.5 * sampleStats(times).median
+  return times.filter((ms) => ms > limit).length / times.length
+}
 
 // Sixty stations of five lanes, with a priced step to each neighbouring lane of the next station.
 const STATIONS = 60
@@ -73,7 +90,7 @@ async function referenceTrial(t) {
   }
 }
 
-test('a shortcut trial takes under 1.5 reference transactions and a 40th of the calibration unit', async (t) => {
+test('a shortcut trial takes under 1.5 reference transactions and a 40th of the calibration unit, with few slow ones', async (t) => {
   const mind = await trialMind(t)
   const refer = await referenceTrial(t)
   const samples = {}
@@ -98,17 +115,24 @@ test('a shortcut trial takes under 1.5 reference transactions and a 40th of the 
   let clean
   const units = []
   let references
+  let cpu
   async function trials(db, before) {
     const times = []
     references = []
+    cpu = { trial: [], reference: [] }
     for (let i = 0; i < 1000; i++) {
       if (i % (1000 / BLOCKS) === 0) before?.()
+      const c0 = cpuNow()
       const t0 = performance.now()
       const choice = await whatIf(db, mind, p, persona.risk)
       const t1 = performance.now()
       times.push(t1 - t0)
+      const c1 = cpuNow()
+      const t2 = performance.now()
       refer()
-      references.push(performance.now() - t1)
+      references.push(performance.now() - t2)
+      cpu.reference.push(cpuNow() - c1)
+      cpu.trial.push(c1 - c0)
       clean ??= choice
       assert.deepEqual(choice, clean)
     }
@@ -133,8 +157,10 @@ test('a shortcut trial takes under 1.5 reference transactions and a 40th of the 
   }
   const ratio = warm.median / fixed.median
   const share = warm.median / unit
-  const message = `median trial ${warm.median.toFixed(3)} ms, ${ratio.toFixed(3)} of a ${fixed.median.toFixed(3)} ms reference, ${share.toFixed(4)} of a ${unit.toFixed(1)} ms unit`
+  const excess = slowShare(cpu.trial) - slowShare(cpu.reference)
+  const message = `median trial ${warm.median.toFixed(3)} ms, ${ratio.toFixed(3)} of a ${fixed.median.toFixed(3)} ms reference, ${share.toFixed(4)} of a ${unit.toFixed(1)} ms unit, slow trials ${excess.toFixed(3)} above the reference`
   t.diagnostic(message)
   assert.ok(ratio < REFERENCE_RATIO, message)
   assert.ok(share < TRIAL_SHARE, message)
+  assert.ok(excess < SLOW_EXCESS, message)
 })
