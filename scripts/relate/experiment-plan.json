@@ -1,10 +1,16 @@
 {
-  "id": "exp-selftest-2",
-  "purpose": "Shows that a race cell passes the check of its seeds.",
-  "blocks": [{ "label": "tuning", "start": 1 }],
+  "id": "exp-selftest-3",
+  "purpose": "Names a script that prints nothing and exits 0. Its cell must fail.",
+  "blocks": [
+    {
+      "label": "tuning",
+      "start": 1
+    }
+  ],
   "seeds": 2,
   "rules": [3],
   "fps": [60],
   "courses": ["logan-pass"],
-  "ablate": ["map"]
+  "ablate": ["map"],
+  "script": "comparison-plan"
 }
