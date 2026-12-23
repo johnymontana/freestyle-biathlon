@@ -39,3 +39,5 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
   mind the game races, an intent that can never be written, where a hold steers).
 - `work7-survey-check.md`: the second reading of the survey of work 7 (which claims stand, and what to change in its design).
 - `work5-survey-check.md`: the second reading of the survey of work 5 (which claims stand, and what to change in its design).
+- `review-r1-tests-report.md`, `review-r1-browser-report.md`, `review-r1-tools-report.md`: the reports of three more reviewers
+  of pull request #432 (round 1, commit 53fa118), word for word, for the fixers of their findings.
