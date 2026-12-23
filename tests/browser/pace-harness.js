@@ -21,6 +21,8 @@ import workerPath from './pace-worker.js?worker&url'
 const PINGS = 50
 // Seconds a drawn frame may race at most: tick() in src/main.js clamps to the same.
 const LONGEST = 0.12
+// Race seconds after which a heat that has not finished is given up: LIMIT in scripts/relate/heat-runner.mjs.
+const LIMIT = 900
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 const median = (list) => list.toSorted((a, b) => a - b)[Math.floor(list.length / 2)]
 
@@ -210,7 +212,18 @@ function arrivals(list) {
 
 const frame = () => new Promise(requestAnimationFrame)
 
+// The draw from one callback's time stamp to the next, in seconds, or null if no time passed between them.
+// The game steps such a draw with no ticks (its clock restarts after a pause), but this page never pauses,
+// and the loop and the trace hold none: its time goes to the next draw.
+function drawBetween(last, now) {
+  if (!(now > last)) return null
+  const delta = (now - last) * 0.001
+  const dt = Math.min(delta, LONGEST)
+  return { delta, dt, ticks: ticksIn(dt) }
+}
+
 window.pace = {
+  drawBetween,
   // Starts the worker and the engine in it. A first call on a cold server also compiles both.
   async spawn(origin = null) {
     wire = connect(origin)
@@ -246,8 +259,9 @@ window.pace = {
     story = Object.assign(storyTurn(engine, view), { handle: session.handle })
     story.attach(session)
   },
-  // Races to the last finish, or to `seconds` on the heat's clock.
-  async race({ fps, seconds = null, commit, version }) {
+  // Races to the last finish, or to `seconds` on the heat's clock. The field has no player, so the minds
+  // think until the last rider is home.
+  async race({ fps, seconds = LIMIT, commit, version }) {
     const steps = { page: clockStep(), worker: (await wire.ask('step')).step }
     while (engine.hasPending()) await pause(1)
     // What was sent to load the heat is no part of it.
@@ -268,13 +282,13 @@ window.pace = {
     const every = 60 / fps
     let last = await frame()
     const started = last
-    for (let calls = 1; !heat.done && !(heat.clock >= seconds && seconds !== null); calls++) {
+    for (let calls = 1; !heat.done && heat.clock < seconds; calls++) {
       const now = await frame()
       if (calls % every) continue
-      const delta = (now - last) * 0.001
+      const drawn = drawBetween(last, now)
+      if (!drawn) continue
       last = now
-      const dt = Math.min(delta, LONGEST)
-      const ticks = ticksIn(dt)
+      const { dt, ticks, delta } = drawn
       recorder.draw(dt, ticks, delta)
       recorder.step(() => step(dt, ticks))
     }

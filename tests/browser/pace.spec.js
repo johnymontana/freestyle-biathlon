@@ -128,6 +128,8 @@ function incomplete(trace, measure) {
       m.gap !== null && m.began !== null && m.ended !== null,
       `message ${i} (${m.name}) is open at the end`,
     )
+  const still = trace.finishes.filter((f) => f.time === null).length
+  need(SECONDS || !still, `${still} riders had not finished`)
   const verdicts = records.committed + records.failed + records.empty + records.unread
   need(verdicts === counts.finished, `${verdicts} verdicts for ${counts.finished} finished turns`)
   const reads = messages.flatMap((m, i) => (isDecision(m) ? [measure.messages[i]] : []))
@@ -165,6 +167,27 @@ function nodeDifference(trace) {
   }
   return firstDifference({ ...trace, messages: [], counts: {} }, JSON.parse(JSON.stringify(again.finish())))
 }
+
+test('a draw takes the time since the last one, and none is made of no time', async () => {
+  const context = await browser.newContext()
+  try {
+    const page = await context.newPage()
+    await page.goto(harness)
+    await page.waitForFunction(() => document.title === 'ready')
+    const draws = await page.evaluate(() =>
+      [990, 1000, 1010, 1500].map((now) => window.pace.drawBetween(1000, now)),
+    )
+    assert.deepEqual(draws, [
+      ...[null, null],
+      ...[
+        { delta: 0.01, dt: 0.01, ticks: 1 },
+        { delta: 0.5, dt: 0.12, ticks: 11 },
+      ],
+    ])
+  } finally {
+    await context.close()
+  }
+})
 
 let server, browser, out, machine
 const kept = []
@@ -249,7 +272,7 @@ async function record(course, seed) {
     await page.evaluate((s) => window.pace.load(s), { course, seed, rules: RULES, ...field })
     const date = new Date().toISOString()
     await page.evaluate((o) => window.pace.race(o), {
-      ...{ fps: FPS, seconds: SECONDS, commit: machine.commit, version: machine.engine },
+      ...{ fps: FPS, seconds: SECONDS ?? undefined, commit: machine.commit, version: machine.engine },
     })
     await slow(1)
     const [trace, measure] = (await page.evaluate(() => window.pace.take())).map((text) => JSON.parse(text))
@@ -333,7 +356,10 @@ for (const { course, seed } of heats)
     assert.deepEqual(incomplete(trace, measure), [])
     assert.equal(nodeDifference(trace)?.text ?? null, null)
     kept.push(trace.counts)
-    t.diagnostic('Node raced the same heat')
+    t.diagnostic(
+      'Node raced the same heat: draws, intents, events, splits, finishes and clock. ' +
+        'It ran without Relate, so messages and answers were not compared',
+    )
   })
 
 test(`late turns and committed records: ${settings}`, () => {
