@@ -14,9 +14,10 @@ import { minded } from '../src/rivals/minded.js'
 import { Storyteller } from '../src/relate/stories.js'
 import { fieldLoop, playerView, storyTurn, ticksIn } from '../scripts/relate/field-loop.mjs'
 import { fieldSetup, needsLines } from '../scripts/relate/heat-field.mjs'
-import { fieldFor, heatSetup, linesFor, runHeat } from '../scripts/relate/heat-runner.mjs'
+import { fieldFor, heatSetup, linesFor, runHeat, startFor } from '../scripts/relate/heat-runner.mjs'
 import { checkTrace, firstDifference, messageDigest, traceWriter } from '../scripts/relate/turn-trace.mjs'
 import { grid } from './grid.js'
+import { forbidHeldOut } from './held-out.js'
 import { fromMain } from './main-source.js'
 
 const none = new Set()
@@ -135,38 +136,57 @@ const ourLoop = (heat, log, options) =>
 
 const FRAMES = { [1 / 60]: 2, [1 / 30]: 3, 0.0334: 4, 0.12: 11 }
 
-test('a draw calls ticks, frame and story in the order of the game’s stepRace', () => {
-  const field = () => {
-    const entries = heatSetup(course, { seed: 3, riders: 8, rules: '3', policy: 'v3' }).make()
-    Object.assign(entries[0], { id: 'player', persona: undefined, drive: human })
-    return new Heat(course, entries, { seed: 3, rules: '3', penalties: true })
-  }
-  for (const [frame, ticks] of Object.entries(FRAMES)) {
-    const dt = Number(frame)
-    assert.equal(ticksIn(dt), ticks)
-    const [theirs, ours] = [[], []]
-    const [a, b] = [field(), field()]
-    const [game, loop] = [gameLoop(a, theirs), ourLoop(b, ours)]
-    const counted = new Set()
-    for (let t = 0; t < 6; t += dt) {
-      const phase = a.player.race.phase
-      counted.add(phase)
-      theirs.push('draw')
-      ours.push('draw')
-      game(dt, none, 0)
-      assert.equal(loop(dt), ticks)
-      const drawn = theirs.slice(theirs.lastIndexOf('draw') + 1)
-      const steps = Array(ticks).fill('tick ' + dt / ticks)
-      assert.deepEqual(drawn, phase === 'count' ? ['frame', ...steps, 'story'] : [...steps, 'frame', 'story'])
+// The player leaves with everyone, first or second at an interval start, and by its par in a pursuit:
+// there it has riders away before it, as the second of an interval start does.
+for (const [start, at] of [
+  ['mass', 0],
+  ['interval', 0],
+  ['interval', 1],
+  ['pursuit', 0],
+])
+  test(`a draw calls ticks, frame and story in the order of the game’s stepRace: ${start} start, player ${at}`, (t) => {
+    forbidHeldOut(t)
+    const setup = heatSetup(course, { seed: 3, riders: 8, rules: '3', policy: 'v3' })
+    const make = () => {
+      const entries = setup.make()
+      Object.assign(entries[at], { id: 'player', persona: undefined, drive: human })
+      return entries
     }
-    assert.deepEqual([...counted], ['count', 'ski'])
-    assert.deepEqual(ours, theirs)
-    assert.deepEqual(
-      b.riders.map((r) => [r.race.d, r.race.x]),
-      a.riders.map((r) => [r.race.d, r.race.x]),
-    )
-  }
-})
+    const from = startFor(start, course, make, { seed: 3, rules: '3', pursuit: 'par', penalties: true })
+    const field = () => new Heat(course, make(), { seed: 3, rules: '3', penalties: true, start: from })
+    for (const [frame, ticks] of Object.entries(FRAMES)) {
+      const dt = Number(frame)
+      assert.equal(ticksIn(dt), ticks)
+      const [theirs, ours] = [[], []]
+      const [a, b] = [field(), field()]
+      const [game, loop] = [gameLoop(a, theirs), ourLoop(b, ours)]
+      const counted = new Set()
+      const wait = a.player.start
+      assert.equal(wait > 0, start === 'pursuit' || at > 0)
+      for (let t = 0; t < wait + 6; t += dt) {
+        const phase = a.player.race.phase
+        const others = a.riders.some((r) => r !== a.player && r.race.phase !== 'count')
+        counted.add(phase + (others ? ', others away' : ''))
+        theirs.push('draw')
+        ours.push('draw')
+        game(dt, none, 0)
+        assert.equal(loop(dt), ticks)
+        const drawn = theirs.slice(theirs.lastIndexOf('draw') + 1)
+        const steps = Array(ticks).fill('tick ' + dt / ticks)
+        const order = phase === 'count' ? ['frame', ...steps, 'story'] : [...steps, 'frame', 'story']
+        assert.deepEqual(drawn, order)
+      }
+      const alone = start === 'interval' && at === 0
+      const waits = wait > 0 ? ['count, others away'] : []
+      assert.deepEqual([...counted], ['count', ...waits, alone ? 'ski' : 'ski, others away'])
+      assert.deepEqual(ours, theirs)
+      assert.deepEqual(
+        b.riders.map((r) => [r.race.d, r.race.x]),
+        a.riders.map((r) => [r.race.d, r.race.x]),
+      )
+      assert.deepEqual(b.events, a.events)
+    }
+  })
 
 test('the race and the minds stop within the draw in which the player finishes, as in the game', () => {
   // Three ticks of countdown and seven of race, whatever they last.
