@@ -15,7 +15,8 @@ const SAME = { along: 3, across: 2 }
 
 // The ways a rider can come to know a struck trunk, each level knowing at least what the one before does:
 //   own    it struck the trunk itself
-//   saw    or its turn saw another rider's strike there, as perceive() sees an event
+//   saw    or it saw another rider's strike there, or that rider come down after it, in view of where the
+//          rider was as that happened
 //   down   or its turn has in view ahead a rider still down after a tree fall. It then knows that
 //          fall as if it had seen it
 //   marks  or it sees the mark a strike left, from the strike to the end of the heat, ahead of it on
@@ -41,8 +42,9 @@ const inView = (at, d, behind = VIEW.behind) => !at.line && d - at.d <= VIEW.ahe
 // be read on the turn itself.
 // read: false keeps the store and returns nothing from it.
 // The rows are those the rider's graph gives, but for the graph's own names of a trunk and a heat.
-// asRaced: true gives them as the experiments before the graph had them: unrounded, in the order they were
-// learned, with the time of the fall in place of the strike's, a mark that names its rider, at most as
+// asRaced: true gives them as the experiments before the graph had them: a strike or a fall judged in view
+// from where the rider was on its next turn and not as it happened, the rows unrounded, in the order they
+// were learned, with the time of the fall in place of the strike's, a mark that names its rider, at most as
 // many falls from one look as perceive() reports, a trunk placed by the first of its strikes that this
 // store took up and not the earliest, the first trunk within reach of a strike and not the nearest, and
 // rows for a rider on a fork, whose graph is not asked for any there.
@@ -130,9 +132,16 @@ export function trunkMemory(
     return null
   }
 
+  // Whether an event was in view of where the rider was as it happened, by places, or by the old rule of
+  // where it was at the turn.
+  function sawIt(e, at, places) {
+    const p = asRaced ? { d: at.d, line: at.line ? at.line.i : -1 } : places.find(({ to }) => to > e.seq)
+    return e.line === p.line && e.d - p.d <= VIEW.ahead && p.d - e.d <= VIEW.behind
+  }
+
   // Learns all that a turn perceived, as src/relate/minds.js reports it: at is where the rider was when
-  // the turn looked, and riders are those it had in view.
-  function perceived(rider, { from, to, seen, at, riders = [] }) {
+  // the turn looked, places where it was at each event, and riders are those it had in view at the turn.
+  function perceived(rider, { from, to, seen, at, places, riders = [] }) {
     const taught = []
     const add = (e, source, by) => {
       const it = e && lesson(e, by)
@@ -141,10 +150,13 @@ export function trunkMemory(
     for (const e of heat.events.slice(from, to)) {
       if (e.rider === rider.id) add(e, 'crashed')
       // perceive() does not report a strike, only the fall it caused.
-      else if (teach === 'strikes' && reaches('saw') && e.kind === 'tree' && inView(at, e.d)) add(e, 'saw')
+      else if (teach === 'strikes' && reaches('saw') && e.kind === 'tree' && sawIt(e, at, places))
+        add(e, 'saw')
     }
     // Its fall can come into view when the strike did not.
-    const inSight = asRaced ? seen.map((e) => heat.events[e.seq]) : fallsInView(at, from, to)
+    const inSight = asRaced
+      ? seen.map((e) => heat.events[e.seq])
+      : heat.events.slice(from, to).filter((e) => e.kind === 'fall' && sawIt(e, at, places))
     if (reaches('saw')) for (const e of inSight) if (e.rider !== rider.id) add(e, 'saw', 'falls')
     if (reaches('down'))
       for (const r of riders) if (r.down === 'tree' && r.d >= at.d) add(treeFallOf(r.id, to), 'saw', 'falls')
@@ -157,12 +169,6 @@ export function trunkMemory(
     if (knows === 'marks') lookAround(rider, at, to, (it, source) => taught.push({ ...it, source }))
     for (const it of taught.sort((a, b) => a.strike.seq - b.strike.seq)) learn(rider, it, it.source)
   }
-  // The falls of a turn that perceive() finds in view, however many: on the rider's own snow.
-  const fallsInView = ({ d, line }, from, to) =>
-    heat.events
-      .slice(from, to)
-      .filter((e) => e.kind === 'fall' && e.line === (line ? line.i : -1))
-      .filter((e) => e.d - d <= VIEW.ahead && d - e.d <= VIEW.behind)
 
   return {
     observe(rider, witnessed) {

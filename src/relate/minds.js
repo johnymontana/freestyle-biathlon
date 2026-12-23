@@ -39,13 +39,15 @@ import { turn as turnRead } from './statements/mind.js'
 // within this window. Recording can span several more frames.
 export const LAG = 12
 
-// The unwritten records a rider keeps for its next turns. Past this the oldest is dropped, so a
-// record that can never be written holds up the ones behind it for three turns at most, unless it is
-// one of its strikes that cannot be written.
+// The unwritten records a rider keeps for its next turns. They are written together, so one that can
+// never be written holds up the ones behind it. Past this the oldest is dropped, and what it saw goes with
+// it: three turns after its own. Its strikes and its intent pass to the next record.
 const BACKLOG = 3
-// How often a dropped record's strikes pass to the next one. They are written first there, so one that
-// can never be written keeps every record of its rider out until it is let go: for 15 turns after its
-// own, three seconds or more. What else those turns saw is dropped as from any record.
+// How often a strike or an intent passes to another record. One that can never be written keeps every
+// record of its rider out until it is let go: for 15 turns after its own, three seconds or more. An
+// intent goes sooner if the next record has a newer one. What else those turns saw is dropped as from any
+// record. A worker does not say which part of a record failed, so a good strike or intent of the same turn
+// is let go with it. One from a later turn is not.
 export const HAND_ONS = 12
 
 // How a rider comes to know a tree on the piste that was struck, each level knowing at least what the
@@ -58,6 +60,24 @@ export const HAND_ONS = 12
 export const KNOWS = Object.freeze(['none', 'own', 'saw', 'down', 'marks'])
 // Which strikes teach: those that brought the rider down, or all of them.
 export const TEACH = Object.freeze(['falls', 'strikes'])
+
+// What steers a rider of the mind the game races, for openMinds below, which says what each option does.
+// This is the only place that sets them: the game names none of them and the comparisons race these, so
+// that what is measured is what ships (tests/mind-defaults.test.js).
+export const MIND = Object.freeze({
+  map: true,
+  knows: 'saw',
+  teach: 'strikes',
+  routes: false,
+  payoffs: false,
+  trials: false,
+  hazards: false,
+  veto: false,
+  trunks: null,
+  entry: null,
+  history: true,
+  luck: 0,
+})
 
 // The strikes a turn perceived (perceive() in src/rivals/perceive.js) that the level lets a rider learn.
 const LOOKS = {
@@ -257,20 +277,20 @@ export async function openMinds(
     lattice = courseLattice(heat.course),
     world = () => null,
     rate = 5,
-    map = true,
+    map = MIND.map,
     // What a rider steers by: the trees it learned of in this heat (KNOWS and TEACH above). A turn
     // records what it perceived, and the rider's next turn is the first to read it back and act.
-    knows = 'saw',
-    teach = 'strikes',
+    knows = MIND.knows,
+    teach = MIND.teach,
     // What steered a rider before, off unless a comparison asks for it: lanes along its map's cheapest
     // route, tactics ranked by what they earned, a trial of each shortcut in its graph, lanes round ice
     // and wells it believes in, and the trial's refusal of a fork. What a tactic earned is recorded
     // either way.
-    routes = false,
-    payoffs = false,
-    trials = false,
-    hazards = false,
-    veto = false,
+    routes = MIND.routes,
+    payoffs = MIND.payoffs,
+    trials = MIND.trials,
+    hazards = MIND.hazards,
+    veto = MIND.veto,
     // Tooling only: sources outside the graph of a rider's rows of known trunks and of fork entrances
     // (holdsFor in ./think.js), or null. A source of trunks takes the graph's place: no strike is
     // recorded and none is read back. A turn that perceived a strike which knows and teach let its rider
@@ -282,14 +302,14 @@ export async function openMinds(
     // { rows(rider, { d, lateral, line, next }, witnessed), observe?(rider, witnessed) }.
     // A turn reads its rows with its decision, next being the first event that came after it began.
     // witnessed is what the turn perceived as it began: the events from `from` up to `to`, those
-    // perceive() reported (seen), where the rider was (at) and the riders in its view. The trunks'
-    // observe gets it once that turn's record is written, so the rider's next turn is the first to
-    // read what observe learns.
-    trunks = null,
-    entry = null,
-    history = true,
+    // perceive() reported (seen), where the rider was (at), the places it was at as they happened (for a
+    // source of trunks) and the riders in its view. The trunks' observe gets it once that turn's record is
+    // written, so the rider's next turn is the first to read what observe learns.
+    trunks = MIND.trunks,
+    entry = MIND.entry,
+    history = MIND.history,
     // Tooling only: another stream of the minds' own random draws. The rest of the heat keeps its seed.
-    luck = 0,
+    luck = MIND.luck,
     // Tooling only: (rider, heat) => what this rider has in place of map, routes, payoffs, trials, knows,
     // teach or luck.
     perRider,
@@ -351,6 +371,10 @@ export async function openMinds(
     replanAt: 0,
     reports: [],
     since: 0,
+    // Where the rider was at each event (perceive() in ../rivals/perceive.js), and how many events have a
+    // place. Nobody noted where it was at those before its mind was bound.
+    places: [{ to: heat.events.length, d: 0, line: null }],
+    placed: heat.events.length,
     backlog: [],
     pending: null,
     recording: null,
@@ -564,8 +588,9 @@ export async function openMinds(
 
   // Drops the oldest record that could not be written. Later turns took its intent as the one held,
   // so the next record writes it, unless that has a newer one. The next also takes over the strikes
-  // it held, and what a source of trunks was to be told: no later turn would see those again. Both are
-  // let go after HAND_ONS, and a strike then counts as dropped if a record held it.
+  // it held, and what a source of trunks was to be told: no later turn would see those again. All are
+  // let go after HAND_ONS. A strike or an intent that a record held then counts as dropped, and an
+  // intent that a newer one replaced does not.
   function dropOldest(state) {
     const { record, unheard, witnessed } = state.backlog.shift()
     const next = state.backlog[0]
@@ -573,13 +598,27 @@ export async function openMinds(
     next.unheard.unshift(...handOn(unheard))
     next.witnessed.unshift(...handOn(witnessed))
     stats.records.dropped += observations(record)
-    if (record.intent) next.record.intent ??= { t: record.t, ...record.intent }
+    if (!record.intent || next.record.intent) return
+    // The same object from here on, so that handOn() counts how often it passes.
+    const intents = [record.intent.t === undefined ? { ...record.intent, t: record.t } : record.intent]
+    next.record.intent = handOn(intents)[0] ?? null
+    stats.records.dropped += intents.length
   }
 
   // Once the field is closed no later turn is left to write what a failed one kept.
   function dropBacklog(state) {
     for (const { record } of state.backlog) stats.records.dropped += observations(record)
     state.backlog = []
+  }
+
+  // Notes where a rider was at the events since the last call, if there were any. Called on every tick
+  // before the riders move and as a turn starts, so that is where the tick of those events left it.
+  function notePlace(state) {
+    const to = heat.events.length
+    if (to === state.placed) return
+    const { d, line } = state.rider.race
+    state.places.push({ to, d, line: line ? line.i : -1 })
+    state.placed = to
   }
 
   // What a turn perceived that its rider has yet to learn: its graph may have it, or a record may be
@@ -684,9 +723,14 @@ export async function openMinds(
     const race = rider.race
     // Start from the last record made, written or still waiting, so that no event is taken twice.
     const last = state.backlog.at(-1)
+    const from = last?.next ?? state.since
+    notePlace(state)
+    // No later turn asks for what came before.
+    state.places = state.places.filter((p) => p.to > from)
     const { down, marks } = LOOKS[own.knows]
     const seen = perceiveRace(rider, heat, {
-      since: last?.next ?? state.since,
+      since: from,
+      places: state.places,
       teach: own.teach,
       down,
       marks,
@@ -715,10 +759,12 @@ export async function openMinds(
     }
     const snap = { d: race.d, x: race.x, lateral: race.lateral, line: race.line }
     const witnessed = {
-      from: last?.next ?? state.since,
+      from,
       to: seen.next,
       seen: seen.seen,
       at: snap,
+      // A copy, since this can wait with its record while more are noted.
+      places: trunks ? [...state.places] : [],
       riders: trunks || entry ? ridersInView(rider, heat) : [],
     }
     const persona = rider.persona
@@ -764,8 +810,8 @@ export async function openMinds(
     // that branch. Steering still uses the absolute position on the piste.
     const station = snap.line ? forkStation(snap.line, snap.d) : at.station
     const lane = snap.line ? forkLane(snap.line.i, snap.x) : at.lane
-    const from = last?.looked ?? state.looked
-    const look = Math.abs(station - from.station) >= SENSE_EVERY || lane !== from.lane
+    const lookedAt = last?.looked ?? state.looked
+    const look = Math.abs(station - lookedAt.station) >= SENSE_EVERY || lane !== lookedAt.lane
     const saw = look ? await sense(paced, world(), snap, persona) : []
     const missing = await missingSnow(paced, world(), { station, lane }, decision.beliefs)
     // Nothing below waits, so the crashes and the outcome leave their queues for the record at once.
@@ -791,7 +837,7 @@ export async function openMinds(
       report: outcome ? state.reports.shift() : null,
       intent: sig === held ? null : it,
     }
-    const looked = look ? { station, lane } : from
+    const looked = look ? { station, lane } : lookedAt
     // unheard: the strikes a source is yet to be told of, for which this record is sent even if empty.
     const unheard = trunks ? strikes : []
     await save(state, { record, unheard, next: seen.next, looked, sig, witnessed: [witnessed] }, pending)
@@ -862,6 +908,8 @@ export async function openMinds(
 
   const field = {
     stats,
+    // What steers this field, by the names of MIND.
+    steers: Object.freeze({ ...usual, hazards, veto, trunks, entry, history }),
     // A debug view that shows what the riders last saw attaches with true. From its next turn on
     // each rider also records the traffic in view and every event it witnessed.
     watch: (on = true) => (watched = on),
@@ -946,7 +994,12 @@ export async function openMinds(
     },
     inputs: hold.inputs,
     lane: (rider, h) => hold.lane(rider, h),
-    holds: (rider) => hold.holds(rider),
+    // Asked on every tick in every phase, after all the events of the last one.
+    holds(rider) {
+      const state = byId.get(rider.id)
+      if (state) notePlace(state)
+      return hold.holds(rider)
+    },
     // Frees every mind; the riders race on as policy v2. A turn in flight is not awaited, since one
     // that never answers would keep its minds for ever. Stop issuing new work on these handles.
     async close() {
