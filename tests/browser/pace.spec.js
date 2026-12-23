@@ -150,7 +150,7 @@ function incomplete(trace, measure) {
 }
 
 // Races the recorded heat again in Node, with no Relate: the same field, the same draws, and each intent
-// on the tick it took effect. -> { first, text } as compareTraces gives it.
+// on the tick it took effect. -> { first, text } as compareTraces gives it, messages and counts left out.
 function nodeComparison(trace) {
   const { heat: about, draws, intents } = trace
   const { riders, difficulty, policy } = about.options
@@ -170,7 +170,7 @@ function nodeComparison(trace) {
     again.draw(dt, ticks)
     step(dt, ticks)
   }
-  return compareTraces({ ...trace, messages: [], counts: {} }, JSON.parse(JSON.stringify(again.finish())))
+  return compareTraces(trace, JSON.parse(JSON.stringify(again.finish())), { minds: false })
 }
 
 test('a draw takes the time since the last one, and none is made of no time', async () => {
@@ -363,7 +363,7 @@ for (const { course, seed } of heats)
     const { first, text } = nodeComparison(trace)
     assert.equal(first, null, text)
     kept.push(trace.counts)
-    t.diagnostic(`Node raced the same heat, without Relate and so with no message to compare: ${text}`)
+    t.diagnostic(`Node raced the same heat from its intents: ${text}`)
   })
 
 test(`late turns and committed records: ${settings}`, () => {
