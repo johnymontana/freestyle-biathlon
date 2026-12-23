@@ -161,7 +161,8 @@ export async function crashed(engine, mind, { kind, spot, station, lane, t, even
   return recordChange(engine, mind, rows[0], station, lane, kind, 'crashed', t, null, event)
 }
 
-// A record: what one turn has to write. `t` is the heat clock of its snapshot.
+// A record: what one turn has to write. `t` is the heat clock of its snapshot. An intent taken over
+// from a dropped record carries its own.
 export const hasWork = (r) =>
   !!(r.traffic || r.seen.length || r.felt.length || r.crashes.length || r.saw.length) ||
   !!(r.absent.length || r.report || r.intent)
@@ -191,7 +192,7 @@ export async function applyRecord(engine, mind, r, stale) {
   }
   if (r.report && (await learn(engine, mind, r.report)) === null) return null
   r.report = null
-  if (r.intent && (await intend(engine, mind, r.intent, r.t)) === null) return null
+  if (r.intent && (await intend(engine, mind, r.intent, r.intent.t ?? r.t)) === null) return null
   r.intent = null
   return true
 }

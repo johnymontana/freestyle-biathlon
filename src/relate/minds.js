@@ -324,8 +324,9 @@ export async function openMinds(
     calls: {},
     recorded: {},
     staleViews: 0,
-    // turns counts those started. Of the finished ones each has a record committed whole, failed,
-    // or empty for want of anything new to write, unless its decision read failed (unread).
+    // turns counts those started. Each finished one is in exactly one of four counts, taken as it
+    // finishes: its record was committed whole, failed (also when a look at the snow threw before
+    // there was a record), was empty for want of anything new, or its decision read failed (unread).
     turns: 0,
     finished: 0,
     records: { committed: 0, failed: 0, empty: 0, unread: 0, reasons: {}, dropped: 0 },
@@ -452,9 +453,31 @@ export async function openMinds(
     watched ? seen : seen.filter((e) => reaction(mind, e) || crashes.some((c) => c.event === e.seq))
 
   function failRecord(pending, reason, error) {
-    stats.records.failed++
-    stats.records.reasons[reason] = (stats.records.reasons[reason] ?? 0) + 1
+    pending.record = 'failed'
+    pending.reason = reason
     pending.error ??= error
+  }
+
+  const reasonOf = (error) =>
+    / timed out after /.test(error?.message) ? 'timeout' : String(error?.message).split(':')[0]
+
+  function countRecord({ result, record = 'failed', reason, error }) {
+    const { records } = stats
+    // Without a decision the turn ended at its read, which came back empty or threw.
+    if (result === undefined) return records.unread++
+    records[record]++
+    if (record !== 'failed') return
+    reason ??= reasonOf(error)
+    records.reasons[reason] = (records.reasons[reason] ?? 0) + 1
+  }
+
+  // Drops the oldest record that could not be written. Later turns took its intent as the one held,
+  // so the next record writes it, unless that has a newer one.
+  function dropOldest(state) {
+    const { record } = state.backlog.shift()
+    stats.records.dropped += observations(record)
+    const next = state.backlog[0].record
+    if (record.intent) next.intent ??= { t: record.t, ...record.intent }
   }
 
   // The rider's bookkeeping catches up with its graph once a record is in it, and not before.
@@ -469,11 +492,10 @@ export async function openMinds(
   // backlog for the next turn, up to its bound.
   async function save(state, entry, pending) {
     const { mind } = state
-    const { records } = stats
     state.backlog.push(entry)
     const batch = state.backlog.filter((e) => hasWork(e.record))
     if (!batch.length) {
-      records.empty++
+      pending.record = 'empty'
       state.backlog.forEach((e) => settled(state, e))
       state.backlog = []
       return
@@ -505,16 +527,12 @@ export async function openMinds(
         // A view the page gave up on is replaced next turn, but this record was not whole.
         if (pending.error) return failRecord(pending, 'timeout')
       }
-      records.committed++
+      pending.record = 'committed'
     } catch (error) {
-      failRecord(
-        pending,
-        / timed out after /.test(error.message) ? 'timeout' : error.message.split(':')[0],
-        error,
-      )
+      failRecord(pending, reasonOf(error), error)
       // The next turn has newer traffic.
       for (const { record } of state.backlog) record.traffic = null
-      while (state.backlog.length > BACKLOG) records.dropped += observations(state.backlog.shift().record)
+      while (state.backlog.length > BACKLOG) dropOldest(state)
     }
     function stale(statement, error) {
       if (!timedOut(statement, error)) return false
@@ -659,8 +677,7 @@ export async function openMinds(
         pending.done = true
         state.recording = null
         stats.finished++
-        // Without a decision the turn ended at its read, which came back empty or threw.
-        if (pending.result === undefined) stats.records.unread++
+        countRecord(pending)
         stats.turnMs.push(clock.work() - before - state.suspendedMs)
       })
     state.pending = pending

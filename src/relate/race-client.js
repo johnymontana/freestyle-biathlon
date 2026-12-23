@@ -1,5 +1,6 @@
-// The rendering thread pays only for the messages. The scheduler still paces the
-// actual worker time and the decision deadline still includes every round trip.
+// The rendering thread pays only for the messages, and pageTime() is all that the
+// scheduler's frame budget counts. The worker's own time, elapsed(), delays a turn's
+// replies, so the decision deadline still includes every round trip.
 const RESPONSE_MS = 30000
 
 export async function connectRace(worker, observe) {
