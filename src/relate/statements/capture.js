@@ -92,7 +92,7 @@ export const loadHolds = statement(
 // The log in order, each intent with its holds in theirs: {hold, event}, the properties loadHolds
 // gave it and the seq of its event or null. readIntents in scripts/relate/explore-capture.js turns
 // the rows back into the intents of the file. The holds are matched and then grouped, since a
-// COLLECT for each intent took several times as long on a log with none.
+// COLLECT for each intent took about twice as long on a log with none.
 export const intentLog = statement(
   'capture.intentLog',
   `MATCH (i:Intent)-[:BY]->(r:Rider)
