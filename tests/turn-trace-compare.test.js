@@ -513,6 +513,29 @@ test('a zero has one form in a trace, as JSON keeps no minus zero', () => {
   assert.equal(firstDifference(zero, JSON.parse(JSON.stringify(zero))), null)
 })
 
+test('a trace begun before the race started is told by name', () => {
+  const early = small()
+  early.messages.unshift({ ...early.messages[0], name: 'create', draw: -1, gap: -1 })
+  for (const d of early.draws) d.lengths.messages++
+  const rule = 'a trace begins when the race starts, after loading, and holds no message sent before'
+  const says = (one, two) =>
+    ` (sent before the first draw: ${one} messages of the expected trace and ${two} of the actual; ${rule})`
+  const found = firstDifference(small(), early)
+  assert.deepEqual([found.part, found.index, found.draw], ['message', 0, -1])
+  assert.ok(found.text.endsWith(says(0, 1)), found.text)
+  assert.ok(firstDifference(early, small()).text.endsWith(says(1, 0)))
+  // It is told where nothing differs too, or something else does, and only once.
+  const heard = (text) => text.split(rule).length - 1
+  const { first, text } = compareTraces(early, early)
+  assert.equal(first, null)
+  assert.ok(text.startsWith('no difference' + says(1, 1) + '. '), text)
+  assert.equal(heard(compareTraces(small(), early).text), 1)
+  const other = structuredClone(early)
+  other.events[0].x = 1
+  assert.equal(heard(compareTraces(early, other).text), 1)
+  assert.equal(heard(compareTraces(small(), small()).text), 0)
+})
+
 test('a digest covers whatever a message carries', () => {
   const steps = (params) => ({ op: 'writeSteps', handle: 1, steps: [['heat.event', params]] })
   const record = (at) => ({ op: 'record', handle: 1, mind: { rider: 'r1' }, records: [{ at }] })

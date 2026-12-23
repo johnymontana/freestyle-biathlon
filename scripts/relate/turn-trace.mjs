@@ -2,7 +2,13 @@
 // handled, and what the heat became. A page writes one from a real worker and Node one from a
 // simulated worker, and compareTraces() names where two of them part. Whoever reports on two traces
 // prints compareTraces(...).text, which also says what was compared: the bare null of firstDifference()
-// for no difference does not, and by default the answers are left out. A trace is plain JSON:
+// for no difference does not, and by default the answers are left out.
+//
+// A trace begins when the race starts, after loading: its writer is made once the graphs are open and
+// every answer to a message of the loading is handled, and before the first draw, which is the first of
+// the countdown. Messages sent before that are not in it, and graphs and transactions are numbered from
+// there. So the first message is sent in draw 0 or later, and two traces of one heat begin alike however
+// each was loaded. A trace is plain JSON:
 //   format    TRACE_FORMAT
 //   heat      { course, seed, rules, options, commit, engine }: which heat, and what raced it
 //   draws     [{ index, dt, ticks, tick, clock, lengths }]: the draw's place from 0, seconds drawn, the
@@ -18,7 +24,8 @@
 //     tx, pair                   the transaction it is in, or ends, numbered by first use as graphs are,
 //                                and the graph a begin takes beside its own, numbered with the others.
 //                                Only a message that has one holds it
-//     draw                       sent in this draw or before the next one; -1 is before the first
+//     draw                       sent in this draw or before the next one. -1, before the first, is of a
+//                                writer made too early: it is still read, and a comparison says so
 //     send, receive              ms the page spent to post it and to handle the answer
 //     reached, began, ended      ms on the page's clock at the worker, or null where nobody measured
 //     gap, place                 handled after draw `gap` and before the next, as answer `place` of that
@@ -95,7 +102,7 @@ export function messageDigest({ id, op, statement, handle, tx, pair, ...params }
 
 export const messageName = ({ op, statement, steps }) => statement ?? steps?.[0]?.[0] ?? op
 
-// Writes the trace of `heat` as it is raced. about: { options, commit, engine }.
+// Writes the trace of `heat` as it is raced. Make it as the race starts, after loading. about: { options, commit, engine }.
 //   draw(dt, ticks)        call before stepping the heat by a draw
 //   sent(message)          call as a message is posted -> its entry, whose send, receive and worker times
 //                          the caller may set at any time before finish()
@@ -316,6 +323,7 @@ const UNREAD = [
   ...['send', 'receive', 'reached', 'began', 'ended', 'took'].map((k) => 'messages.' + k),
   ...['heat.commit', 'heat.engine'],
 ]
+const BEGINS = 'a trace begins when the race starts, after loading, and holds no message sent before'
 const within = (list, keys) => Array.from(keys, (k) => `${list}.${k}`)
 
 // Compares two traces and says what it looked at, so that "no difference" claims no more than was read.
@@ -355,8 +363,14 @@ export function compareTraces(expected, actual, { answers = false, minds = true 
   const first = departure(traces, { clock, message, inferred })
   const guess = inferred ? ' (draws of events inferred from the clock: format 1)' : ''
   if (first) first.text += guess
+  // Two traces that begin at different points differ at once, or in the numbers of their graphs.
+  const early = traces.map((t) => t.messages.filter((m) => m.draw < 0).length)
+  const loading = early.some(Boolean)
+    ? ` (sent before the first draw: ${early[0]} messages of the expected trace and ${early[1]} of the actual; ${BEGINS})`
+    : ''
+  if (first?.part === 'message') first.text += loading
   const text =
-    `${first ? first.text : 'no difference' + guess}. ` +
+    `${first ? first.text : 'no difference' + guess}${first?.part === 'message' ? '' : loading}. ` +
     `Compared: ${compared.join(', ')}. Not compared: ${notCompared.join(', ')}.`
   return { first, compared, notCompared, inferred, text }
 }
