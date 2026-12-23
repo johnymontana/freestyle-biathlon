@@ -47,13 +47,15 @@ commit to the pull request, where GitHub's checks run on it. Send it with the to
 `session_id` set to `"@parent"`: the full commit id, the stage, what passed, what did not, what
 waits. This adds to what `common.md` says about your final report; it does not replace it. If the
 tool is missing or fails, go on: the push is what counts, and your report says it. Do not wait for
-an answer. If a message from the orchestrator arrives while you work, take it as part of your
-starting message.
+an answer. A message from the orchestrator that arrives while you work is part of your starting message.
 
 `fix.md` asks for a copy of the code as it was before (`<scratch>/before`). You need two: BASE, for
 the frozen-policy check of stage 1, and your own commit at the end of stage 1, for the findings.
 
 One merge or one finding per commit. Never amend or rebase. Push after each finding.
+
+Time, on four cores: one run of 4.3 takes about 35 minutes (`pnpm test` took 24 before piece G), and
+you need three, one a stage. You race almost no heats yourself. Run nothing beside a timed job.
 
 ## 3. Files
 
@@ -69,9 +71,9 @@ You may change:
 - what a finding in your starting message needs, if that message gives it to you.
 
 `fix.md` forbids edits to three plan files because a push that changes one can spend seeds. That
-stands for `measure-plan.json` and `held-out-blocks.json`. For `experiment-plan.json` this brief
-allows exactly one edit. It is safe: `.github/workflows/relate-experiment.yml` starts only on a push
-to a branch named `claude/relate-exp-...`, and the plan keeps its id.
+stands for `measure-plan.json` and `held-out-blocks.json`. For `experiment-plan.json` this brief allows
+exactly one edit. It starts nothing: `relate-experiment.yml` runs only on a push to a branch named
+`claude/relate-exp-...`, and the plan keeps its id.
 
 You may not change:
 
@@ -87,9 +89,11 @@ You may not change:
 - any budget, time limit or tolerance; any test, to make it looser or to skip it.
   JavaScript stands at 578.7 of 581.6 KiB, so shipped code has almost no room.
 
-Another fixer may be at work on the mind itself (`src/rivals/perceive.js`, `src/relate/minds.js`,
-`scripts/relate/minds-runner.mjs`: findings M4 to M6 of the review). Do not work on those files
-unless a finding is given to you; that branch may come to you as a merge.
+Another fixer works on the mind itself (`src/rivals/perceive.js`, `src/relate/minds.js`,
+`scripts/relate/minds-runner.mjs`: findings M4 to M6 of the review), on `claude/relate-p1-mind`, not on
+GitHub when this was written. Do not work on those files unless a finding is given to you. That branch
+may come to you as a merge. It puts the mind's defaults in one exported place in `minds.js`; from then on
+`BUILT_FLAGS` (requirement 1) must come from there.
 
 Other open pull requests: today #408 and #409, older drafts of this lane. Both change
 `CONTRIBUTING.md`, `tests/distribution.test.js` and `tests/race-client.test.js`; #408 also
@@ -116,7 +120,10 @@ git merge --no-ff --no-edit <full commit id>
 ```
 
 `--no-ff` matters: the first branch descends from BASE, and a plain merge would leave no merge
-commit. All four branches descend from BASE.
+commit. Branches 1, 3 and 4 start at BASE. Branch 2, like the judging tool of stage 2, starts at an older
+commit of the pull request (`c323f62`): `git diff BASE <tip>` then shows false removals, so read
+`git diff BASE...<tip>` (three dots). If a branch has moved past the commit named, merge the named one
+and say so.
 
 **No file conflicted** when these four were merged in this order on 2026-12-23, nor when
 `claude/relate-p1-marks2` at `bab2e50` was merged after them. Later commits may conflict. Then:
@@ -131,25 +138,29 @@ commit. All four branches descend from BASE.
 - Anything else: read both commits, keep both intentions, and describe it in the report. If the two
   intentions exclude each other, leave that merge out, go on with the rest and report it.
 
-A merge without a conflict can still be wrong. After each one, read `git diff HEAD^1 --stat` and run
-the tests of the files both sides touch.
+After each merge, conflict or not, read `git diff HEAD^1 --stat` and run the tests of the files both
+sides touch.
 
 The starting message may name further branches: `claude/relate-p1-f` (fixes to the wiring in
-`src/rivals/minded.js` and `src/relate/minds.js`), `claude/relate-p1-writes`, the mind fixer's
-branch. Merge each when it is named, after these four, in the order given. If one arrives in a later
-stage, merge it before your next finding, then run 4.3 again.
+`src/rivals/minded.js` and `src/relate/minds.js`), `claude/relate-p1-writes`, `claude/relate-p1-mind`.
+None is on GitHub yet. Merge each only when it is named, after these four, in the order given. If one
+arrives in a later stage, merge it before your next finding and run the tests of the files it touches,
+always with `tests/minds-equal.test.js`; 4.3 follows at the end of the stage.
 
 ### 4.2 The shard table
 
 GitHub shares the Node test files among several runners. `scripts/test-shards.mjs` holds the seconds
 of each long file in `SECONDS`, as `[plain, under coverage]`; a file without an entry counts as 1 and
-2 seconds. `tests/minds-equal.test.js` has no entry and takes far longer.
+2 seconds. `tests/minds-equal.test.js` has none.
 
 1. Time it alone on the idle machine: `time node --test tests/minds-equal.test.js`. Piece G's
-   builder measured 96 s of wall time (365 s of CPU) on four cores and suggested 100 plain, 130
-   under coverage. Branch 1 used 1.15 times the plain time for files that race minds.
-2. Add the entry in alphabetical order, and add the file to the comment above the table that says
-   which times are estimates.
+   builder measured 96 s (365 s of CPU) on four cores and suggested 100 plain, 130 under coverage.
+2. Add the entry in alphabetical order, **in the same commit as the new counts**. Without an entry the
+   file counts as 1 s, and the shard test passes while one runner really takes about 360 s. In the comment
+   above the table say that this file's coverage time is an estimate. Two corrections from the check of
+   branch 1 go with it: the usage example in line 1 says "coverage 3/8 ... the third of eight" (give the
+   real count), and the times of `marks`, `measure-plan` and `timing/shortcut` are those of run
+   51356130572 **divided by 0.72**, because that runner was slow; the comment does not say so.
 3. Choose the counts. Compute them, do not guess:
 
 ```sh
@@ -162,14 +173,13 @@ node -e "import('./scripts/test-shards.mjs').then(({shards}) => {
 `tests/test-shards.test.js` allows a 10-minute runner at most 285 s of table time, and wants
 `map-cache.test.js` alone on the first coverage runner. The sum with the four branches merged:
 
-| entry | unit, 4 | unit, 5 | coverage, 9 | coverage, 10 |
-| --- | --- | --- | --- | --- |
-| none | 263 s, fits | | fits | |
-| `[100, 130]` | **288 s, too much** | 230 s, fits | **`map-cache` no longer alone** | 245 s, fits |
-| `[100, 115]` | **288 s, too much** | | **not alone** | about 243 s, fits |
+- no entry: 263 s in four unit runners;
+- `[100, 130]`: **288 s in four, too much**; 230 s in five; in nine coverage runners `map-cache` is **no
+  longer alone**; in ten it is, and the others hold at most 245 s.
 
-So expect **five unit runners and ten coverage runners**. Four unit runners would do only if the
-file took less than about 88 s.
+So use **five unit runners and ten coverage runners**: the orchestrator ruled so after the checker of
+branch 1 tried both (4 and 9 fail two of the six shard tests, 5 and 10 pass all). Change that only if your
+measured time makes 5 and 10 fail.
 
 4. Change these together: both `shard: [...]` lists in `.github/workflows/ci.yml`; the list in
    `coverage/coverage-{1,2,...}/lcov.info` in the same file; and the sentence in `CONTRIBUTING.md`
@@ -194,9 +204,12 @@ node scripts/relate/frozen-policies.mjs --compare <a checkout of BASE> --jobs 4
 
 - The `git diff` must print **nothing**: no piece adds or changes a fixture or an asset.
 - The last command races the frozen policies here and in a checkout of BASE and must end with
-  `0 differ`. Make that checkout with `git worktree add --detach <scratch>/base 53fa118c...` and
-  install its packages first.
-- Note `pnpm size` on BASE and after the join.
+  `911 heats compared on 14 courses, 0 differ` (about 4 minutes; its seeds are fixed in
+  the script). Make that checkout with `git worktree add --detach <scratch>/base 53fa118c...` and install its
+  packages first. In stages 2 and 3 you may leave it out if
+  `git diff --stat <your last checked commit> HEAD -- src scripts/relate/heat-runner.mjs
+  scripts/relate/golden.mjs scripts/relate/players.mjs` prints nothing: show that instead.
+- Note `pnpm size` on BASE too.
 
 **If a test fails after a merge,** find which side broke it: run it on BASE, on the branch's own
 tip, and after each merge. If it fails on the branch alone, the fault is that branch's: fix it if the
@@ -205,23 +218,24 @@ wrong: find what the two disagree on and fix that. If it fails now and then, rep
 machine and count, here and on BASE. **Never edit a test to get green.** A test may change only when
 it asserts the old behaviour that a piece set out to change; show the old and new line in the report.
 
-A merge you cannot get right is backed out before you push (`git reset --hard` to your last pushed
-commit is fine for unpushed work). Report it and go on.
+A merge you cannot get right is backed out before you push (`git reset --hard` is fine for unpushed
+work). Report it and go on.
 
 **Stop here:** push, send the message, then go on to stage 2.
 
 ## 5. Stage 2: the comparison and judging tools
 
 First merge `claude/relate-p1-marks2`, the judging tool, at the commit your starting message or a
-later message names. It was at `bab2e5075efb3077d09a3de45a91489e8c55339c` on 2026-12-23 and was
-being checked, with more work due, so do not merge it on your own account. Its files: `marks.mjs`,
+later message names. On 2026-12-23 it was at `bab2e50`, being checked, with more work due: do not merge
+that on your own account. Its files: `marks.mjs`,
 `measure-plan.mjs`, `fetch-measure.mjs`, `code-key.mjs`, `mind-frames.yml`, `tests/marks.test.js`,
-`tests/measure-plan.test.js`, part of `CONTRIBUTING.md`. After the merge run 4.3 again and time those
-two test files for the shard table.
+`tests/measure-plan.test.js`, part of `CONTRIBUTING.md`. After the merge run those two test files, time
+them for the shard table, and run `tests/test-shards.test.js`, `tests/comparison-plan.test.js` and
+`tests/experiment-plan.test.js`. 4.3 comes at the end of the stage.
 
 **If no commit is named, do not wait and do not touch those files.** Do now: 2 (its own files), 3,
-4 (experiment gate), 5, 6 (the committed plan), 7 and 8. Report the rest as waiting: 1, 4
-(measurement gate), 6 (`measure-plan.mjs`).
+4 (experiment gate), 5, 6 (the committed experiment plan), 7 and 8. Report the rest as waiting: 1, the
+arm in 2, 4 (measurement gate), 6 (`measure-plan.mjs` and its tests).
 
 Line numbers of the evidence are those at BASE unless said. After the merges, search for the text.
 Reproduce each finding first, as `fix.md` says.
@@ -248,19 +262,22 @@ A trap: `tests/measure-plan.test.js`, "the settings a plan leaves out are the on
 races", wants each entry of `DEFAULTS` to be a default in the options of `compare.mjs`.
 `candidate` is; `mind`, `knows` and `teach` are not, since `compare.mjs` fills them in later. Tests
 also pass `DEFAULTS` as a plan's `flags`, so what you add there would have to be allowed as a flag. A
-separate exported constant for the settings of the built mind, taken from `BUILT_FLAGS` in
-`comparison-plan.mjs` and used by `marks.mjs` beside `DEFAULTS`, avoids both. A measurement plan
-should not accept a `mind` flag: it judges the built mind only.
+separate exported constant, `{ candidate: 'off', mind: 'built', ...BUILT_FLAGS }` with `BUILT_FLAGS`
+(`knows`, `teach`) from `comparison-plan.mjs`, used by `marks.mjs` beside `DEFAULTS`, avoids both. A
+measurement plan goes on refusing the flags `candidate`, `mind`, `knows` and `teach`: it judges the
+built mind only.
 
 The test that must exist: it runs the real `compare.mjs` on two tuning seeds and one course, takes
 the report and the saved baseline it wrote, and gives them to `marks.mjs` in a made-up result folder.
 `tests/marks.test.js` shows the folder's form (`results()`). As `marks.mjs` wants a held-out block of
-full size, the test changes the seed numbers in the saved rows and repeats rows as needed. **It keeps
-`settings` as `compare.mjs` wrote it**, apart from the seed and cell values. It must reach a verdict,
-fail on the code before your fix, and stop with a refusal when one setting is altered. No held-out
-seed is raced: only numbers in a file change. Use `--ablate trunks` for one cell, so that the saved
-arm is covered. The test must also check that every key `compare.mjs` saved is one the tool knows, so
-the next new option fails here and not after the seeds are spent.
+full size, the test changes the seed numbers in the saved rows and repeats both rows equally often (so the
+report's means still fit). **It keeps `settings` as `compare.mjs` wrote it**, apart from the values that
+say which cell it is: `seeds`, `seed-start`, `rules`, `fps`, `courses`, `ablate`. It must reach a verdict
+(exit 0 or 1), fail on the code before your fix, and stop with a refusal when one setting is altered. No
+held-out seed is raced: only numbers in a file change, and the made-up ones are 940001 and up, as in the
+other tests. One run with `--ablate trunks` is enough; cells whose plan has no arm drop that key. The
+test must also check that every key `compare.mjs` saved is one the tool knows, so the next new option
+fails here and not after the seeds are spent. It races about six heats: give its time to the shard table.
 
 ### 2 (rest of T6, blocker). The registered result for learned trees cannot be produced
 
@@ -283,7 +300,9 @@ Fixed means:
 - A new `scripts/relate/learning-mark.mjs <folder>` reads a result folder and gives, for each of
   unpaced and 30: heats, mean falls a heat on and off, the mean difference, its 95% interval, and pass or
   miss for Rising Wolf. The same figures for the other courses that raced the arm are marked "not
-  judged".
+  judged". A heat's falls are `mind.falls` and `trunks.falls` of a row in `baseline.json`, not divided by
+  riders. The block is the range the ledger registers for the folder's plan, read as `marks.mjs` reads
+  it, with the same `--ledger FILE` for tests.
 - The interval: take the 200 differences (falls of the whole heat, on minus off, one per seed and
   rule set), draw 200 of them with replacement, take the mean, 10,000 times, and read the 2.5th and
   97.5th percentiles. The random numbers come from a fixed seed in the file, so the same folder
@@ -299,7 +318,7 @@ Fixed means:
   set's, each refusal, and the same output twice. One case has differences you can check by hand.
   Extend `tests/split-field.test.js`, which covers `effects.mjs`, for the second point.
 
-Do not share code with a second computation: the orchestrator writes that one separately.
+The orchestrator writes the second computation separately: share no code with it.
 
 ### 3 (T10, should fix). The report does not say which mind was raced
 
@@ -309,18 +328,20 @@ of routes, payoffs, trials, hazards, veto and entry, nor what each arm changed.
 
 Fixed means: the JSON of `--json` holds the resolved switches of the mind column and of every arm,
 split arms included, taken from the objects that are raced (`comparisonArms`, `splitArms`) and not
-written a second time. A switch that is a function is given by a name. Put it in a new top-level
-field, **not** inside `settings`: `marks.mjs` and `effects.mjs` compare `settings`. Test: the field
-for the built mind, `--mind present`, `--candidate on` and the arm `trunks`, and that a changed
-default changes the field.
+written a second time. A split arm's object holds only what it changes; say so. A switch that is a
+function is given by a name. Put it in a new top-level field, **not** inside `settings`: `marks.mjs`
+and `effects.mjs` compare `settings`. Test, without racing the candidate: the field for the built mind,
+`--mind present`, `--candidate on` and the arm `trunks`, and that a changed default changes the field.
 
 ### 4 (T11, note). A plan commit may also change code
 
 Both gates start a run when the last commit changes the plan **and**, say, `src/relate/think.js`.
-The guide asks for the plan in a commit of its own; nothing checks.
+The guide asks for a commit of its own; nothing checks.
 
 Fixed means: `experiment-plan.mjs` refuses a last commit that changes any file but its plan;
-`measure-plan.mjs` allows its plan and the ledger only. The message names the other file. The
+`measure-plan.mjs` allows its plan and the ledger only. Refuse **only where the push would otherwise
+start a run**: a commit that starts nothing today (another branch, a merge, a plan with its old id) must
+still start nothing without an error, or ordinary pushes turn red. The message names the other file. The
 workflow of the experiment gate fetches two commits, which is enough to list the files of the last.
 
 Existing tests put other files into a plan commit, for example "another script must be in the commit
@@ -334,14 +355,14 @@ The experiment gate accepts `"flags": {"start": "pursuit"}`. `compare.mjs` has n
 experiment's own script may pass it to `startFor` in `scripts/relate/heat-runner.mjs`, which first
 races a heat on the seed plus 100000: a held-out seed.
 
-Fixed means: the gate refuses the flags `start` and `pursuit`, and the value `pursuit` for any flag,
-with the reason. Tests: each of these, and one ordinary flag that still passes. This is no proof
-against every script; say so in the code comment in one line.
+Fixed means: the gate refuses the flags `start` and `pursuit`, and any flag value that contains the
+word `pursuit` (`mass,pursuit` is a legal value today), with the reason. Tests: each of these, and one
+ordinary flag that still passes. A comment line says that this is no proof against every script.
 
 ### 6 (ruling G4, blocker). Two plans name arms that no longer exist
 
 Piece G refuses the arms `map`, `knowledge`, `payoffs` and `what-if` on the built mind, because
-those parts are off and the arm would race the same heat twice. Two places still name them:
+those parts are off. Two places still name them:
 
 - `dispatchPlan` in `measure-plan.mjs`, the plan of a comparison started by hand, lists `map,
   knowledge, payoffs, what-if, repeat`. And `checkPlan` calls `comparisonArms` and `splitArms`
@@ -353,12 +374,14 @@ Fixed means:
 
 - `checkPlan` passes `mind: 'built'` to both functions.
 - `dispatchPlan` lists `trunks` and `repeat`, unless your starting message says otherwise.
-- `experiment-plan.json` gets `"mind": "present"` in its `flags`, id and all else unchanged: that is
-  the mind that experiment raced.
+- `experiment-plan.json` gets `"mind": "present"` in its `flags`, id and all else unchanged: only
+  that mind takes these arms.
 - `tests/measure-plan.test.js` and `tests/marks.test.js` use the four old names in many plans.
   Replace each by an arm of the built mind (`trunks`, `knows-own`, `knows-down`, `knows-marks`,
   `teach-falls`, `placebo`, `repeat`; `present` for whole-field arms only), assertion for assertion.
-  The number of cases must not fall. Cases that test a refusal must still fail for their own reason.
+  The number of cases must not fall. Cases that test a refusal must still fail for their own reason: the
+  one with `map: 'off'` may keep the arm `map`, because "requires --map on" is checked first. The test of
+  the manual start names the old list twice; it takes the new one.
 - New tests: a plan with each old arm is refused by `checkPlan`; every cell of `dispatchPlan` and of
   the committed experiment plan gives arguments whose arms `comparisonArms` accepts, with the mind
   chosen as `compare.mjs` chooses it.
@@ -368,9 +391,10 @@ Fixed means:
 **Only if your starting message says piece G's fixer has not done it.** Under `--candidate on` the
 arms `map` and `what-if` equal the candidate, whose routes and trials are off, and are accepted at
 `42ec11d`. `knowledge` only changes a map that nothing steers by. Fixed means: `aroundCandidate` in
-`comparison-plan.mjs` refuses all three as it refuses its other equal arms, with a test for each and
-one showing that `trunks` still passes. If `knowledge` does change something the candidate reads,
-show it and leave that arm.
+`comparison-plan.mjs` refuses all three as it refuses its other equal arms, and `splitArms` refuses them
+under `--candidate on` too (it refuses none today), with a test for each and one showing that `trunks`
+still passes. The ruling names `map` and `what-if`; `knowledge` is a claim: show by reading or on one
+tuning heat that it changes nothing, else leave that arm.
 
 ### 8 (X1, blocker). `tests/race-client.test.js` fails now and then
 
@@ -385,7 +409,7 @@ measure it: record `pageTime()` at the failing assertion over repeated runs.
 
 - First look at `main`. By reading, `main` has the file but neither test, and its
   `openHeatSession` does not read `pageTime`, so the fault is this pull request's own. Confirm it and
-  look at main's other flush tests. Say in the report what you found.
+  look at main's other flush tests, and report it.
 - Fixed means: these tests run on a clock the test controls, so that message time is what the test
   says it is. The file already replaces `performance.now` in its last watchdog test. **Never a longer
   limit, a retry, or a changed 2 ms rule.** Keep the cure in the test if you can: work under way
@@ -399,22 +423,20 @@ done and those that wait.
 
 ## 6. Stage 3: findings that arrive later
 
-Four reviewers of BASE and the checkers of pieces G, H, the four small fixes and the judging tool are
-still at work. Your starting message or a later message lists what they found and gives you. Work each
+Three reviewers of BASE and the checkers of pieces G and H and of the judging tool are still at work. Your starting message or a later message lists what they found and gives you. Work each
 list by `fix.md`: reproduce, fix or show wrong with a run, one commit each, with a test that fails
 before and passes after. The maintainer's rule: "Do not argue a finding away; fix it or show evidence
 it is wrong."
 
 - Blockers first. If a finding belongs to a file you may not change, say so at once in a message.
 - A finding on a piece may already be fixed at a later commit of that branch. Look before you fix.
-- If two findings contradict each other, race or run the case and follow the result.
 - One further finding is expected: the countdown check at 1x speed in
   `tests/browser/frame-budget.spec.js` wants more than 16 steps and got 11 on two slower machines and
   27 on GitHub (B7). It is yours only if a message gives it to you. The number is not to be lowered.
 
 Judge every change by the lane's test: with the feature switched off, does a rider do something
-different, and would a player or a comparison table notice? None of your fixes should change how a
-rider races. If one does, show it on tuning seeds, on and off, and say so first in the report.
+different, and would a player or a comparison table notice? None of your fixes should change how a rider
+races. If one does, show it on tuning seeds, on and off, and say so first in the report.
 
 **Stop here:** 4.3 once more on the final head, push, message, then the final report. If no list has
 come when stage 2 is done, finish with the report: do not wait.

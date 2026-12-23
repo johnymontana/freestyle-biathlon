@@ -7,10 +7,10 @@ reviewers of pull request #432. All are on the branch `claude/relate-briefs`.
 - **Checkout:** the first push of `claude/relate-p1-join`. The starting message names the commit. It is
   `53fa118` (head of #432, called BASE here) with four pieces merged: small fixes, the design record
   ADR 0060, piece H (browser checks and guides) and piece G (the comparison tool).
-- **Your one branch:** `claude/relate-p1-docs`, new, made from that commit. The pull request's own branch,
-  `claude/relate-decisions`, is pushed only by the orchestrator.
-- **Job:** #432 is package 1 of issue #430. The guides and records must describe the mind the game
-  really races. At BASE they described another one. That is graded a **blocker**.
+- **Your one branch:** `claude/relate-p1-docs`, new, made from that commit. The orchestrator alone pushes
+  `claude/relate-decisions`.
+- **Job:** the guides and records must describe the mind the game really races. At BASE they described
+  another one, which is graded a **blocker**.
 
 The lane's one test is in `common.md`: with the feature off, does a rider do something different? For you
 it means: never write that a feature does something for a race unless a figure below, or a file in the
@@ -34,8 +34,7 @@ nothing. Line numbers are left out because piece H moved them.
 - **Split:** one heat in which half the riders have a part and half do not (`--split`).
 - **Cell:** one course, one rule set, one pacing. **Unpaced** heats have no drawn frames; `30` and `60`
   model that many drawn frames a second.
-- **Stand-in:** plain JavaScript that takes the graph's place, used in earlier experiments
-  (`--candidate on`).
+- **Stand-in:** JavaScript that takes the graph's place (`--candidate on`), used in earlier experiments.
 - **Turn:** one read of the graph, a decision, then one write. **Record:** what a turn writes.
 - **Late:** a decision that arrived after its deadline. **Missed:** a turn whose decision read failed.
 
@@ -82,8 +81,9 @@ always pass `pursuit: 'par'`: a pursuit start otherwise races seed plus 100000, 
 (`fix.md`, section 3). `compare.mjs` has no pursuit start.
 
 **Open pull requests.** #408 and #409 are older drafts of this same lane. Both change `CONTRIBUTING.md` and
-`docs/adr/README.md`. They do not stop you (their records numbered 0059 and 0060 are other ones). Any other open pull request that touches one of your files
-does: stop on that file and report it. When this was written only #432, #409 and #408 were open.
+`docs/adr/README.md`. They do not stop you (their records numbered 0059 and 0060 are other ones). Any
+other open pull request that touches one of your files does: stop on that file and report it. When this
+was written only #432, #409 and #408 were open.
 
 **Parts of the guide that belong to others:**
 
@@ -123,7 +123,7 @@ What the tool does at the join (its arm check was called directly, without racin
   on, tree learning off. As an arm it races beside the built mind. As `--mind present` it is the column.
 - `placebo` is the same mind with other random draws. **On the built mind it moves little:** a turn's draw
   is read only when payoffs are on (`src/relate/learn.js`), so only what a rider scouted before the
-  start differs. At BASE it changed 2 of 12 Rising Wolf heats (T13) and 0 of 4 (B) **(claim)**.
+  start differs. At BASE it changed 2 of 12 Rising Wolf heats (T13) and 0 of 4 (browser reviewer) **(claim)**.
 - `repeat` is the same mind again and must change nothing.
 - An arm equal to the column as flagged is refused, for example `knows-saw`, or `trunks` with
   `--knows none`. The refusal reads "would race the same heats twice".
@@ -174,8 +174,7 @@ equals another by design**, apart from those the guide itself says are equal (`r
 ### D2. No document presents a switched-off part as what a rider does (B2, M2, M3: blocker)
 
 1. **"Rider minds" in the guide.** Piece H rewrote it: three things a mind does, and a table of options. I
-   found it true. Compare it with section 2 and report. The old sentences ("Pacing covers the next 200 m
-   of the rider's private route…") are gone. One row needs a change: `payoffs` says "Acting on them
+   found it true. Compare it with section 2 and report. One row needs a change: `payoffs` says "Acting on them
    changed no result within a heat". That is too strong. It won no place, but one experiment showed
    fewer overtakes (section 6). Write both.
 2. **The paragraph on `routes: true` and `map: 'blind'`** is for a script, not for `compare.mjs`. Check
@@ -208,7 +207,7 @@ and its row in `docs/adr/README.md` are there. Check them. Then:
    Write no number for it in the guide.
 4. Optional: "A plain list for each rider would steer as well" may add that, with places rounded alike, the
    list and the graph race the same heats event for event (`tests/minds-equal.test.js`). That list is the
-   one piece G corrected, not the one the experiments raced: hence 794 of 800 there. Keep the two apart.
+   one piece G corrected, not the one the experiments raced: hence 794 of 800 there.
 
 ADR 0060 is new and `proposed`, so you may edit its text. Leave `status` alone.
 
@@ -263,11 +262,11 @@ Name the commit beside each measured figure.
 ### D6. Numbers that are out of date, and the test's address (B8: note; H6)
 
 1. **Memory.** The guide says "Healthy runs moved by at most 6,264 bytes in the first few repeats and 100
-   after that" and "(59 KB measured)". On GitHub at `53fa118` (Node 24) the first repeated heat left 2,112 bytes more than the same heat a pass earlier, and no later
-   one more than 800. The
-   limit is 16 KiB. With the course closed 54,888 bytes stayed in use with belief history on and 46,528
-   with it off. The limit is 128 KiB. Replace the figures and name the commit. The next sentence (a leak that
-   left 63 KB) is unchecked: leave it and list it.
+   after that" and "(59 KB measured)". On GitHub at `53fa118` (run 51356130572, job
+   `mind-memory`, Node 24) the first repeated heat left 2,112 bytes more than the same heat a pass
+   earlier, and no later one more than 800. The limit is 16 KiB. With the course closed 54,888 bytes
+   stayed in use with belief history on and 46,528 with it off. The limit is 128 KiB. Replace the figures
+   and name the commit. The sentence on a leak that left 63 KB is unchecked: leave it and list it.
 2. **The address.** The guide gives `?relate=1&rivals=7&run=13&perf=1`. Piece H's test opens the page with
    `&capture=1` as well. Check in `tests/browser/frame-budget.spec.js` and copy what it opens.
 
@@ -335,8 +334,8 @@ The script was tried on saved files of earlier experiments, not on output of the
 - `knows-own` against `trunks`, and `repeat` against `mind`, are equal by design. If the guide names
   `knows-own`, it says so. `placebo` against `mind` may be equal on all ten seeds: report the number.
 
-**Figures.** Copy each from section 6 or from a file in the checkout, never from memory, with its source
-beside it (commit or run, courses, rules, pacing, seeds). **A sentence you cannot check is left out and
+**Figures.** Copy each from this brief or a file in the checkout, never from memory, with its source
+(commit or run, courses, rules, pacing, seeds). **A sentence you cannot check is left out and
 listed in your report.**
 
 **Links and records.** `node --test tests/adr.test.js` must pass: it checks front matter, index rows, that
@@ -350,22 +349,21 @@ The read-only `relate` queries `AGENTS.md` asks for: skip them if the tool is no
   Rising Wolf. Page time a frame: median 0.6 ms, 95th percentile 3.4 ms. 669 turns finished, 0 late, 0
   missed; 490 of 490 with something to write committed; 179 had nothing to write; 0 records failed. First
   sample: 60.1 s of race, 619 drawn frames, 963 s of real time with loading (from the log's times).
-- **Memory:** GitHub run 51356130572, job `mind-memory`, commit `53fa118`. Figures in D6.
 - **Tree falls a heat in the control** (decision 11, tuning seeds 1 to 100): Rising Wolf about 10, Garden Wall
   1.5, Numa Woods 0.03, Logan Pass and Lake McDonald none. Seven of the 14 courses have no tree a rider can
-  hit (ADR 0060 names them).
+  hit (ADR 0060).
 - **Tree learning, on against off:** Rising Wolf 1.12 falls saved a heat [0.81, 1.45], stand-in, tuning seeds,
   30 frames, rules 2 and 3 averaged (`exp-holds-2`, run 51300559795). In `exp-built-0` (run 51357337354)
   794 of 800 heats of the built graph had the same falls, overtakes and mean finish as the stand-in.
   Quote these only as stand-in figures. **The built graph's own figures belong in #432, not in a guide.**
-- **Routes:** 2.2 to 2.9 fewer falls a heat on Rising Wolf at 30 frames, from the prices every rider starts with. The
-  learned share was 1% [-15%, 15%] (`exp-arms-1`, run 51236797490, 100 tuning seeds).
+- **Routes:** 2.2 to 2.9 fewer falls a heat on Rising Wolf at 30 frames, from the prices every rider
+  starts with. The learned share was 1% [-15%, 15%] (`exp-arms-1`, run 51236797490, 100 tuning seeds).
 - **Hazard lanes**, Rising Wolf: falls +0.11 a heat [-0.21, +0.43], overtakes -0.20 [-0.88, +0.45]
   (`exp-attrib-1`, run 51278280683). Say "nothing measurable", not "no effect".
 - **Shortcut refusals**, Garden Wall: with the trial off the mind finished 2.27 s sooner, which only made it
   level with the control (+0.12 s [-0.54, 0.78]); 30 verification seeds, rules 3, unpaced.
-- **Payoffs:** 0.00 places [-0.07, +0.06] over 400 paired heats, rules 3, unpaced, raced in JavaScript without
-  Relate. And 0.45 fewer overtakes a kilometre [-0.70, -0.21] over 20 cells of tuning seeds
+- **Payoffs:** 0.00 places [-0.07, +0.06] over 400 paired heats, tuning and verification seeds, rules 3, unpaced, raced
+  without Relate. And 0.45 fewer overtakes a kilometre [-0.70, -0.21] over 20 cells of tuning seeds
   (`exp-holds-1`, run 51278278911). Decision 10 keeps payoffs off until work 6 tests a table that lasts
   across heats.
 
@@ -383,8 +381,8 @@ The read-only `relate` queries `AGENTS.md` asks for: skip them if the tool is no
 6. On the final head, with nothing else running: `pnpm format:check` and `pnpm test`. `pnpm build`,
    `pnpm offline` and `pnpm size` cannot change with text alone: skip them and say so.
 
-**Style.** Plain language, short sentences, no emojis. Explain a word at first use. Match the document's own
-line style (the guide has one line for each paragraph).
+**Style.** Plain language, short sentences, no emojis. Explain a word at first use. The guide has one line
+for each paragraph.
 
 ## 8. Known and not yours
 
