@@ -396,22 +396,42 @@ test('a plan is told what the outcome marks would lack', () => {
     assert.equal(gaps(at(1, { courses })), course + ' in held-out-2')
     assert.equal(gaps({ courses, blocks: final().blocks.map((b) => ({ ...b, courses })) }), course)
     // The 60 fps check covers every comparison course.
-    const without = planBlocks(final()).map((b, i) => ({ ...b, fps: i ? b.fps : ['unpaced', 30] }))
-    const half = { ...without[1], label: 'x', fps: ['unpaced', 60, 30], courses }
+    const [one, ...rest] = planBlocks(final())
+    const half = { ...one, label: 'x', courses: one.courses.filter((c) => c !== course) }
     assert.equal(
-      gaps({ blocks: [without[0], half, without[2], without[3]] }),
-      `${course} in x; 60 fps on 100 held-out seeds of ${course} (this plan has 0)`,
+      gaps({ blocks: [half, ...rest] }),
+      `${course} in x; 60 fps on the first 100 held-out seeds of ${course} (this plan has 0 of them)`,
     )
   }
-  assert.equal(gaps(at(0, { fps: ['unpaced', 30] })).split('; ').length, 5)
-  // Half of a block's seeds are too few for it.
-  const halves = final().blocks.toSpliced(
-    0,
-    1,
-    { label: 'a', start: 940001, seeds: 50, fps: ['unpaced', 60, 30] },
-    { label: 'b', start: 940051, seeds: 50 },
-  )
-  assert.match(gaps({ blocks: halves }), /^60 fps on 100 held-out seeds of logan-pass \(this plan has 50\)/)
+  // It is on the first 100 seeds of the range, however many others race at 60 fps.
+  const sixty = ['unpaced', 60, 30]
+  const plain = planBlocks(final()).map((b) => ({ ...b, fps: ['unpaced', 30] }))
+  const on = (...list) => gaps({ blocks: plain.map((b, i) => (list.includes(i) ? { ...b, fps: sixty } : b)) })
+  assert.equal(on(0), '')
+  assert.equal(on(0, 1, 2, 3), '')
+  for (const list of [[], [1], [2], [3], [1, 2, 3]]) {
+    const lacks = on(...list).split('; ')
+    assert.deepEqual(
+      lacks,
+      COMPARISON_COURSES.map(
+        (c) => `60 fps on the first 100 held-out seeds of ${c} (this plan has 0 of them)`,
+      ),
+    )
+  }
+  const halves = (...paced) =>
+    final().blocks.toSpliced(
+      0,
+      1,
+      { ...final().blocks[0], label: 'a', seeds: 50, fps: sixty },
+      { ...final().blocks[0], label: 'b', start: 940051, seeds: 50, fps: paced },
+    )
+  assert.equal(gaps({ blocks: halves(...sixty) }), '')
+  // Half of the first seeds and all of the next hundred are not the first hundred.
+  const late = halves('unpaced', 30).map((b) => (b.start === 940101 ? { ...b, fps: sixty } : b))
+  for (const blocks of [halves('unpaced', 30), late]) {
+    assert.equal(gaps({ blocks }).split('; ').length, 5)
+    assert.match(gaps({ blocks }), /^60 fps on the first 100 .* of logan-pass \(this plan has 50 of them\)/)
+  }
   assert.equal(
     gaps({ flags: { riders: 4, map: 'off', senses: 'off', difficulty: 'none' } }).split('; ').length,
     4,

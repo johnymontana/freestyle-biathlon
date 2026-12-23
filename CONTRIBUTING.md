@@ -145,7 +145,7 @@ To start a run:
 The outcome marks (#430) are judged on 400 held-out seeds: falls per heat at most 1.05 times the rule policy’s and overtakes per kilometre at least 0.95 times. A cell is one ruleset, pacing and course, and it misses when either mark misses. What is raced falls into three groups:
 
 - **Judged:** rules 2 and 3, unpaced and at 30 fps, on the courses in `COMPARISON_COURSES` (`scripts/relate/measure-plan.mjs`). They are Logan Pass, Rising Wolf, Lake McDonald, Garden Wall and Numa Woods, so there are 20 cells.
-- **Checked:** the race at 60 fps, on at least 100 of the held-out seeds. It has no verdict of its own, because its heats are the unpaced heats. `marks.mjs` compares everything saved for both sides of each heat. If one heat differs there is no verdict, and the 60 fps cells must be raced on all 400 seeds and judged like the others.
+- **Checked:** the race at 60 fps, on the first 100 of the held-out seeds. No other hundred counts in their place. It has no verdict of its own, because its heats are the unpaced heats. `marks.mjs` compares everything saved for both sides of each heat. If one heat differs there is no verdict, and the 60 fps cells must be raced on all 400 seeds and judged like the others.
 - **Reported:** any other course, on any of the blocks. `marks.mjs` prints these in a second table. They never change the verdict.
 
 A runner takes at most 100 seeds, so register the 400 as one range and split it into four blocks. `HELD_OUT_START` stands for the first seed. Here the first block also races one feature arm, the 60 fps check and a reported course:

@@ -36,7 +36,8 @@ export const COMPARISON_COURSES = ['logan-pass', 'rising-wolf', 'lake-mcdonald',
 // The held-out seeds the outcome marks are judged on, for a second block too.
 const MARK_SEEDS = 400
 // The pacings that are judged. The race at 60 drawn frames a second is the unpaced race, event for event.
-// marks.mjs checks that on this many held-out seeds, and the unpaced verdicts then stand for it.
+// marks.mjs checks that on the first of the held-out seeds, this many, and the unpaced verdicts then stand
+// for it.
 const JUDGED_FPS = ['unpaced', 30]
 const CHECK_SEEDS = 100
 // A cell that misses may be raced on one more registered block and judged on both together, for at most
@@ -52,6 +53,7 @@ export const RACED = Object.freeze({ candidate: 'off', mind: 'built', knows: 'sa
 // so one push can't start them twice.
 const BASE = 'main'
 
+const COURSES = lines.map((line) => line.id)
 const RULES = [2, 3]
 const FPS = ['unpaced', 60, 30]
 const FLAGS = {
@@ -218,11 +220,7 @@ export function checkPlan(plan, ledger) {
   // What the plan sets for every block, and a block may set for itself.
   const checkRace = ({ fps, courses, ablate }, where = '') => {
     choices(fps, FPS, where + 'fps')
-    choices(
-      courses,
-      lines.map((l) => l.id),
-      where + 'courses',
-    )
+    choices(courses, COURSES, where + 'courses')
     isArms(ablate, where + 'ablate')
     // As compare.mjs will read them, with the mind it races: an arm it refuses would fail on the runner,
     // after the block is spent.
@@ -318,8 +316,8 @@ export function marksGaps(plan, ledger) {
   const count = (list) => list.reduce((n, block) => n + block.seeds, 0)
   const seeds = count(blocks)
   if (seeds !== MARK_SEEDS) gaps.push(`${MARK_SEEDS} held-out seeds (this plan has ${seeds})`)
-  const ranges = ledger.filter((entry) => entry.plan === plan.id).length
-  if (ranges !== 1) gaps.push(`one registered range (this plan has ${ranges})`)
+  const ranges = ledger.filter((entry) => entry.plan === plan.id)
+  if (ranges.length !== 1) gaps.push(`one registered range (this plan has ${ranges.length})`)
   for (const rules of RULES) if (!plan.rules.includes(rules)) gaps.push('rules ' + rules)
   // Every held-out block races every judged cell.
   const everywhere = (name, has) => {
@@ -330,12 +328,22 @@ export function marksGaps(plan, ledger) {
   for (const fps of JUDGED_FPS)
     everywhere(fps === 'unpaced' ? fps : fps + ' fps', (block) => block.fps.includes(fps))
   for (const course of COMPARISON_COURSES) everywhere(course, (block) => block.courses.includes(course))
-  // A course that no block races is named above.
+  // The 60 fps check is on the first seeds of the range, and on no others in their place: which seeds
+  // these are was said before any was raced.
+  const start = Math.min(...(ranges.length ? ranges : blocks).map((r) => r.start))
+  const first = { start, seeds: CHECK_SEEDS }
+  const early = blocks.filter((block) => overlap(block, first))
+  // How many of the first seeds are in blocks that `has` holds for.
+  const covered = (has) =>
+    early
+      .filter(has)
+      .reduce((n, b) => n + Math.min(b.start + b.seeds, start + CHECK_SEEDS) - Math.max(b.start, start), 0)
+  const on = `on the first ${CHECK_SEEDS} held-out seeds`
   for (const course of COMPARISON_COURSES) {
-    const racing = blocks.filter((block) => block.courses.includes(course))
-    const checked = count(racing.filter((block) => block.fps.includes(60)))
-    if (racing.length && checked < CHECK_SEEDS)
-      gaps.push(`60 fps on ${CHECK_SEEDS} held-out seeds of ${course} (this plan has ${checked})`)
+    // A course that no block races is named above.
+    if (!blocks.some((block) => block.courses.includes(course))) continue
+    const checked = covered((block) => block.courses.includes(course) && block.fps.includes(60))
+    if (checked < CHECK_SEEDS) gaps.push(`60 fps ${on} of ${course} (this plan has ${checked} of them)`)
   }
   // The marks hold for a plan with learning on or off, as it says.
   for (const [name, value] of Object.entries(plan.flags ?? {}))

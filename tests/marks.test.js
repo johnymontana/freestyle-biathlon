@@ -210,7 +210,10 @@ test('a plan short of the full shape gives its ratios and no verdict', (t) => {
     assert.equal(run(dir, '--markdown').status, 2)
   }
   short({ rules: [3] }, 'rules 2.')
-  short({ fps: ['unpaced'], blocks: full.blocks.map(({ fps, ...block }) => block) }, '30 fps, 60 fps on 100')
+  short(
+    { fps: ['unpaced'], blocks: full.blocks.map(({ fps, ...block }) => block) },
+    '30 fps, 60 fps on the first 100 held-out seeds of',
+  )
   for (const course of COMPARISON_COURSES)
     short({ courses: COMPARISON_COURSES.filter((c) => c !== course) }, `need ${course}.`)
   short({ flags: { riders: 4 } }, 'riders 8 (this plan sets 4)')
@@ -399,7 +402,7 @@ test('the 60 fps cells must equal the unpaced ones on every seed, in every saved
   const late = { ...full, blocks: full.blocks.map(({ fps, ...block }) => block) }
   const { status, stdout } = run(one({ plan: late }))
   assert.equal(status, 2)
-  assert.match(stdout, /60 fps on 100 held-out seeds of logan-pass \(this plan has 0\)/)
+  assert.match(stdout, /60 fps on the first 100 held-out seeds of logan-pass \(this plan has 0 of them\)/)
 })
 
 test('a course outside the comparison set is reported and never judged', (t) => {
