@@ -21,6 +21,7 @@ export const SECONDS = {
   'calls.test.js': [3, 15],
   'career.test.js': [8, 13],
   'carto-relief.test.js': [4, 12],
+  'compare-control.test.js': [10, 12],
   'course-graph.test.js': [11, 12],
   'course-lint.test.js': [9, 16],
   'distribution.test.js': [15, 2],
