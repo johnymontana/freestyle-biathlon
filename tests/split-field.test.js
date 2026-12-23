@@ -285,6 +285,33 @@ test('effects.mjs pools the blocks of a plan, marks what excludes zero and judge
   assert.doesNotMatch(stdout, /NaN|12345|payoff|intent|PASS|MISS/)
 })
 
+test('effects.mjs reads a folder whose cells race one course each', (t) => {
+  const dir = folder(t)
+  const course = (name) => (saved) => {
+    saved.report.settings.courses = name
+    saved.report.report[0].course = name
+  }
+  cell(dir, 'a', 1, course('rising-wolf'))
+  cell(dir, 'b', 1, course('logan-pass'))
+  cell(dir, 'c', 4, course('rising-wolf'))
+  const { effects } = readEffects(dir)
+  assert.deepEqual(
+    effects.map((e) => [e.course, e.whole.falls.seeds]),
+    [
+      ['rising-wolf', 6],
+      ['logan-pass', 3],
+    ],
+  )
+  // The same seed of the same course, ruleset and pacing in two cells, whatever arms they raced.
+  cell(dir, 'd', 3, (saved) => {
+    course('logan-pass')(saved)
+    saved.report.settings.ablate = 'placebo'
+    delete saved.report.settings.split
+    for (const row of saved.baseline.baseline[0]) row.placebo = row.map
+  })
+  assert.throws(() => readEffects(dir), /seed 3 was raced twice for rules 3, 30, logan-pass/)
+})
+
 test('effects.mjs leaves an interval without width unmarked and sets the placebo apart', (t) => {
   assert.ok(!excludesZero(estimate([-0.125, -0.125, -0.125])))
   assert.ok(!excludesZero(estimate([0.1, 0.1, 0.1, 0.1, 0.1, 0.1])))

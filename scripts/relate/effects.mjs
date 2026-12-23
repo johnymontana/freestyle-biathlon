@@ -7,7 +7,7 @@
 // Every figure is a mean per rider, with its 95% t interval over seeds and * where that excludes zero.
 // An interval without width is not marked: a few seeds can agree by chance.
 // The placebo arm switches nothing off, so its rows show chance alone, at the least it makes.
-// Blocks of seeds are pooled. Position cannot move when the whole field changes at once.
+// Blocks of seeds are pooled. A cell may hold several courses or one, but no heat may be in two cells. Position cannot move when the whole field changes at once.
 // This is information, not a verdict. The exit code is 0 whatever the figures are, and 2 when the
 // results cannot be read together.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -56,11 +56,11 @@ function readCell(dir) {
   need(Array.isArray(report) && baseline?.length === report.length, `${dir} did not save every course`)
   const measure = existsSync(join(dir, 'measure.json')) ? load(join(dir, 'measure.json')) : {}
   const { rules, fps, courses, ...rest } = settings
+  need(courses === report.map((r) => r.course).join(), `${dir} did not report the courses it was given`)
   return {
     dir,
     rules,
     fps,
-    courses,
     commit: measure.commit ?? null,
     plan: measure.plan ?? null,
     settings: Object.fromEntries(Object.entries(rest).filter(([key]) => !OWN.includes(key))),
@@ -92,7 +92,7 @@ export function readEffects(folder) {
         .sort()
   need(dirs.length, folder + ' holds no races')
   const cells = dirs.map(readCell)
-  for (const key of ['commit', 'plan', 'courses', 'settings']) same(cells, key)
+  for (const key of ['commit', 'plan', 'settings']) same(cells, key)
 
   // Feature, ruleset, pacing and course -> the differences of its seeds, for each kind of arm.
   const groups = new Map()
@@ -107,13 +107,15 @@ export function readEffects(folder) {
         whole: new Map(),
         split: new Map(),
       })
-    const seeds = groups.get(key)[kind]
-    need(!seeds.has(seed), `seed ${seed} was raced twice for ${key}`)
-    seeds.set(seed, difference)
+    groups.get(key)[kind].set(seed, difference)
   }
+  const raced = new Set()
   for (const cell of cells)
     for (const { course, rows } of cell.heats)
       for (const row of rows) {
+        const heat = `rules ${cell.rules}, ${cell.fps}, ${course}`
+        need(!raced.has(heat + row.seed), `seed ${row.seed} was raced twice for ${heat}`)
+        raced.add(heat + row.seed)
         for (const feature of cell.ablate) {
           need(row.mind && row[feature], `${cell.dir} lacks ${feature} on ${course}, seed ${row.seed}`)
           add(cell, course, feature, 'whole', row.seed, wholeDifference(row.mind, row[feature]))
@@ -128,8 +130,10 @@ export function readEffects(folder) {
     const rows = [...seeds].sort(([a], [b]) => a - b).map(([, difference]) => difference)
     return Object.fromEntries(MEASURES.map(({ name }) => [name, estimate(rows.map((r) => r[name]))]))
   }
-  const { commit, plan, settings, courses } = cells[0]
-  const order = { fps: ['unpaced', '60', '30'], course: courses.split(',') }
+  const { commit, plan, settings } = cells[0]
+  // Courses in the order the cells give them.
+  const courses = [...new Set(cells.flatMap((cell) => cell.heats.map(({ course }) => course)))]
+  const order = { fps: ['unpaced', '60', '30'], course: courses }
   const effects = [...groups.values()]
     .map((g) => ({ ...g, whole: over(g.whole), split: over(g.split) }))
     .sort(
