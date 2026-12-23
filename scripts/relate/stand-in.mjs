@@ -1,6 +1,7 @@
-// Where a rider's rows of known trunks and fork entrances come from while no statement returns them
-// (`trunks` and `entry` of openMinds): plain JavaScript in place of the rider's graph, for headless
-// comparisons only. A source is made per heat.
+// Rows of known trunks and fork entrances from outside a rider's graph (`trunks` and `entry` of
+// openMinds): plain JavaScript in its place, for headless comparisons only. The trunks were raced this
+// way before the graph gave them, and tests/minds-equal.test.js holds the two to the same heats. No
+// statement gives the entrances. A source is made per heat.
 import { passMargin } from '../../src/heat.js'
 import { HORIZON } from '../../src/relate/think.js'
 import { VIEW, strikeOf } from '../../src/rivals/perceive.js'
@@ -27,6 +28,9 @@ export const TEACH = ['falls', 'strikes']
 // How a row was learned, the surest first. A row keeps the surest it has had.
 export const SOURCES = ['crashed', 'saw', 'mark', 'told']
 
+// To the millimetre or millisecond, as perceive() reports a strike and the graph keeps it.
+const round = (v) => Math.round(v * 1000) / 1000
+
 // perceive()'s rule for an event, for a rider on the piste at `at`: { d, line }.
 const inView = (at, d, behind = VIEW.behind) => !at.line && d - at.d <= VIEW.ahead && at.d - d <= behind
 
@@ -36,14 +40,25 @@ const inView = (at, d, behind = VIEW.behind) => !at.line && d - at.d <= VIEW.ahe
 // readable on the turn that perceives it, to show what the wait costs. What is told is always there to
 // be read on the turn itself.
 // read: false keeps the store and returns nothing from it.
-export function trunkMemory(heat, { read = true, knows = 'saw', teach = 'falls', late = true } = {}) {
+// The rows are those the rider's graph gives, but for the graph's own names of a trunk and a heat.
+// asRaced: true gives them as the experiments before the graph had them: unrounded, in the order they were
+// learned, with the time of the fall in place of the strike's, a mark that names its rider, at most as
+// many falls from one look as perceive() reports, a trunk placed by the first of its strikes that this
+// store took up and not the earliest, the first trunk within reach of a strike and not the nearest, and
+// rows for a rider on a fork, whose graph is not asked for any there.
+export function trunkMemory(
+  heat,
+  { read = true, knows = 'saw', teach = 'falls', late = true, asRaced = false } = {},
+) {
   if (!KNOWS.includes(knows)) throw new Error('a rider knows trunks by one of ' + KNOWS)
   if (!TEACH.includes(teach)) throw new Error('trunks are taught by one of ' + TEACH)
   const reaches = (level) => KNOWS.indexOf(knows) >= KNOWS.indexOf(level)
   const stores = new Map()
   const of = (rider) => stores.get(rider.id) ?? stores.set(rider.id, []).get(rider.id)
-  // By row: the strikes it stands for, how many events the heat had when the rider learned it, and the
-  // first turn it was there to read, as { d, tick }: where the rider was and when the turn read it.
+  const exact = asRaced ? (v) => v : round
+  // By row: the strikes it stands for, what the rider knows of each, how many events the heat had when the
+  // rider learned it, and the first turn it was there to read, as { d, tick }: where the rider was and
+  // when the turn read it.
   const about = new Map()
 
   // The strike an event teaches: { strike, rider, t } with who struck and when, or null.
@@ -54,26 +69,45 @@ export function trunkMemory(heat, { read = true, knows = 'saw', teach = 'falls',
         : e.kind === 'fall' && e.cause === 'tree' && strikeOf(heat.events, e)
     return strike && strike.line === -1 ? { strike, rider: e.rider, t: e.t } : null
   }
+  // The row a strike belongs to: the one that has it, or the nearest trunk within reach.
+  function rowOf(rider, seq, d, x) {
+    const rows = of(rider)
+    const near = rows.filter((r) => Math.abs(r.d - d) < SAME.along && Math.abs(r.x - x) < SAME.across)
+    if (asRaced) return near[0]
+    const off = (r) => (r.d - d) ** 2 + (r.x - x) ** 2
+    return rows.find((r) => about.get(r).strikes.has(seq)) ?? near.sort((a, b) => off(a) - off(b))[0]
+  }
+  const surer = (a, b) => SOURCES.indexOf(a) < SOURCES.indexOf(b)
   function learn(rider, { strike, rider: who, t }, source) {
-    const known = of(rider).find(
-      (r) => Math.abs(r.d - strike.d) < SAME.along && Math.abs(r.x - strike.ax) < SAME.across,
-    )
-    if (!known) {
-      const row = { d: strike.d, x: strike.ax, hits: 1, source, rider: who, t }
+    const { seq } = strike
+    const [d, x] = [exact(strike.d), exact(strike.ax)]
+    let row = rowOf(rider, seq, d, x)
+    if (!row) {
+      row = { d, x, hits: 0, source, rider: who, t }
       of(rider).push(row)
-      about.set(row, { strikes: new Set([strike.seq]), since: heat.events.length, read: null })
-      return
+      about.set(row, { strikes: new Set(), known: new Map(), since: heat.events.length, read: null })
     }
-    const { strikes } = about.get(known)
-    if (!strikes.has(strike.seq)) known.hits++
-    strikes.add(strike.seq)
-    if (SOURCES.indexOf(source) < SOURCES.indexOf(known.source)) known.source = source
+    const { strikes, known } = about.get(row)
+    if (!strikes.has(seq)) row.hits++
+    strikes.add(seq)
+    if (surer(source, row.source)) row.source = source
+    if (asRaced) return
+    if (!known.has(seq) || surer(source, known.get(seq).how)) {
+      const scar = source === 'mark'
+      known.set(seq, { how: source, rider: scar ? null : who, t: scar ? null : round(strike.t), seq })
+    }
+    // Why the rider would go round it: the surest way it knows, then the earliest strike.
+    row.why = [...known.values()].sort((a, b) =>
+      surer(a.how, b.how) ? -1 : surer(b.how, a.how) ? 1 : a.seq - b.seq,
+    )[0]
+    row.rider = row.why.rider
+    row.t = row.why.t
   }
 
   // Every lesson of the heat so far, in order, for the marks and for what is told.
   const lessons = []
   let taken = 0
-  function lookAround(rider, at, next) {
+  function lookAround(rider, at, next, take = (it, source) => learn(rider, it, source)) {
     for (; taken < heat.events.length; taken++) {
       const it = lesson(heat.events[taken])
       if (it) lessons.push({ ...it, seq: taken })
@@ -82,8 +116,8 @@ export function trunkMemory(heat, { read = true, knows = 'saw', teach = 'falls',
       // What happened after the turn began waits for the next.
       if (it.seq >= next) break
       const own = it.rider === rider.id
-      if (knows === 'heard') learn(rider, it, own ? 'crashed' : 'told')
-      else if (inView(at, it.strike.d, 0)) learn(rider, it, own ? 'crashed' : 'mark')
+      if (knows === 'heard') take(it, own ? 'crashed' : 'told')
+      else if (inView(at, it.strike.d, 0)) take(it, own ? 'crashed' : 'mark')
     }
   }
 
@@ -110,13 +144,25 @@ export function trunkMemory(heat, { read = true, knows = 'saw', teach = 'falls',
       else if (teach === 'strikes' && reaches('saw') && e.kind === 'tree' && inView(at, e.d)) add(e, 'saw')
     }
     // Its fall can come into view when the strike did not.
-    if (reaches('saw'))
-      for (const { seq, rider: who } of seen) if (who !== rider.id) add(heat.events[seq], 'saw', 'falls')
+    const inSight = asRaced ? seen.map((e) => heat.events[e.seq]) : fallsInView(at, from, to)
+    if (reaches('saw')) for (const e of inSight) if (e.rider !== rider.id) add(e, 'saw', 'falls')
     if (reaches('down'))
       for (const r of riders) if (r.down === 'tree' && r.d >= at.d) add(treeFallOf(r.id, to), 'saw', 'falls')
-    for (const it of taught.sort((a, b) => a.seq - b.seq)) learn(rider, it, it.source)
-    if (knows === 'marks') lookAround(rider, at, to)
+    if (asRaced) {
+      for (const it of taught.sort((a, b) => a.seq - b.seq)) learn(rider, it, it.source)
+      if (knows === 'marks') lookAround(rider, at, to)
+      return
+    }
+    // One look, whatever it was that told of each strike: the earliest strike at a trunk gives its place.
+    if (knows === 'marks') lookAround(rider, at, to, (it, source) => taught.push({ ...it, source }))
+    for (const it of taught.sort((a, b) => a.strike.seq - b.strike.seq)) learn(rider, it, it.source)
   }
+  // The falls of a turn that perceive() finds in view, however many: on the rider's own snow.
+  const fallsInView = ({ d, line }, from, to) =>
+    heat.events
+      .slice(from, to)
+      .filter((e) => e.kind === 'fall' && e.line === (line ? line.i : -1))
+      .filter((e) => e.d - d <= VIEW.ahead && d - e.d <= VIEW.behind)
 
   return {
     observe(rider, witnessed) {
@@ -127,7 +173,9 @@ export function trunkMemory(heat, { read = true, knows = 'saw', teach = 'falls',
     rows(rider, at, witnessed) {
       if (knows === 'heard') lookAround(rider, at, at.next ?? heat.events.length)
       if (!late) perceived(rider, witnessed)
-      const ahead = of(rider).filter((r) => r.d > at.d && r.d - at.d <= HORIZON)
+      let ahead = of(rider).filter((r) => r.d > at.d && r.d - at.d <= HORIZON)
+      // A rider on a fork does not ask its graph for the trunks of the piste.
+      if (!asRaced) ahead = at.line ? [] : ahead.sort((a, b) => a.d - b.d || a.x - b.x)
       for (const r of ahead) about.get(r).read ??= { d: at.d, tick: heat.ticks }
       return read ? ahead : []
     },
@@ -135,7 +183,12 @@ export function trunkMemory(heat, { read = true, knows = 'saw', teach = 'falls',
     // for, the number of events before it was learned and the first turn that read it, or null. With
     // read: false the rows no rider got, and the turn that would have read each.
     learned: () =>
-      [...stores].flatMap(([id, rows]) => rows.map((row) => ({ knower: id, ...row, ...about.get(row) }))),
+      [...stores].flatMap(([id, rows]) =>
+        rows.map((row) => {
+          const { strikes, since, read } = about.get(row)
+          return { knower: id, ...row, strikes, since, read }
+        }),
+      ),
   }
 }
 

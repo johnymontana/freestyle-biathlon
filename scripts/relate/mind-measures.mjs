@@ -3,6 +3,7 @@ import { stationAt } from '../../src/relate/lattice.js'
 import { laneAt } from '../../src/relate/senses.js'
 import { LAG } from '../../src/relate/minds.js'
 import { HOLDS } from '../../src/rivals/holds.js'
+import { mind as mindView } from '../../src/relate/statements/graph-view.js'
 import { SOURCES, strikeOf } from './stand-in.mjs'
 
 // Observe only the headless brains. Count each logged turn at most once, even if a
@@ -149,13 +150,90 @@ export function inForce({ d, tick }, path) {
   return { tick: from, d: path[from - 1] ?? path.at(-1) }
 }
 
+// The bounds of graph.mind (src/relate/statements/graph-view.js): the stations of one view and the most
+// trunks, strikes and relationships in it.
+const SEEN = { stations: 8, trunks: 6, strikes: 11, edges: 300 }
+
+// The trunks a rider's graph holds, read with the statement the graph view draws them with, one view after
+// another down the course, once the heat is over. A view that reaches a bound could be hiding something, so
+// it throws and does not undercount. rider: { id, mind } of minds() in src/relate/minds.js.
+// -> [{ d, x, source, at, strikes }] by distance: the surest way it knew the trunk, the heat clock of
+// the turn that first perceived it, and the event numbers of the strikes there.
+export async function trunksIn(engine, { id, mind }) {
+  const trunks = []
+  for (let s = 0; s < mind.stations; s += SEEN.stations) {
+    // No map cell has a number below zero, so the view leaves those out.
+    const [row] = (await engine.call(mind.handle, mindView, { s, first: -2, last: -1 })) ?? []
+    if (!row) throw new Error(`the graph of ${id} could not be read`)
+    const having = (label) => row.nodes.filter((n) => n.labels.includes(label))
+    const [places, strikes] = [having('Trunk'), new Map(having('Strike').map((n) => [n.id, n.properties]))]
+    if (places.length >= SEEN.trunks || strikes.size >= SEEN.strikes || row.edges.length >= SEEN.edges)
+      throw new Error(`more in the graph of ${id} at station ${s} than one view shows`)
+    const learned = new Map(
+      row.edges.filter((e) => e.type === 'LEARNED').map((e) => [e.end_node, e.properties]),
+    )
+    for (const place of places) {
+      const there = row.edges
+        .filter((e) => e.type === 'AT' && e.end_node === place.id)
+        .map((e) => e.start_node)
+      const knew = there.map((k) => learned.get(k))
+      const { d, x } = place.properties
+      trunks.push({
+        d,
+        x,
+        source: SOURCES.find((how) => knew.some((k) => k.how === how)),
+        at: Math.min(...knew.map((k) => k.t)),
+        strikes: new Set(there.map((k) => strikes.get(k).seq).sort((a, b) => a - b)),
+      })
+    }
+  }
+  return trunks.sort((a, b) => a.d - b.d || a.x - b.x)
+}
+
+// The decisions of a heat's riders to go round a tree, from its log of intents: one for each hold for a
+// trunk, with t the heat clock when an intent first carried it, tick that tick and how the rider knew
+// of the tree. A decision is no turn of the skis: a rider that would pass clear anyway is left alone. It
+// is a diagnostic, and no evidence of an effect.
+export function decisions(intents) {
+  const taken = new Map()
+  for (const { rider, t, tick, holds = [] } of intents)
+    for (const { kind, d, x, cause } of holds) {
+      const key = [rider, d, x].join()
+      if (kind === 'avoid' && !taken.has(key))
+        taken.set(key, { rider, d, x, how: cause?.how ?? null, t, tick })
+    }
+  return [...taken.values()]
+}
+
+// What treeFalls() takes as learned, for riders that learned from their own graphs. known: by rider id,
+// the trunks of trunksIn(). since is the first event after the turn that perceived the trunk, and force
+// where the rider was as it took up the hold for it, or null: a rider that never did may still have had
+// the row, on a turn that began after the trunk was behind it.
+export function learnedFrom(known, { events, intents }, places) {
+  const holds = new Map(decisions(intents).map((h) => [[h.rider, h.d, h.x].join(), h]))
+  return Object.entries(known).flatMap(([knower, trunks]) =>
+    trunks.map(({ at, ...trunk }) => {
+      const after = events.findIndex((e) => e.t > at)
+      const held = holds.get([knower, trunk.d, trunk.x].join())
+      const path = places[knower]
+      return {
+        knower,
+        ...trunk,
+        since: after < 0 ? events.length : after,
+        force: held ? { tick: held.tick, d: path[held.tick - 1] ?? path.at(-1) } : null,
+      }
+    }),
+  )
+}
+
 // Falls at a tree, and those among them at a trunk that some rider, the same one included, had struck
 // earlier in the heat. trees: the lattice's, whose nearest trunk on the same snow is the one struck.
-// learned: the rows a mind's stand-in stored (learned() in ./stand-in.mjs), null for riders without one.
+// learned: the trunks the riders knew, from their graphs (learnedFrom() above) or a stand-in's store
+// (learned() in ./stand-in.mjs), null for riders that learn of none.
 // places: lineObserver()'s, without which the two measures of notice are null too.
 //   knownTreeFalls  tree falls at a trunk the falling rider had a row for before it struck, however late
 //                   it learned it. What is left of repeatTreeFalls are riders that did not know. In the
-//                   trunks arm the rows are kept but no rider gets them, so there these three count what
+//                   candidate’s trunks arm the rows are kept but no rider gets them, so there these three count what
 //                   the rider would have known.
 //   knownInTimeTreeFalls  those where the row was in force before the trunk came within HOLDS.before, so
 //                   the rider had the whole of its dodge. Only these say it knew and hit the trunk anyway.
@@ -188,7 +266,13 @@ export function treeFalls(events, trees, learned = null, places = null) {
   const rowsFor = (e) =>
     known.filter((r) => r.knower === e.rider && r.since <= e.seq && r.trunk === trunkAt(e))
   const notice = (e, rows) =>
-    Math.max(0, ...rows.filter((r) => r.read).map((r) => e.d - inForce(r.read, places[e.rider]).d))
+    Math.max(
+      0,
+      ...rows
+        .map((r) => r.force ?? (r.read && inForce(r.read, places[e.rider])))
+        .filter(Boolean)
+        .map(({ d }) => e.d - d),
+    )
   const falls = known && strikes.map((e) => [e, rowsFor(e)]).filter(([, rows]) => rows.length)
   const notices = falls && places ? falls.map(([e, rows]) => notice(e, rows)) : null
   return {

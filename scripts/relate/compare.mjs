@@ -2,20 +2,34 @@
 // once on policy v2 or v3 and once with a relate each (policy mind), with the measures #63 asks for.
 //   node scripts/relate/compare.mjs [--courses logan-pass,rising-wolf,lake-mcdonald] [--seeds 100]
 //     [--workers 1] [--riders 8] [--rules 2|3] [--difficulty normal|none] [--senses on|off] [--map on|off] [--json]
-//     [--candidate on|off] [--seed-start 1] [--fps unpaced|60|30] [--ablate map,knowledge,payoffs,what-if,placebo]
-//     [--split map,knowledge,payoffs,what-if,placebo] [--learning off] [--save-baseline FILE | --baseline FILE]
+//     [--mind built|present | --candidate on] [--knows none|own|saw|down|marks] [--teach falls|strikes]
+//     [--seed-start 1] [--fps unpaced|60|30] [--ablate trunks,knows-marks,teach-falls,present,placebo]
+//     [--split trunks,knows-marks,teach-falls,placebo] [--learning off] [--save-baseline FILE | --baseline FILE]
 // --fps draws at that rate with the game's budgets. As in the game, the race worker's time costs no
 // frame, so a paced heat repeats exactly too.
-// --ablate knowledge keeps public prices. placebo switches nothing off and gives the minds other random
-// draws: what it changes is chance. repeat reruns the full mind and must change nothing.
+// The mind column is the mind the game opens by default (built): a rider goes round a tree its own graph
+// says was struck, and nothing else on its map steers it. --knows says how a rider comes to know a struck
+// tree (saw) and --teach whether a strike must end in a fall to teach (strikes). They hold for the mind
+// column and for every arm that does not set them itself.
+// --ablate races each named arm beside it, the mind column with one thing changed: trunks learns of no
+// tree, knows-own, knows-saw, knows-down, knows-marks, teach-falls and teach-strikes set how it learns,
+// and present is the mind before this one, which steered by its map, its snow, its trials of shortcuts and
+// what its tactics earned. An arm equal to the mind column as flagged is refused.
+// placebo switches nothing off and gives the minds other random draws: what it changes is chance. repeat
+// reruns the mind and must change nothing.
+// --mind present puts that earlier mind in the mind column. Only then does --ablate or --split take
+// map, knowledge (which keeps public prices), payoffs and what-if: each switches off a part that the
+// built mind leaves off already.
 // --seed-list 5,2,8 replaces --seed-start and --seeds and preserves that order.
-// --ablate re-races each named decision off, keeping all other decisions on.
 // --ablate map keeps the private graph for shortcut trials. Use --save-baseline to
-// reuse the v2 and normal mind heats later with --baseline and a new --ablate.
+// reuse the v2 and mind heats later with --baseline and a new --ablate. A baseline is only taken for the
+// same mind, learning in the same way.
 // --candidate on makes the mind column the candidate of ./comparison-plan.mjs, with its trunks and fork
 // entrances from ./stand-in.mjs, and allows --ablate trunks,entry,hazards,present: the candidate with
-// one change each, present being the mind as it is without the flag.
-// The candidate takes five more flags, for the mind column and every arm that does not set them itself:
+// one change each, present being the mind of --mind present. The candidate is the stand-in the first
+// experiments raced, kept so that their heats can be raced again. The built mind has the same rows from its
+// graph but for rounding (tests/minds-equal.test.js), and lines up for no fork.
+// The candidate takes five flags, for the mind column and every arm that does not set them itself:
 //   --knows own|saw|down|marks|heard   how a rider comes to know a struck trunk (saw)
 //   --teach falls|strikes              whether a strike must end in a fall to teach (falls)
 //   --payoffs on|off                   whether it acts on learned payoffs (on)
@@ -25,19 +39,22 @@
 // and the arms knows-<level>, teach-falls, teach-strikes, late-on, late-off, entry-all, entry-clear,
 // entry-chase and entry-off, each the candidate with that one thing set. The arm entry is entry-off. An
 // arm equal to the candidate as flagged is refused. A rider is past what it struck itself, so knows-own
-// races the same heats as trunks: leave it out of plans. present always acts on payoffs, so under
-// --payoffs off it changes that too.
-// trunksKnown counts rows learned, linedUp the riders given an entrance and startFalls the falls in the
+// races the same heats as trunks: leave it out of plans. present always acts on payoffs and tries
+// shortcuts, so under --payoffs off it changes that too.
+// trunksKnown counts trunks learned, from the riders' graphs or the stand-in's store, n/a for a mind that
+// learns of none, linedUp the riders given an entrance and startFalls the falls in the
 // first 100 m. They are diagnostics, and no evidence of an effect. So are two fields of each heat in a
 // saved baseline, null without entrances: linedUpAt, who was first given which entrance and where, and
 // asked, how many pairs of rider and entrance had a turn inside its row. finishes there is every rider's
-// finish time. knownTreeFalls counts knowledge that came too late to use: read it with
+// finish time. decided, null for a mind that does not learn from its graph, has one entry for each hold a
+// rider took for a tree: who, how far down the course, how it knew, and the heat clock when an intent first
+// carried it. It is a decision and no turn of the skis, and a diagnostic too. knownTreeFalls counts knowledge that came too late to use: read it with
 // knownInTimeTreeFalls and knownNoticeMean.
 // --learning on requires cross-heat recall. Each arm has its own serial session
 // across courses and seeds in the order requested. Add learning to --ablate to
 // compare it with fresh minds in every heat.
-// --split races two more heats a seed for each named decision. Half the minds have it and half have
-// it off, then the halves swap (split-field.mjs). Read both kinds of arm with effects.mjs.
+// --split races two more heats a seed for each named arm. Half the minds have the mind column's setting
+// and half the arm's, then the halves swap (split-field.mjs). Read both kinds of arm with effects.mjs.
 // --senses off races the minds without the course's world relate, so they see no snow.
 // --map off keeps sightings and learned tactics but omits the private routes.
 // --rules 3 races the graded range, where both sides shoot as policy v3 and the first races v3 (#328).
@@ -46,14 +63,24 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { setImmediate } from 'node:timers/promises'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
-import { CANDIDATE_FLAGS, baselineKey, comparisonArms, seedList, splitArms } from './comparison-plan.mjs'
+import {
+  BUILT_FLAGS,
+  CANDIDATE_FLAGS,
+  baselineKey,
+  comparisonArms,
+  seedList,
+  splitArms,
+} from './comparison-plan.mjs'
 import { SOURCES } from './stand-in.mjs'
 import {
+  decisions,
   finishTimes,
+  learnedFrom,
   lineObserver,
   pairedMoves,
   startFalls,
   treeFalls,
+  trunksIn,
   watchMoves,
   moveSummary,
 } from './mind-measures.mjs'
@@ -87,6 +114,7 @@ const { values } = parseArgs({
     fps: { type: 'string', default: 'unpaced' },
     learning: { type: 'string', default: 'off' },
     candidate: { type: 'string', default: 'off' },
+    mind: { type: 'string' },
     knows: { type: 'string' },
     teach: { type: 'string' },
     payoffs: { type: 'string' },
@@ -115,7 +143,8 @@ const sd = (xs) => {
 const round = (v, n = 1000) => (v === null ? null : Math.round(v * n) / n)
 
 // The measures of one raced heat.
-function measure(course, heat, lines, quality, lattice, { memory, entry } = {}) {
+function measure(course, heat, lines, quality, lattice, { memory, entry, known } = {}) {
+  const learned = known ? learnedFrom(known, heat, lines.places) : memory?.learned()
   const times = heat.riders.map((r) => r.finishedAt).filter((t) => t !== null)
   const scores = heat.riders.map((r) => r.race.score)
   const mistakes = heat.events.filter((e) => e.kind === 'fall' || e.kind === 'miss')
@@ -145,7 +174,7 @@ function measure(course, heat, lines, quality, lattice, { memory, entry } = {}) 
     winner: heat.standings()[0].id,
     falls: falls.length,
     fallsByCause: Object.groupBy(falls, (e) => e.cause ?? 'unknown'),
-    ...treeFalls(heat.events, lattice.trees, memory?.learned(), lines.places),
+    ...treeFalls(heat.events, lattice.trees, learned, lines.places),
     startFalls: startFalls(heat.events),
     linedUp: entry?.linedUp().length ?? 0,
     meanFinish: mean(times),
@@ -153,6 +182,9 @@ function measure(course, heat, lines, quality, lattice, { memory, entry } = {}) 
     linedUpAt: entry?.linedUpAt() ?? null,
     asked: entry?.asked() ?? null,
     finishes: finishTimes(heat.riders),
+    decided: known
+      ? decisions(heat.intents).map(({ rider, d, how, t }) => ({ rider, d, how, t: round(t) }))
+      : null,
   }
 }
 
@@ -202,6 +234,17 @@ function summary(heats) {
   return out
 }
 
+// The mind column in words, read off the options it is opened with, so that it says what is raced.
+function described() {
+  const { mind } = arms
+  const said = (keys) => keys.map((key) => `${key} ${mind[key] === false ? 'off' : 'on'}`)
+  const parts = said(['routes', 'hazards', 'veto', 'trials', 'payoffs'])
+  if (values.candidate === 'on')
+    return `candidate on (knows ${values.knows}, teach ${values.teach}, late ${values.late}, entry ${values.entry}, ${parts.join(', ')})`
+  const learns = values.mind === 'built' ? [`knows ${mind.knows}`, `teach ${mind.teach}`] : ['knows none']
+  return `mind ${values.mind} (${[...learns, ...parts].join(', ')})`
+}
+
 // The policy without minds: v2, or v3 under the graded range, as the game races it (#328).
 const RULE_POLICY = rulesetOf(values.rules).range === 2 ? 'v3' : 'v2'
 const settings = (seed) => ({
@@ -244,6 +287,15 @@ async function raceField(course, seed, engine, world, lattice, arm, also = () =>
     ...arm,
     trunks: arm.trunks && ((heat) => (sources.memory = arm.trunks(heat))),
     entry: arm.entry && ((heat) => (sources.entry = arm.entry(heat))),
+    // What riders learned from their own graphs is read from those, once the heat is over.
+    ...(!arm.trunks &&
+      !arm.perRider &&
+      arm.knows !== 'none' && {
+        async onDone(field) {
+          sources.known = {}
+          for (const rider of field.minds()) sources.known[rider.id] = await trunksIn(engine, rider)
+        },
+      }),
     fps: values.fps,
     lines: setup.lines,
     brains: entries.brains,
@@ -298,11 +350,12 @@ for (const key of ['senses', 'map', 'learning', 'candidate'])
   if (!['on', 'off'].includes(values[key])) throw new Error(`--${key} must be on or off`)
 if (!['unpaced', '30', '60'].includes(values.fps)) throw new Error('--fps expects unpaced, 60 or 30')
 const ids = values.courses.split(',')
+if (values.candidate === 'off') values.mind ??= 'built'
 const arms = comparisonArms(values)
-if (values.candidate === 'on')
-  for (const [flag, usual] of Object.entries(CANDIDATE_FLAGS)) values[flag] ??= usual
-const features = Object.keys(arms).filter((name) => name !== 'mind')
 const halved = splitArms(values)
+const usual = { candidate: CANDIDATE_FLAGS, built: BUILT_FLAGS, present: {} }[values.mind ?? 'candidate']
+for (const [flag, value] of Object.entries(usual)) values[flag] ??= value
+const features = Object.keys(arms).filter((name) => name !== 'mind')
 const splits = Object.keys(halved)
 const size = values.learning === 'on' ? 1 : Math.min(count, workers)
 if (values.baseline && (!(features.length + splits.length) || values['save-baseline']))
@@ -397,7 +450,7 @@ else {
   else
     for (const r of report) {
       console.log(
-        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, fps ${values.fps}, difficulty ${values.difficulty}, senses ${values.senses}, map ${values.map}, learning ${values.learning}, candidate ${values.candidate}${values.candidate === 'on' ? ` (knows ${values.knows}, teach ${values.teach}, payoffs ${values.payoffs}, late ${values.late}, entry ${values.entry})` : ''}, seeds ${values['seed-list'] ?? seeds[0] + '–' + seeds.at(-1)}\n`,
+        `## ${r.course}: ${r.seeds} seeds, ${values.riders} riders, rules ${values.rules}, fps ${values.fps}, difficulty ${values.difficulty}, senses ${values.senses}, map ${values.map}, learning ${values.learning}, ${described()}, seeds ${values['seed-list'] ?? seeds[0] + '–' + seeds.at(-1)}\n`,
       )
       const flat = (s) => ({
         ...s,

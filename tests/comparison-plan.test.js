@@ -4,9 +4,18 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { baselineKey, comparisonArms, seedList } from '../scripts/relate/comparison-plan.mjs'
+import {
+  BUILT_FLAGS,
+  PRESENT,
+  baselineKey,
+  comparisonArms,
+  seedList,
+  splitArms,
+} from '../scripts/relate/comparison-plan.mjs'
 import { PLAN as EXPERIMENT } from '../scripts/relate/experiment-plan.mjs'
 import { LEDGER, PLAN } from '../scripts/relate/measure-plan.mjs'
+import { trunkMemory } from '../scripts/relate/stand-in.mjs'
+import { PRESENT as NAMED } from './present-mind.js'
 
 test('comparison ranges and explicit lists preserve their declared order without duplicate seeds', () => {
   assert.deepEqual(
@@ -40,6 +49,147 @@ test('each paired comparison removes only its named decision and keeps its own l
   assert.throws(() => comparisonArms({ ...plan, ablate: 'unknown' }), /distinct names/)
 })
 
+// Every option of the mind that a comparison's arm can depend on.
+const BUILT = {
+  ...{ map: true, learning: null, routes: false, hazards: false, veto: false, trials: false, payoffs: false },
+  ...{ knows: 'saw', teach: 'strikes', trunks: null, entry: null },
+}
+const built = (over) => comparisonArms({ learning: 'off', map: 'on', mind: 'built', ...over })
+
+test('the mind column is the built mind, and each arm around it changes one thing', () => {
+  const ablate = 'trunks,knows-own,knows-down,knows-marks,teach-falls,present,repeat,placebo'
+  const { mind, placebo, ...arms } = built({ ablate })
+  assert.deepEqual(mind, BUILT)
+  assert.deepEqual(placebo, { ...BUILT, luck: placebo.luck })
+  assert.ok(placebo.luck)
+  assert.deepEqual(arms, {
+    trunks: { ...BUILT, knows: 'none' },
+    'knows-own': { ...BUILT, knows: 'own' },
+    'knows-down': { ...BUILT, knows: 'down' },
+    'knows-marks': { ...BUILT, knows: 'marks' },
+    'teach-falls': { ...BUILT, teach: 'falls' },
+    present: { ...BUILT, ...PRESENT },
+    repeat: BUILT,
+  })
+  assert.deepEqual(PRESENT, NAMED)
+
+  // The flags hold for every arm that does not set them itself.
+  const flagged = built({ knows: 'marks', teach: 'falls', ablate: 'trunks,knows-saw,teach-strikes' })
+  assert.deepEqual(flagged, {
+    mind: { ...BUILT, knows: 'marks', teach: 'falls' },
+    trunks: { ...BUILT, knows: 'none', teach: 'falls' },
+    'knows-saw': { ...BUILT, knows: 'saw', teach: 'falls' },
+    'teach-strikes': { ...BUILT, knows: 'marks', teach: 'strikes' },
+  })
+  assert.equal(built({ knows: 'none' }).mind.knows, 'none')
+})
+
+test('an arm that would race the built mind twice is refused, and says why', () => {
+  const twice = /race the same heats twice/
+  for (const [ablate, over] of [
+    ['knows-saw', {}],
+    ['teach-strikes', {}],
+    ['knows-marks', { knows: 'marks' }],
+    ['teach-falls', { teach: 'falls' }],
+    ['trunks', { knows: 'none' }],
+    // A rider is past every tree it struck itself.
+    ['trunks', { knows: 'own' }],
+    ['knows-own', { knows: 'none' }],
+    ['teach-falls', { knows: 'own' }],
+    ['teach-falls', { knows: 'none' }],
+  ])
+    assert.throws(() => built({ ...over, ablate }), twice, ablate)
+  // These switch off what the built mind leaves off.
+  for (const name of ['map', 'knowledge', 'payoffs', 'what-if']) {
+    assert.throws(() => built({ ablate: name }), /twice: .* is off by default now.*--mind present/, name)
+    assert.throws(
+      () => splitArms({ learning: 'off', map: 'on', mind: 'built', split: name }),
+      /--split .*twice: .* is off by default now/,
+      name,
+    )
+  }
+  for (const ablate of ['entry', 'hazards', 'late-off', 'entry-all', 'knows-heard'])
+    assert.throws(() => built({ ablate }), /requires --candidate on/, ablate)
+  for (const over of [{ payoffs: 'off' }, { late: 'on' }, { entry: 'off' }])
+    assert.throws(() => built(over), /requires --candidate on/)
+  assert.throws(() => built({ knows: 'heard' }), /--knows must be one of none,own,saw,down,marks/)
+  assert.throws(() => built({ teach: 'x' }), /--teach must be one of falls,strikes/)
+  assert.throws(() => built({ mind: 'old' }), /--mind must be one of built,present/)
+  assert.throws(() => built({ candidate: 'on' }), /--mind cannot be used with --candidate on/)
+  assert.throws(() => built({ map: 'off', ablate: 'present' }), /present requires --map on/)
+})
+
+test('the present mind takes the arms that switch off its parts, and none of the built mind’s', () => {
+  const base = { mind: 'present' }
+  const was = { ...BUILT, ...PRESENT }
+  delete was.teach
+  assert.deepEqual(built({ ...base, ablate: 'map,knowledge,payoffs,what-if' }), {
+    mind: was,
+    map: { ...was, routes: false },
+    knowledge: { ...was, map: 'blind' },
+    payoffs: { ...was, payoffs: false },
+    'what-if': { ...was, trials: false },
+  })
+  for (const ablate of ['trunks', 'knows-marks', 'teach-falls', 'present'])
+    assert.throws(() => built({ ...base, ablate }), /requires --mind built/, ablate)
+  assert.throws(() => built({ ...base, knows: 'saw' }), /a setting of the built mind/)
+})
+
+test('half a field can learn of trees in another way than the other half', () => {
+  const split = (names, over) =>
+    splitArms({ learning: 'off', map: 'on', mind: 'built', split: names, ...over })
+  assert.deepEqual(split('trunks,knows-marks,teach-falls'), {
+    trunks: { knows: 'none' },
+    'knows-marks': { knows: 'marks' },
+    'teach-falls': { teach: 'falls' },
+  })
+  assert.throws(() => split('knows-saw'), /race the same heats twice/)
+  assert.throws(() => split('present'), /--split expects distinct names/)
+  assert.throws(() => split('trunks', { mind: 'present' }), /--split expects distinct names/)
+  assert.throws(() => split('trunks', { mind: undefined, candidate: 'on' }), /--split expects distinct names/)
+})
+
+test('every arm names what it races, so the candidate acts on payoffs exactly when its flag says so', () => {
+  const plan = { learning: 'off', map: 'on', candidate: 'on' }
+  const ablate = 'trunks,entry,hazards,knows-marks,present'
+  for (const payoffs of [undefined, 'on', 'off']) {
+    const { present, ...arms } = comparisonArms({ ...plan, ...(payoffs && { payoffs }), ablate })
+    for (const [name, arm] of Object.entries(arms)) {
+      assert.equal(arm.payoffs, payoffs !== 'off', name)
+      assert.equal(arm.trials, false, name)
+      assert.equal(arm.knows, 'none', name)
+    }
+    assert.deepEqual(present, { map: true, learning: null, ...PRESENT, trunks: null, entry: null })
+  }
+})
+
+test('the stand-in of a comparison gives its rows as the first experiments raced them', () => {
+  const events = [{ seq: 0, kind: 'tree', rider: 'b', d: 150.00049, ax: 1.00049, line: -1, t: 3.00049 }]
+  const rowsOf = (memory) => {
+    const at = { d: 90, line: null, next: 1 }
+    memory.observe({ id: 'a' }, { from: 0, to: 1, seen: [], at, riders: [] })
+    return memory.rows({ id: 'a' }, at).map(({ d, x, t }) => [d, x, t])
+  }
+  const { mind } = comparisonArms({ learning: 'off', map: 'on', candidate: 'on', teach: 'strikes' })
+  assert.deepEqual(rowsOf(mind.trunks({ events })), [[150.00049, 1.00049, 3.00049]])
+  assert.deepEqual(rowsOf(trunkMemory({ events }, { teach: 'strikes' })), [[150, 1, 3]])
+})
+
+test('a saved baseline is only for the same mind that learns in the same way', () => {
+  const key = (over) => baselineKey({ learning: 'off', map: 'on', candidate: 'off', ...over }, [1])
+  assert.equal(key({ mind: 'built', ...BUILT_FLAGS }), key({}))
+  const others = [
+    {},
+    { candidate: 'on' },
+    // The candidate that learns as the built mind does by default is still another source of rows.
+    { candidate: 'on', ...BUILT_FLAGS },
+    { mind: 'present' },
+    ...['none', 'own', 'down', 'marks'].map((knows) => ({ knows })),
+    { teach: 'falls' },
+  ]
+  assert.equal(new Set(others.map(key)).size, others.length)
+})
+
 test('the arms around the candidate change one thing in it, and present gives back the usual mind', () => {
   const plan = { ablate: 'trunks,entry,hazards,payoffs,present', learning: 'off', map: 'on' }
   const { mind, ...arms } = comparisonArms({ ...plan, candidate: 'on' })
@@ -48,9 +198,12 @@ test('the arms around the candidate change one thing in it, and present gives ba
   const changed = (arm) => Object.keys(mind).filter((k) => arm[k] !== mind[k])
   for (const name of ['trunks', 'entry', 'hazards']) assert.deepEqual(changed(arms[name]), [name])
   assert.deepEqual(arms.payoffs, { ...mind, payoffs: false })
-  const usual = { routes: true, hazards: true, veto: true, trunks: null, entry: null }
+  const usual = {
+    ...{ routes: true, hazards: true, veto: true, trunks: null, entry: null },
+    ...{ payoffs: true, trials: true, knows: 'none' },
+  }
   assert.deepEqual(arms.present, { map: true, learning: null, ...usual })
-  for (const ablate of ['trunks', 'entry', 'hazards', 'present'])
+  for (const ablate of ['entry', 'hazards'])
     assert.throws(() => comparisonArms({ ...plan, ablate }), /requires --candidate on/)
   const key = (candidate) => baselineKey({ ...plan, candidate }, [1])
   assert.notEqual(key('on'), key('off'))
@@ -158,20 +311,14 @@ test('the candidate’s flags hold for every arm but the one that sets them, and
     assert.throws(() => comparisonArms({ ...base, ...over, ablate }), /race the same heats twice/, ablate)
   for (const [name, value] of Object.entries(flags)) {
     assert.throws(() => comparisonArms({ ...base, [name]: 'x' }), /must be one of/)
+    // The built mind has a level and a teaching of its own.
+    if (name === 'knows' || name === 'teach') continue
     assert.throws(
       () => comparisonArms({ ...base, candidate: 'off', [name]: value }),
       /requires --candidate on/,
     )
   }
-  for (const ablate of [
-    'knows-marks',
-    'knows-saw',
-    'teach-strikes',
-    'teach-falls',
-    'late-off',
-    'entry-clear',
-    'entry-chase',
-  ])
+  for (const ablate of ['knows-heard', 'late-on', 'late-off', 'entry-all', 'entry-clear', 'entry-chase'])
     assert.throws(() => comparisonArms({ ...base, candidate: 'off', ablate }), /requires --candidate on/)
 
   const key = (over) => baselineKey({ ...base, ...over }, [1])
