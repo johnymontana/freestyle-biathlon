@@ -169,6 +169,11 @@ const CONTRASTS = [
 function report(cells, { arms, summary }) {
   const out = []
   const say = (...lines) => out.push(...lines, '')
+  const effect = (view, ...rest) =>
+    effectOf(
+      view.map((c) => c.rows),
+      ...rest,
+    )
   const order = Object.keys(RULES)
   const rank = (name) => {
     const base = order.findLast((r) => name === r || name.startsWith(r + '-')) ?? name
@@ -194,12 +199,12 @@ function report(cells, { arms, summary }) {
       say(
         table(
           ['arm', ...MEASURES.map(([name]) => name)],
-          whole.map((n) => [n, ...MEASURES.map(([, m]) => show(effectOf(view, n, REFERENCE, m)))]),
+          whole.map((n) => [n, ...MEASURES.map(([, m]) => show(effect(view, n, REFERENCE, m)))]),
         ),
       )
       const share = (n, of) => {
-        const e = effectOf(view, n, REFERENCE, falls)
-        const c = effectOf(view, of, REFERENCE, falls)
+        const e = effect(view, n, REFERENCE, falls)
+        const c = effect(view, of, REFERENCE, falls)
         return e && c?.mean ? num(e.mean / c.mean) : '-'
       }
       say(
@@ -207,8 +212,8 @@ function report(cells, { arms, summary }) {
           ['arm', 'falls, seeds 1 to 50', 'falls, seeds 51 to 100', 'share of news-all', 'share of news-now'],
           whole.map((n) => [
             n,
-            show(effectOf(view, n, REFERENCE, falls, (s) => s <= 50)),
-            show(effectOf(view, n, REFERENCE, falls, (s) => s > 50)),
+            show(effect(view, n, REFERENCE, falls, (s) => s <= 50)),
+            show(effect(view, n, REFERENCE, falls, (s) => s > 50)),
             share(n, 'news-all'),
             share(n, 'news-now'),
           ]),
@@ -226,8 +231,8 @@ function report(cells, { arms, summary }) {
               [REFERENCE + ' itself', ...TRUNKS[course].map((d) => level(at(d))), level(rest)],
               ...whole.map((n) => [
                 n,
-                ...TRUNKS[course].map((d) => show(effectOf(view, n, REFERENCE, at(d)))),
-                show(effectOf(view, n, REFERENCE, rest)),
+                ...TRUNKS[course].map((d) => show(effect(view, n, REFERENCE, at(d)))),
+                show(effect(view, n, REFERENCE, rest)),
               ]),
             ],
           ),
@@ -245,7 +250,7 @@ function report(cells, { arms, summary }) {
             .map(([a, b, why]) => [
               `${a} minus ${b}`,
               why,
-              ...[0, 3, 4].map((i) => show(effectOf(view, a, b, MEASURES[i][1]))),
+              ...[0, 3, 4].map((i) => show(effect(view, a, b, MEASURES[i][1]))),
             ]),
         ),
       )
