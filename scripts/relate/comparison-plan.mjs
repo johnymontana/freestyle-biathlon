@@ -54,8 +54,12 @@ export function comparisonArms({ ablate, learning, map }) {
 
 // Accept saved v2 and all-on observations only for the same inputs and code, even in
 // a worktree with uncommitted changes. Worker count and requested ablations may differ, and so may
-// the records of what CI measured, which no heat reads.
-const RECORDS = ['scripts/relate/measure-plan.json', 'scripts/relate/held-out-blocks.json']
+// the plans and records of what CI measures, which no heat reads.
+const RECORDS = [
+  'scripts/relate/measure-plan.json',
+  'scripts/relate/experiment-plan.json',
+  'scripts/relate/held-out-blocks.json',
+]
 export function baselineKey(
   { courses, riders, rules, difficulty, senses, map, learning, fps },
   seeds,

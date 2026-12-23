@@ -14,19 +14,40 @@ const { scripts } = JSON.parse(readFileSync(root + 'package.json', 'utf8'))
 const SUITES = { unit: 'unit', coverage: 'coverage-tests' }
 const count = (suite) => jobs[SUITES[suite]].strategy.matrix.shard.length
 
+// A shard's limit in minutes, from the workflow: a number, or one number for a single shard and
+// another for the rest.
+function minutes(value, shard) {
+  if (typeof value === 'number') return value
+  const match = /^\$\{\{ matrix\.shard == (\d+) && (\d+) \|\| (\d+) \}\}$/.exec(value)
+  assert.ok(match, 'cannot read the limit ' + value)
+  const [, one, longer, usual] = match.map(Number)
+  return shard === one ? longer : usual
+}
+const limit = (suite, shard) => minutes(jobs[SUITES[suite]]['timeout-minutes'], shard)
+
 // Runs a shard's step as the workflow has it, with a pnpm that runs the package script and a node
 // that prints the test files it is given instead of testing them.
-function selected(suite, shard, bin) {
+function runStep(suite, shard, bin, env) {
   const step = jobs[SUITES[suite]].steps.find((s) => s.env?.SHARD)
   assert.equal(step.env.SHARD, '${{ matrix.shard }}/${{ strategy.job-total }}')
-  const out = execFileSync('bash', ['-e', '-c', step.run], {
+  const { LIMIT } = step.env
+  return execFileSync('bash', ['-e', '-c', step.run], {
     cwd: root,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe'],
-    env: { ...process.env, PATH: bin + ':' + process.env.PATH, SHARD: shard + '/' + count(suite) },
+    env: {
+      ...process.env,
+      PATH: bin + ':' + process.env.PATH,
+      SHARD: shard + '/' + count(suite),
+      ...(LIMIT && { LIMIT: String(minutes(LIMIT, shard)) }),
+      ...env,
+    },
   })
-  return out.split('\n').filter((line) => line.endsWith('.test.js'))
 }
+const selected = (suite, shard, bin) =>
+  runStep(suite, shard, bin)
+    .split('\n')
+    .filter((line) => line.endsWith('.test.js'))
 
 test('the CI jobs run every test file exactly once, plain and under coverage', () => {
   const bin = mkdtempSync(join(tmpdir(), 'shards-'))
@@ -69,8 +90,38 @@ test('the shards number from one, and the coverage job merges the report of each
 test('each shard is expected to finish in half its limit on a typical runner', () => {
   // Checkout, install and the upload take about 15 s.
   for (const suite in SUITES)
-    for (const { seconds } of shards(suite, count(suite)))
-      assert.ok(seconds + 15 <= jobs[SUITES[suite]]['timeout-minutes'] * 30, `${suite}: ${seconds} s`)
+    for (const [i, { seconds }] of shards(suite, count(suite)).entries())
+      assert.ok(seconds + 15 <= limit(suite, i + 1) * 30, `${suite} ${i + 1}: ${seconds} s`)
+})
+
+test('only the shard that holds the tile cache alone has more than ten minutes', () => {
+  for (const suite in SUITES)
+    for (const [i, { files }] of shards(suite, count(suite)).entries())
+      if (suite === 'coverage' && i === 0) {
+        assert.equal(limit(suite, 1), 15)
+        assert.deepEqual(files, ['tests/map-cache.test.js'])
+      } else assert.equal(limit(suite, i + 1), 10, `${suite} ${i + 1}`)
+})
+
+test('a shard warns once its tests pass half its own limit', () => {
+  const bin = mkdtempSync(join(tmpdir(), 'shards-'))
+  try {
+    for (const name of ['node', 'pnpm']) writeFileSync(join(bin, name), '#!/bin/bash\n', { mode: 0o755 })
+    for (const suite in SUITES)
+      for (const shard of jobs[SUITES[suite]].strategy.matrix.shard) {
+        const half = limit(suite, shard) * 30
+        // Bash counts on from the SECONDS it is given. The margin is for a slow machine.
+        const at = (seconds) => runStep(suite, shard, bin, { SECONDS: String(seconds) })
+        assert.doesNotMatch(at(half - 30), /::warning::/, `${suite} ${shard}`)
+        assert.match(
+          at(half + 1),
+          /::warning::Tests took \d+ s, over half the job limit/,
+          `${suite} ${shard}`,
+        )
+      }
+  } finally {
+    rmSync(bin, { recursive: true, force: true })
+  }
 })
 
 test('a file without a time is placed once, and every time belongs to a file', () => {

@@ -196,6 +196,16 @@ test('a plan holds only known fields and values', () => {
     assert.throws(() => checkLedger(bad))
 })
 
+test('a plan id cannot pass for an experiment', () => {
+  for (const id of ['exp-a', 'exp-', 'exp-example'])
+    assert.throws(
+      () => checkPlan(plan({ id }), spent),
+      /cannot start with exp-, which marks an experiment/,
+      id,
+    )
+  for (const id of ['exp', 'expo-1', 'p1-exp-a']) assert.ok(checkPlan(plan({ id }), spent), id)
+})
+
 test('a dispatched run keeps its twelve cells and refuses spent seeds', () => {
   const cells = planCells(dispatchPlan('940001', '51', spent))
   assert.equal(cells.length, 12)
