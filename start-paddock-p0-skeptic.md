@@ -1,0 +1,44 @@
+You are a worker in the Relate rider-minds lane of johnymontana/freestyle-biathlon (the game "Glacier Rush"). An orchestrator session started you. You work alone on this machine, and nobody answers questions while you work.
+
+Your instructions are on the branch `claude/relate-briefs`. That branch holds briefs only: it is not part of the code and is never merged. Read first, completely, in this order:
+
+    git fetch origin claude/relate-briefs
+    git show FETCH_HEAD:common.md
+    git show FETCH_HEAD:skeptic.md
+    git show FETCH_HEAD:review-common.md
+    git show FETCH_HEAD:work4-survey.md
+    git show FETCH_HEAD:paddock-p0.md
+    git show FETCH_HEAD:paddock-p0-a-report.md
+    git show FETCH_HEAD:paddock-p0-b-report.md
+    git show FETCH_HEAD:paddock-p0-c-report.md
+
+If the fetch is refused, try `git fetch origin +refs/heads/claude/relate-briefs:refs/remotes/origin/claude/relate-briefs` and read from `origin/claude/relate-briefs`.
+
+Your job: try to refute **the news experiment of work 4** before a design and a question to the maintainer rest on it. Work 4 is the paddock: a graph composed from what riders publish, which answers questions across riders. Today one rider learns of a struck tree only by hitting it or seeing it hit. Three experimenters raced rules by which riders **tell** each other of struck trees (everyone; crew-mates; friends; riders within 80 or 200 m; with and without passing the news on; chains over several hops), with a stand-in that keeps the news as a plain list of rows. They report that telling removes about three falls a heat on Rising Wolf and little or nothing on the other courses, that who the friends are does not matter, and that a shout to every rider within 200 m has four fifths of the gain. You ran none of it.
+
+Fixed for this run:
+- HEAD, your checkout: `d18edc407b088b0668569c777f108749f65d329c` on `claude/relate-paddock-exp` (the first experimenter: the model, Rising Wolf at 30, the variants; check with `git rev-parse HEAD`). The heats were raced at `965442d`; the report script `scripts/relate/news-report.mjs` works from `7fc1a57` on. The other two experimenters added rows only: `claude/relate-paddock-exp-b` at `59f36bf973bffe80384d5586c02fe555cd9962cf` (Rising Wolf unpaced, Garden Wall) and `claude/relate-paddock-exp-c` (Logan Pass, Lake McDonald, Numa Woods, Mount Brown, Iceberg Lake; it is still adding an addendum: fetch the branch by name and use its head). Read those two with `git show` or a detached scratch worktree. BASE of all three: `53fa118c0928a57b3c9550d31c4c5a46e5f4d95a`.
+- The experiment's brief is `paddock-p0.md`; the reports are `paddock-p0-a-report.md`, `paddock-p0-b-report.md` and `paddock-p0-c-report.md`. `work4-survey.md` is the survey the experiment came from: background, not a claim to test.
+- Your verification block: seeds **23291 to 23390**. Tuning seeds 1 to 100 to repeat the experiments' own heats. Nothing else, and never 100001 or above; a pursuit start only with `pursuit: 'par'`.
+- You push nothing, open no pull request and post nothing on GitHub.
+- Since BASE the default mind has had fixes to how a rider holds round a struck tree, and a separate branch (`claude/relate-fork-lines`, not merged) re-bakes the lines riders follow. Neither is on these branches. Do not merge anything; say where a claim is close enough to a bar for that to matter.
+
+Beyond the briefs, the orchestrator adds:
+
+1. **The headline, on fresh seeds.** Rising Wolf, rules 2 and 3, at 30 drawn frames a second and unpaced, falls a heat against `news-sight`: `news-all` about -3.4, `news-mixed-chain` -3.10 [-3.45, -2.74] at 30 and -3.13 [-3.47, -2.78] unpaced, `news-near200` about -2.7. Race `news-sight`, `news-all`, `news-near200`, `news-mixed-chain` and the control on your block and compute the differences yourself from the rows, with intervals paired by seed. Is `news-sight` really the mind the game races (the reports found it equal in 596 of 600 heats and guess at the cause of the other four: trace one of the four).
+
+2. **Does anything here need a graph?** The first report says: "This is evidence for telling, not for a graph. The model is a plain list of rows." The best rule that uses feelings beats the plain shout by -0.36 to -0.41 falls a heat on Rising Wolf and by nothing on Garden Wall; with the names of friends shuffled it saves the same; and it was the best of about fifteen rules tried on one set of seeds. So: (a) on your block, with the comparison named in advance, is `news-mixed-chain` minus `news-near200` still clearly below zero? (b) Is the difference explained by how MANY riders are told and how soon, whoever they are? Build the simplest rule that tells the same number of riders at the same moments with no feelings and no chain (for example: every rider within R metres, with R chosen on tuning seeds to match the count told), race it, and say whether anything is left for feelings or for a chain over several hops. (c) If nothing is left, say plainly what a composed graph could add to this feature beyond a reason path ("06 went round the tree because 10 told it, and 10 saw 02 strike it"), and whether such a path would be true of what the stand-in did.
+
+3. **One course, a few trees.** The reports give the gain by trunk on Rising Wolf: most of it at 1669 m and 1382 m, some at 1129 m, none at 1654 m. How much of each rule's gain is left without the two best trees? Garden Wall gives about a twentieth of Rising Wolf's gain; Logan Pass, Lake McDonald and Numa Woods nothing; Mount Brown and Iceberg Lake a little (and on Iceberg Lake a hold steers some riders into an unmarked neighbour tree). Is the honest sentence "telling helps on the one course where two badly placed trees are struck again and again"? Give the figures by course on your block for `news-near200` and `news-mixed-chain` on at least Rising Wolf, Mount Brown and Iceberg Lake.
+
+4. **Time.** In a real heat news would travel through the paddock: the teller publishes at one of its turns, the hearer reads at one of its own, and a decision takes effect twelve ticks later. Riders think five times a second, or twice a second at the Battery saver setting, and a slow device loses turns. The comparisons charged no engine time. Which delays did the model apply between a strike and a told rider acting (read the code; do not take the report's word), and how do the gains of `news-near200` and `news-mixed-chain` change with a delay of 0.2, 0.5, 1 and 2 s and at two turns a second? At what delay is half the gain gone? Give also the rows published and read in one turn (the largest, and the share of turns with more than two), since every row is a write or a read a slow device must finish inside its turn.
+
+5. **The hard marks and what kind of pass is lost.** With news, fields fall far less. Another experiment in this lane found that a field which falls far less also overtakes less. The reports give overtakes for each kilometre between 0.98 and 1.03 of the control. Check it on your block for the same four arms: the ratio of the means with its interval, and the same count leaving out passes within 5 s of a fall or a miss of either rider. And the falls mark on Garden Wall, rules 2, unpaced, where the mind that learns by sight itself sits at 1.063 [0.990, 1.137] of the control on tuning seeds: what is it on your block?
+
+6. **Half the field.** Race `news-mixed-chain` (or the simple rule of the second item, if it does as well) with half the riders telling and listening and half not, halves swapped. What do the listeners gain over the others in the same heat in falls, finish time and place? Do the others lose? Is that the figure a player racing among them would notice, and how would the player see it: what on the screen would differ between the two fields?
+
+7. **The other paddock reads.** Work 4 must also make each cross-rider read of the paddock feed a decision or something on screen in a live heat (`disputed`, `tipChain`, `whoKnows`, `crewKnowledge`, `feudTriangles`, `playerBlind`; see the survey). From what these experiments measured, which of those reads could carry the telling that works, and which have no use that these results support? This is your reading, marked as such; I want it because you will have looked at the rows more closely than anyone.
+
+Your final message is your report in the form your briefs give, up to 22000 characters: the verdict first; each claim of the report with whether it stands and how you tested it; what the report leaves out; what you did not check. Mark every figure as run by you, read, or inferred.
+
+Also send the same report to the session that started you: call the `send_message` tool of the Claude Code Remote server with session_id "@parent" and the report as the message. If you do not have that tool, or the call fails, do not retry; just end with the report.
