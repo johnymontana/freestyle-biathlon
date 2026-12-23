@@ -1,6 +1,7 @@
+// The reader of Relate's heap that the mind-memory job counts leaks with (scripts/relate/memory-probe).
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { census } from './heap.mjs'
+import { census } from '../scripts/relate/memory-probe/heap.mjs'
 
 // A free chunk, an occupied chunk and the top free chunk.
 const start = 32

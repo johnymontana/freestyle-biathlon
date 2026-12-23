@@ -8,7 +8,7 @@ Set `probe` in a checkout that contains these scripts. To measure an earlier rev
 
 ```sh
 probe="$PWD/scripts/relate/memory-probe/run.mjs"
-node scripts/relate/memory-probe/heap.test.mjs
+node --test tests/memory-census.test.js
 
 # From the root of the revision being measured
 pnpm install --frozen-lockfile
