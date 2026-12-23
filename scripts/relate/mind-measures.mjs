@@ -3,7 +3,7 @@ import { stationAt } from '../../src/relate/lattice.js'
 import { laneAt } from '../../src/relate/senses.js'
 import { LAG } from '../../src/relate/minds.js'
 import { HOLDS } from '../../src/rivals/holds.js'
-import { mind as mindView } from '../../src/relate/statements/graph-view.js'
+import { learnedStrikes } from '../../src/relate/statements/measures.js'
 import { SOURCES, strikeOf } from './stand-in.mjs'
 
 // Observe only the headless brains. Count each logged turn at most once, even if a
@@ -150,44 +150,21 @@ export function inForce({ d, tick }, path) {
   return { tick: from, d: path[from - 1] ?? path.at(-1) }
 }
 
-// The bounds of graph.mind (src/relate/statements/graph-view.js): the stations of one view and the most
-// trunks, strikes and relationships in it.
-const SEEN = { stations: 8, trunks: 6, strikes: 11, edges: 300 }
-
-// The trunks a rider's graph holds, read with the statement the graph view draws them with, one view after
-// another down the course, once the heat is over. A view that reaches a bound could be hiding something, so
-// it throws and does not undercount. rider: { id, mind } of minds() in src/relate/minds.js.
+// The trunks a rider's graph holds, all of them and with every strike, once the heat is over. rider:
+// { id, mind } of minds() in src/relate/minds.js.
 // -> [{ d, x, source, at, strikes }] by distance: the surest way it knew the trunk, the heat clock of
 // the turn that first perceived it, and the event numbers of the strikes there.
 export async function trunksIn(engine, { id, mind }) {
-  const trunks = []
-  for (let s = 0; s < mind.stations; s += SEEN.stations) {
-    // No map cell has a number below zero, so the view leaves those out.
-    const [row] = (await engine.call(mind.handle, mindView, { s, first: -2, last: -1 })) ?? []
-    if (!row) throw new Error(`the graph of ${id} could not be read`)
-    const having = (label) => row.nodes.filter((n) => n.labels.includes(label))
-    const [places, strikes] = [having('Trunk'), new Map(having('Strike').map((n) => [n.id, n.properties]))]
-    if (places.length >= SEEN.trunks || strikes.size >= SEEN.strikes || row.edges.length >= SEEN.edges)
-      throw new Error(`more in the graph of ${id} at station ${s} than one view shows`)
-    const learned = new Map(
-      row.edges.filter((e) => e.type === 'LEARNED').map((e) => [e.end_node, e.properties]),
-    )
-    for (const place of places) {
-      const there = row.edges
-        .filter((e) => e.type === 'AT' && e.end_node === place.id)
-        .map((e) => e.start_node)
-      const knew = there.map((k) => learned.get(k))
-      const { d, x } = place.properties
-      trunks.push({
-        d,
-        x,
-        source: SOURCES.find((how) => knew.some((k) => k.how === how)),
-        at: Math.min(...knew.map((k) => k.t)),
-        strikes: new Set(there.map((k) => strikes.get(k).seq).sort((a, b) => a - b)),
-      })
-    }
-  }
-  return trunks.sort((a, b) => a.d - b.d || a.x - b.x)
+  const rows = await engine.call(mind.handle, learnedStrikes, {})
+  if (!rows) throw new Error(`the graph of ${id} could not be read`)
+  const trunks = Map.groupBy(rows, (row) => row.trunk)
+  return [...trunks.values()].map((there) => ({
+    d: there[0].d,
+    x: there[0].x,
+    source: SOURCES.find((how) => there.some((k) => k.how === how)),
+    at: Math.min(...there.map((k) => k.t)),
+    strikes: new Set(there.map((k) => k.seq)),
+  }))
 }
 
 // The decisions of a heat's riders to go round a tree, from its log of intents: one for each hold for a
