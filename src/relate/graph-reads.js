@@ -9,6 +9,10 @@ function snapshot(row, ms, bytes) {
   if (!row) return null
   const index = new Map()
   const nodes = row.nodes.map(({ id, labels: [label], properties: props }) => {
+    if (label === 'MCell') {
+      props.station = Math.floor(props.id / LANES.length)
+      props.lane = props.id % LANES.length
+    }
     const key = props.key ?? props.id ?? props.seq ?? props.i ?? props.name
     const node = { id: label + ':' + key, label, props }
     index.set(id, node)

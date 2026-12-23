@@ -11,15 +11,16 @@ import { readCapture } from '../../src/heat-capture.js'
 import * as graph from '../../src/relate/statements/heat-graph.js'
 import * as load from '../../src/relate/statements/capture.js'
 import { buildDb, cliQuery, cliVersion, loadEngine, rows } from './engine.mjs'
-import { captureSteps } from './explore-capture.js'
-export { captureSteps }
+import { captureSteps, readIntents } from './explore-capture.js'
+export { captureSteps, readIntents }
 
 // A new RelateDb holding the capture's graph. `engine` is what loadEngine() resolves to.
 export const loadCapture = (engine, capture) => buildDb(engine, captureSteps(capture))
 
 // The standard heat queries over a loaded capture: the event count, events by kind, the last
 // split mark every rider reached with its standings, the live gaps, who passed whom, duels,
-// stomps followed by a pass, and the player's timeline.
+// stomps followed by a pass, the player's timeline, every intent with its holds, and who decided to
+// go round a struck tree and why.
 export function heatReport(db, capture) {
   const read = (name, params = {}) => rows(db, graph.reads[name], params)
   const marks = Map.groupBy(capture.splits, (s) => s.mark)
@@ -29,7 +30,8 @@ export function heatReport(db, capture) {
   return {
     events: rows(db, load.eventCount)[0].n,
     kinds: rows(db, load.eventKinds),
-    intents: rows(db, load.intentLog),
+    intents: readIntents(rows(db, load.intentLog)),
+    decided: rows(db, load.becauseOf),
     mark,
     standings: mark === null ? [] : read('standingsAtMark', { mark }),
     gaps: read('liveGaps'),
@@ -49,6 +51,27 @@ export function writeStore(capture, out) {
 
 const names = (capture) => new Map(capture.riders.map((r) => [r.id, r.name]))
 
+const metres = (n) => (n == null ? 'open' : n.toFixed(1) + ' m')
+
+// One hold in words: its kind, its place and what caused it.
+function describe({ kind, line, d, x, side, from, to, lo, hi, drop, cause }, who) {
+  const at =
+    kind === 'avoid'
+      ? `avoid the trunk at ${metres(d)}, ${metres(x)} across${side ? ` on side ${side}` : ''}`
+      : `band ${metres(from)} to ${metres(to)}, ${metres(lo)} to ${metres(hi)} across`
+  const why = cause && [
+    cause.kind,
+    cause.how,
+    cause.rider != null && who(cause.rider),
+    cause.t != null && `at ${cause.t.toFixed(1)} s`,
+    cause.seq != null && `event ${cause.seq}`,
+    cause.fork != null && `fork ${cause.fork}`,
+    cause.saves != null && `saves ${cause.saves.toFixed(2)} s`,
+  ]
+  const snow = line < 0 ? '' : ` in fork ${line}`
+  return `${drop ? 'let go: ' : ''}${at}${snow}, because: ${why?.filter(Boolean).join(', ') || 'not said'}`
+}
+
 function print(capture, report) {
   const name = names(capture)
   const who = (id) => `${name.get(id) ?? id}`
@@ -59,8 +82,16 @@ function print(capture, report) {
   )
   console.log(`events: ${report.events} in the graph, ${capture.events.length} in the file`)
   console.log('by kind: ' + report.kinds.map(({ kind, n }) => `${kind} ${n}`).join(', '))
-  for (const i of report.intents)
+  for (const i of report.intents) {
     console.log(`tick ${i.tick} ${who(i.rider)}: ${i.reason} ${i.tactic ?? 'rule'} lane ${i.lane ?? '—'}`)
+    for (const h of i.holds ?? []) console.log('  ' + describe(h, who))
+  }
+  if (report.decided.length) console.log('who decided to go round a struck tree, and why:')
+  for (const { strike, struckAt, struckBy, how, rider, decidedAt } of report.decided)
+    console.log(
+      `  ${who(rider)} at ${decidedAt.toFixed(1)} s (${how ?? 'how not said'}): ` +
+        `${who(struckBy)} struck it at ${struckAt.toFixed(1)} s, event ${strike}`,
+    )
   if (report.mark !== null) {
     console.log(`standings at ${report.mark} m:`)
     for (const s of report.standings) console.log(`  ${s.pos}. ${who(s.rider)} ${s.t.toFixed(2)} s`)

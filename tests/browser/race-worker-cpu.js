@@ -1,0 +1,204 @@
+import assert from 'node:assert/strict'
+
+// Check that CDP actually slows the execution context running the database.
+// Use the lower quartile to limit noise from other jobs and browser startup.
+function calibrate() {
+  const samples = []
+  let check = 0
+  for (let i = 0; i < 9; i++) {
+    let x = i
+    const start = performance.now()
+    for (let k = 0; k < 5_000_000; k++) x = Math.imul(x ^ k, 131)
+    samples.push(performance.now() - start)
+    check += x
+  }
+  return { ms: samples.sort((a, b) => a - b)[2], check }
+}
+
+// Chromium rejects Emulation.setCPUThrottlingRate on dedicated workers. For a
+// second measurement, run the same release module in a separate renderer with
+// its own CPU throttle. A MessagePort keeps structured cloning and asynchronous
+// round trips. The module, its WASM clock and all the deadlines are unchanged.
+async function raceFrame(page, rate) {
+  const url = new URL('/race-worker-frame.html', page.url())
+  url.hostname = 'localhost' // A different site from 127.0.0.1 on the same preview server.
+  await page.route(
+    url.href,
+    (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html>' }),
+    {
+      times: 1,
+    },
+  )
+  await page.evaluate(
+    (src) =>
+      new Promise((resolve) => {
+        const frame = document.createElement('iframe')
+        frame.name = 'race-worker'
+        frame.style.cssText = 'position:fixed;width:1px;height:1px;border:0;opacity:0;pointer-events:none'
+        frame.src = src
+        frame.onload = () => resolve()
+        document.body.append(frame)
+      }),
+    url.href,
+  )
+  const frame = page.frame({ name: 'race-worker' })
+  const session = await page.context().newCDPSession(frame)
+  const before = await frame.evaluate(calibrate)
+  await session.send('Emulation.setCPUThrottlingRate', { rate })
+  const after = await frame.evaluate(calibrate)
+  const factor = after.ms / before.ms
+  console.log('Race renderer CPU calibration', { rate, before: before.ms, after: after.ms, factor })
+  assert.equal(after.check, before.check)
+  assert.ok(before.ms > 0 && (rate === 1 || factor > rate / 2), 'race renderer slowdown unconfirmed')
+  await frame.evaluate(attachWorker, { game: new URL(page.url()).origin, inspect: rate === 6 })
+  return url.origin
+}
+
+// This function runs in the isolated renderer.
+function attachWorker({ game, inspect }) {
+  window.onmessage = async ({ source, origin, data, ports: [port] }) => {
+    if (source !== parent || origin !== game || !port) return
+    window.onmessage = null
+    self.postMessage = port.postMessage.bind(port)
+    try {
+      await import(data)
+      const dispatch = self.onmessage
+      port.onmessage = dispatch
+      window.onmessage = null
+      if (!inspect) return
+
+      // Learn the private handles from successful seeds, including
+      // riders who may never get a turn. Remove both hooks before Go.
+      const seeds = new Set()
+      const handles = new Set()
+      const send = self.postMessage
+      port.onmessage = (event) => {
+        const { op, id, steps } = event.data
+        if (op === 'seed' && steps.some(([name]) => name === 'mind.createSelf')) seeds.add(id)
+        return dispatch(event)
+      }
+      self.postMessage = (reply) => {
+        if (seeds.delete(reply.id) && reply.result != null) handles.add(reply.result)
+        if (handles.size === 7) {
+          port.onmessage = dispatch
+          self.postMessage = send
+        }
+        send(reply)
+      }
+
+      // Called once, after the page has copied all timing samples. Use
+      // the built worker's ordinary read-only snapshot and handle locks.
+      // Negative ids distinguish these reads from positive game requests.
+      window.readRaceMinds = async (steps) => {
+        if (handles.size !== 7) throw new Error(`Only ${handles.size} private graphs opened`)
+        const replies = []
+        self.postMessage = (reply) => {
+          if (reply.id < 0) replies.push(reply)
+          else send(reply)
+        }
+        try {
+          await Promise.all(
+            [...handles].map((handle) =>
+              dispatch({ data: { id: -handle, op: 'readSnapshot', handle, steps } }),
+            ),
+          )
+          return replies
+        } finally {
+          self.postMessage = send
+        }
+      }
+    } catch (error) {
+      port.postMessage({ failed: true })
+      throw error
+    }
+  }
+}
+
+// Count only committed rows. A successful decision can still lose a later
+// write, and an updated belief can replace an earlier sighting of the same spot.
+export async function readRaceMinds(page, run) {
+  const frame = page.frame({ name: 'race-worker' })
+  const minds = await frame.evaluate(async (run) => {
+    const replies = await window.readRaceMinds([
+      ['inspect.counts', {}],
+      ['inspect.snow', { run }],
+      ['graph.mind', { s: 0, first: 0, last: 53 }],
+    ])
+    // Summarize here so the full graph and snow copies stay in the renderer.
+    return replies.map(({ error, result }) => {
+      if (!result) throw new Error(error ?? 'mind snapshot failed')
+      const [counts, [snow], [graph]] = result
+      const self = graph.nodes.find(({ labels }) => labels.includes('Self')).properties
+      const n = (name) => counts.find((row) => row.label === name)?.n ?? 0
+      const direct = snow.facts.filter((row) => row[3] === 'saw' || row[3] === 'crashed')
+      return {
+        rider: self.id,
+        beliefs: n('Belief'),
+        direct: direct.length,
+        directAt: direct.length ? Math.max(...direct.map((row) => row[4])) : null,
+        revisions: n('Revision'),
+        events: n('Seen'),
+        payoffs: n('Payoff'),
+        scars: n('Scar'),
+      }
+    })
+  }, run)
+  assert.equal(new Set(minds.map((row) => row.rider)).size, 7, 'expected seven distinct mind snapshots')
+  return minds.sort((a, b) => a.rider.localeCompare(b.rider))
+}
+
+export async function watchRaceWorker(page, rate, slow) {
+  const renderer = slow ? await raceFrame(page, rate) : null
+  await page.evaluate((renderer) => {
+    const probe = (window.glacierRaceProbe = {
+      starts: 0,
+      timeouts: {},
+      messages: [],
+      // By name: the graph each decision read went to, in order, and how many were a second try.
+      reads: { 'mind.turn': { graphs: [], retried: 0 }, 'mind.turnAhead': { graphs: [], retried: 0 } },
+      // Turn records sent, and those of them with a struck tree in them.
+      records: { sent: 0, withStrike: 0 },
+    })
+    // Count the messages themselves, as they leave for the engine. A retry sends the same parameters.
+    let tried
+    const count = ({ op, statement, handle, params, records }) => {
+      if (op === 'record') {
+        probe.records.sent++
+        if (records.some((r) => r.strikes?.length)) probe.records.withStrike++
+      } else if (op === 'call' && Object.hasOwn(probe.reads, statement)) {
+        const read = probe.reads[statement]
+        read.graphs.push(handle)
+        if (params === tried) read.retried++
+        tried = params
+      }
+    }
+    // Observe the same deltas charged to spent(). A second message listener
+    // reading event.data first could deserialize the reply outside the timer.
+    probe.sample = (direction, name, ms, error) => {
+      const frame = window.glacierRelate.length
+      if (ms && frame) probe.messages.push([frame, direction, name, ms])
+      const failed = error?.match(/^([^:]+): query timed out after /)?.[1]
+      if (failed) probe.timeouts[failed] = (probe.timeouts[failed] ?? 0) + 1
+    }
+    window.Worker = new Proxy(Worker, {
+      construct(Worker, args) {
+        const { pathname } = new URL(args[0], location.href)
+        if (!/^\/assets\/relate\/race-worker-[\w-]+\.js$/.test(pathname)) return new Worker(...args)
+        probe.starts++
+        let worker
+        if (renderer) {
+          const { port1, port2 } = new MessageChannel()
+          window.frames['race-worker'].postMessage(pathname, renderer, [port2])
+          port1.terminate = () => port1.close()
+          worker = port1
+        } else worker = new Worker(...args)
+        const send = worker.postMessage.bind(worker)
+        worker.postMessage = (message) => {
+          count(message)
+          send(message)
+        }
+        return worker
+      },
+    })
+  }, renderer)
+}

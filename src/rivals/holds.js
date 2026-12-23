@@ -1,0 +1,146 @@
+import { clamp } from '../terrain.js'
+import { SUBSTEP } from '../race.js'
+import { lookahead } from './follow.js'
+
+// Holds: decisions that last until a place on the course and not for a time. A mind's intent may
+// carry some (src/rivals/intent.js), src/relate/minds.js keeps each rider's until it is past the
+// place, and src/rivals/minded.js applies them to the steer the frozen policy returns. Everything
+// here is a plain function of the rider's Race and the hold, so a tape replays it without Relate.
+//
+//   avoid: { kind, line, d, x, side? }        a trunk at distance d and offset x to pass on a side:
+//                                             side 1 or -1, or absent to choose every tick
+//   band:  { kind, line, from, to, lo, hi }   the offsets to keep to between two distances; null
+//                                             leaves an end open
+// line is the fork whose snow the offsets are measured on, or -1 on the piste. cause: { kind, rider?,
+// t? } says what taught it: 'trunk' with who fell there and when on the heat clock, or 'entry'.
+// drop: true names a hold to let go of.
+export const HOLDS = Object.freeze({
+  // Metres before a trunk at which the rider starts to steer round it, and past it to stop.
+  before: 60,
+  past: 5,
+  // A pass nearer to the trunk than this is steered out to `aim` from it.
+  clear: 1.7,
+  aim: 2.2,
+  // No aim lies further out than this on the piste or in a fork.
+  edge: { piste: 9.3, fork: 5 },
+})
+
+const CAUSES = ['trunk', 'entry']
+const finite = Number.isFinite
+const open = (v) => v === null || finite(v)
+const need = (ok, what) => {
+  if (!ok) throw new Error('a hold needs ' + what)
+}
+
+export function hold({ kind, line = -1, d, x, side, from, to, lo = null, hi = null, cause, drop }) {
+  need(Number.isInteger(line), 'a line')
+  let it
+  if (kind === 'avoid') {
+    need(finite(d) && finite(x), 'the place of its trunk')
+    need(side === undefined || side === 1 || side === -1, 'a side of 1 or -1')
+    it = { kind, line, d, x, ...(side && { side }) }
+  } else if (kind === 'band') {
+    need(finite(from) && finite(to) && from < to, 'a stretch of the course')
+    need(open(lo) && open(hi) && (lo === null || hi === null || lo <= hi), 'offsets in order')
+    it = { kind, line, from, to, lo, hi }
+  } else throw new Error(`unknown hold ${kind}`)
+  if (cause) {
+    need(CAUSES.includes(cause.kind), 'a known cause')
+    it.cause = Object.freeze({ ...cause })
+  }
+  if (drop) it.drop = true
+  return Object.freeze(it)
+}
+
+// Whether two holds are for the same place, so that the later replaces the earlier.
+export const samePlace = (a, b) =>
+  a.kind === b.kind &&
+  a.line === b.line &&
+  (a.kind === 'avoid' ? a.d === b.d && a.x === b.x : a.from === b.from && a.to === b.to)
+
+// The holds a rider keeps after taking up `more`.
+export function keep(kept, more) {
+  const out = kept.filter((k) => !more.some((h) => samePlace(k, h)))
+  return [...out, ...more.filter((h) => !h.drop)]
+}
+
+export const isPast = (h, d) => d > (h.kind === 'avoid' ? h.d + HOLDS.past : h.to)
+
+// Race's lateral speed at full steer, as src/rivals/follow.js has it for its pursuit, the most the
+// steer changes in one step, and the least distance it aims at.
+const CUT = { piste: 13, fork: 9 }
+const SLEW = 0.45
+const NEAREST_AIM = 6
+// How far ahead the follower looks for a gate, and how it scales with the lookahead.
+const GATE_EARLY = 10
+
+// The next gate on the rider's own snow that the follower would bend its line for, or null.
+function gateAhead(race, ahead) {
+  for (const it of race.items ?? []) {
+    if (it.d - race.d > ahead) break
+    if (it.kind === 'gate' && !it.done && it.d > race.d && (it.line ?? null) === race.line) return it
+  }
+  return null
+}
+
+// The steer the holds ask for in place of `own`, or null where they leave the rider alone.
+// gain, damping and margin are those of the rider's follower.
+export function heldSteer(race, own, holds, { gain, damping, margin }) {
+  // In a range's run-in Race steers the rider into its lane, and a rider down cannot steer.
+  if (race.phase !== 'ski' || race.down || race.runIn) return null
+  const { d, x, v } = race
+  const line = race.line ? race.line.i : -1
+  const here = holds.filter((h) => h.line === line && !isPast(h, d))
+  if (!here.length) return null
+  const snow = line < 0 ? 'piste' : 'fork'
+  const ahead = lookahead(race.speed)
+  const speed = Math.max(race.speed, 5)
+  // Where the rider's own steer takes it at the lookahead: the follower's pursuit solved for its aim.
+  // The follower does not steer in the air, but Race does, so there the rider's place now stands in.
+  const want = race.air ? x : x + (((own * CUT[snow] + damping * v) / (gain + damping)) * ahead) / speed
+
+  // The next trunk the rider would pass too near. One just passed counts only when none is ahead.
+  let trunk = null
+  let nearest = Infinity
+  for (const h of here) {
+    if (h.kind !== 'avoid' || h.d - d > HOLDS.before) continue
+    const gap = Math.max(0, h.d - d)
+    const order = h.d < d ? HOLDS.before + d - h.d : gap
+    if (Math.abs(x + (want - x) * Math.min(1, gap / ahead) - h.x) >= HOLDS.clear || order >= nearest) continue
+    trunk = h
+    nearest = order
+  }
+  // A trunk comes before a band: nothing the band asks for is worth hitting it.
+  if (trunk) {
+    const cost = (at) => (Math.abs(at) > HOLDS.edge[snow] ? 99 : Math.abs(at - x) + 0.3 * Math.abs(at - want))
+    const sides = [trunk.x - HOLDS.aim, trunk.x + HOLDS.aim]
+    if (trunk.side && cost(trunk.x + trunk.side * HOLDS.aim) < 99)
+      return pursue(trunk.x + trunk.side * HOLDS.aim, Math.min(ahead, trunk.d - d))
+    return pursue(cost(sides[0]) <= cost(sides[1]) ? sides[0] : sides[1], Math.min(ahead, trunk.d - d))
+  }
+
+  let at = want
+  for (const h of here)
+    if (h.kind === 'band' && d >= h.from) at = clamp(at, h.lo ?? -Infinity, h.hi ?? Infinity)
+  if (at === want) return null
+  // The rider still takes a gate that stands outside the band, on the side nearest to the band.
+  const gate = gateAhead(race, ahead * 2 + GATE_EARLY)
+  if (gate) {
+    const inner = Math.max(0, gate.width - margin)
+    const through = clamp(at, gate.x - inner, gate.x + inner)
+    if (through !== at) return pursue(through, gate.d - d)
+  }
+  return pursue(at, ahead)
+
+  // The follower's pure pursuit of an aim point `reach` metres ahead.
+  function pursue(aim, reach) {
+    const wanted = (speed * (aim - x)) / Math.max(NEAREST_AIM, reach)
+    return clamp((gain * wanted - damping * (v - wanted)) / CUT[snow], -1, 1)
+  }
+}
+
+// `steer` no further from `before`, the last tick's, than a rider changes it in dt.
+export function slewed(steer, before, dt) {
+  const limit = (SLEW * dt) / SUBSTEP
+  return clamp(steer, before - limit, before + limit)
+}

@@ -1,10 +1,12 @@
 // Keep the course and WASM instance for all three passes. Start each pass with a
-// fresh event and carry its causes across the same twelve heats.
+// fresh event and carry its causes across the same twelve heats. After each heat
+// closes its minds, count the bytes the engine's allocator still has in use.
 import assert from 'node:assert/strict'
 import { makeCourse } from '../../src/geo.js'
 import { courseLattice } from '../../src/relate/lattice.js'
 import { loadEngine } from '../../scripts/relate/engine.mjs'
 import { grid, heatSetup } from '../../scripts/relate/heat-runner.mjs'
+import { census } from '../../scripts/relate/memory-probe/heap.mjs'
 import { courseWorld, mindEngine, runMindHeat } from '../../scripts/relate/minds-runner.mjs'
 
 const mode = process.argv[2]
@@ -22,7 +24,15 @@ const setup = heatSetup(course, {
 })
 const { memory } = await loadEngine()
 const mib = () => memory.buffer.byteLength / 1048576
-const engine = await mindEngine()
+// The allocator's heap starts where the module's initial memory ends. The census
+// throws if the pages past it do not add up, so a new allocator fails the test.
+const origin = memory.buffer.byteLength
+const inUse = () => {
+  const { used, live, bigFree } = census(memory.buffer, origin)
+  return { used, live, bigFree }
+}
+// As the race worker records a turn: whole, in one transaction.
+const engine = await mindEngine({ worker: true })
 const world = await courseWorld(engine, course)
 let event
 const heats = []
@@ -60,11 +70,14 @@ try {
     assert.equal(revisions > 0, history)
     const restored = riders.reduce((n, { mind }) => n + mind.social.causes.length, 0)
     assert.equal(restored > 0, seed > 1)
-    const work = { seed, turns, revisions, restored }
+    // Writes of a struck tree to the riders' graphs. One seen struck and then seen to bring its rider
+    // down is written twice, to the same Strike.
+    const strikes = field.stats.calls['mind.recordStrike']?.length ?? 0
+    const work = { seed, turns, revisions, restored, strikes }
     if (i >= 12) assert.deepEqual(work, heats[i % 12].work)
-    heats.push({ work, opened, end: mib() })
+    heats.push({ work, opened, end: mib(), ...inUse() })
   }
-  console.log(JSON.stringify(heats))
 } finally {
   await world.free()
 }
+console.log(JSON.stringify({ heats, closed: inUse() }))

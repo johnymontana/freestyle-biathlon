@@ -22,13 +22,23 @@ export const spotStation = statement(
   'schema',
   null,
 )
+// Only ice and well beliefs enter the four-station decision window.
+// Index their immutable coordinates at creation. Confidence stays on
+// the same node as the history head, including after a tip or a crash.
+const hazardStation = statement(
+  'mind.hazardStation',
+  'CREATE INDEX hazard_station FOR (b:Belief) ON (b.st)',
+  'schema',
+  null,
+)
+export const coordinates = (kind) =>
+  `CASE WHEN ${kind} IN ['ice','well'] THEN {st: s.station, run: s.run, lane: s.lane} ELSE {} END`
 export const stepStation = statement(
   'mind.stepStation',
   'CREATE INDEX step_station FOR (s:Step) ON (s.station)',
   'schema',
   null,
 )
-export const stepI = statement('mind.stepI', 'CREATE INDEX step_i FOR (s:Step) ON (s.i)', 'schema', null)
 export const rivalId = statement(
   'mind.rivalId',
   'CREATE INDEX rival_id FOR (r:Rival) ON (r.id)',
@@ -53,15 +63,15 @@ export const schema = [
   spotKey,
   beliefKey,
   spotStation,
+  hazardStation,
   stepStation,
-  stepI,
   rivalId,
   tacticName,
   seenSeq,
   ...historySchema,
 ]
 
-// $names: TACTIC_NAMES from src/rivals/intent.js (#201), one :Tactic each.
+// $names: SEEDED_TACTICS from ../mind.js, one :Tactic each.
 export const seedTactics = statement(
   'mind.seedTactics',
   'UNWIND $names AS name CREATE (:Tactic {name: name})',
@@ -98,28 +108,36 @@ export const intended =
 // One turn's perception (#59, #202): the rider's situation on the Self ($s: place, gapAhead,
 // gapBehind, boost, balance, chain, toRange, toFinish, and under rules 2 tow and penalties, and
 // view) and a NEAR to each rider in view
-// ($near: [{id, along, across, closing, tow}], at most four). Retain each link as
-// long as that rider stays in view. Deleting and recreating all four every turn
-// grows the store even when the field never changes. Clear stale links before
-// UNWIND so an empty view still records the situation and removes the last links.
+// ($ids: up to four riders, $changes: updates to along, across, closing
+// and tow by id). Seek them together. Delete stale links first, even if
+// nobody remains. Retain the links to riders who stay in view.
 export const perceive = statement(
   'mind.perceive',
   `MATCH (me:Self)
    SET me += $s, me.t = $t
    WITH me
    CALL (me) {
-     MATCH (me)-[old:NEAR]->(r) WHERE NOT r.id IN [n IN $near | n.id] DELETE old
+     MATCH (me)-[old:NEAR]->(r) WHERE NOT r.id IN $ids DELETE old
    }
-   UNWIND $near AS n
-   MATCH (r:Rival) WHERE r.id = n.id
+   MATCH (r:Rival) WHERE r.id IN $ids
    MERGE (me)-[a:NEAR]->(r)
-   SET a.along = n.along, a.across = n.across, a.closing = n.closing, a.tow = n.tow`,
+   SET a += $changes[r.id]`,
   'write',
   1,
 )
 
-// No riders on either of two successive turns. The first empty view
-// already removed every link, so only the situation can have changed.
+// All the same riders, possibly reordered. Update their existing links
+// by id in one traversal without deleting or merging any endpoints.
+export const refreshNear = statement(
+  'mind.refreshNear',
+  `MATCH (me:Self) SET me += $s, me.t = $t
+   WITH me MATCH (me)-[a:NEAR]->(r:Rival)
+   SET a += $changes[r.id]`,
+  'write',
+  1,
+)
+
+// No change to any links since the preceding successful update.
 export const situation = statement(
   'mind.situation',
   'MATCH (me:Self) SET me += $s, me.t = $t RETURN me.t AS t',
@@ -147,7 +165,7 @@ export const sawSnow = statement(
   'mind.sawSnow',
   `UNWIND $saw AS b
    MERGE (s:Spot {key: b.spot}) ON CREATE SET s.run = b.run, s.station = b.station, s.lane = b.lane
-   MERGE (bl:Belief {key: b.key}) ON CREATE SET bl.kind = b.kind
+   MERGE (bl:Belief {key: b.key}) ON CREATE SET bl.kind = b.kind, bl += ${coordinates('b.kind')}
    WITH s, b, bl, bl.conf AS prior, bl.source AS previous
    SET bl.conf = (coalesce(prior, b.conf) + b.conf) / 2.0, bl.t = b.t, bl.doubt = false,
        bl.source = CASE WHEN previous = 'crashed' THEN previous ELSE 'saw' END
@@ -163,7 +181,7 @@ export const sawSnow = statement(
 export const crashed = statement(
   'mind.crashed',
   `MERGE (s:Spot {key: $spot}) ON CREATE SET s.run = $run, s.station = $st, s.lane = $lane
-   MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind
+   MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind, b += ${coordinates('$kind')}
    WITH s, b, b.conf AS prior, b.source AS previous
    FOREACH (_ IN CASE WHEN prior IS NULL OR b.doubt = true THEN [1] ELSE [] END |
      SET b.conf = 1, b.t = $t, b.source = 'crashed', b.doubt = false)
@@ -196,27 +214,37 @@ export const loadBeliefs = statement(
   'mind.loadBeliefs',
   `UNWIND $beliefs AS b
    MERGE (s:Spot {key: b.spot}) ON CREATE SET s.run = b.run, s.station = b.station, s.lane = b.lane
-   MERGE (bl:Belief {key: b.key}) ON CREATE SET bl.kind = b.kind, bl.conf = b.conf, bl.t = b.t, bl.source = b.source
+   MERGE (bl:Belief {key: b.key}) ON CREATE SET bl.kind = b.kind, bl.conf = b.conf, bl.t = b.t, bl.source = b.source,
+     bl += ${coordinates('b.kind')}
    MERGE (bl)-[:ABOUT]->(s)`,
   'write',
   2,
 )
 
 // $steps: [{i, station, lane, action}], one per station of the rider's baked line.
+// Create all four properties with the node so Relate does not log a
+// separate update for each one. Link the nodes in order without a
+// second Step index or two seeks per link.
 export const loadSteps = statement(
   'mind.loadSteps',
-  'UNWIND $steps AS st CREATE (:Step {i: st.i, station: st.station, lane: st.lane, action: st.action})',
+  `UNWIND $steps AS st
+   CREATE (s:Step {i: st.i, station: st.station, lane: st.lane, action: st.action})
+   WITH s ORDER BY s.i
+   WITH collect(s) AS plan
+   UNWIND range(0, size(plan) - 2) AS i
+   WITH plan[i] AS a, plan[i + 1] AS b
+   CREATE (a)-[:THEN]->(b)`,
   'write',
   null,
 )
 
-// $n: the number of steps. The predicates stay in WHERE (relatedb/relate#2165).
-export const linkSteps = statement(
-  'mind.linkSteps',
-  `UNWIND range(0, $n - 2) AS i
-   MATCH (a:Step) WHERE a.i = i
-   MATCH (b:Step) WHERE b.i = i + 1
-   CREATE (a)-[:THEN]->(b)`,
+// Materialize only the immutable baked plan once, inside the seeding
+// transaction. There is one Step per station, starting at zero. Changes
+// to MGLIDE prices and the private route still need live graph reads.
+export const indexPlan = statement(
+  'mind.indexPlan',
+  `MATCH (s:Step) WITH s ORDER BY s.station
+   WITH collect(s.lane) AS lanes MATCH (me:Self) SET me.lineLanes = lanes`,
   'write',
   null,
 )
@@ -254,7 +282,7 @@ export const observe =
   statement(
     'mind.observe',
     `MERGE (s:Spot {key: $spot}) ON CREATE SET s.run = $run, s.station = $st, s.lane = $lane
-   MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind
+   MERGE (b:Belief {key: $key}) ON CREATE SET b.kind = $kind, b += ${coordinates('$kind')}
    WITH s, b, b.conf AS prior, b.source AS previous
    SET b.conf = (coalesce(prior, $conf) + $conf) / 2.0, b.t = $t, b.source = $source,
        b.doubt = CASE WHEN $source IN ['saw', 'crashed'] THEN false ELSE b.doubt END
@@ -277,19 +305,16 @@ export const resent =
 
 // The decision projection needed during a race. Positions come from this frame's snapshot,
 // so read FEELS just once and leave the NEAR write out of the decision's critical path.
-// Probing the station index for four integer keys is faster than two inequalities.
+// Use the same four stations for the plan slice and the hazard lookup.
 export const turn = statement(
   'mind.turn',
   `MATCH (me:Self)
    RETURN
-     COLLECT { MATCH (s:Spot)<-[:ABOUT]-(b:Belief)
-               WHERE s.station IN range($s, $s + 3) AND s.run = $run
-                 AND b.kind IN ['ice','well']
-               RETURN {st: s.station, lane: s.lane, kind: b.kind, conf: b.conf} } AS beliefs,
-     COLLECT { MATCH (a:Step {station: $s})-[:THEN*0..3]->(n:Step)
-               RETURN {st: n.station, lane: n.lane} } AS steps,
-     COLLECT { MATCH (me)-[f:FEELS]->(r:Rival) WHERE r.id IN $near
-               RETURN {id: r.id, grudge: f.grudge, respect: f.respect, mate: f.mate} } AS feelings`,
+     COLLECT { MATCH (b:Belief) WHERE b.st IN $window AND b.run IN $runs
+               RETURN b {.st, .lane, .kind, .conf} } AS beliefs,
+     me.lineLanes[$s..$end] AS lanes,
+     COLLECT { MATCH (me)-[f:FEELS]->(r) WHERE r.id IN $near
+               RETURN f {id: r.id, .grudge, .respect, .mate} } AS feelings`,
   'read',
   1,
 )
@@ -331,7 +356,7 @@ export const listen = statement(
   `MATCH (r:Rival) WHERE r.id = $from
    UNWIND $facts AS f
    MERGE (s:Spot {key: f.spot}) ON CREATE SET s.run = $run, s.station = f.station, s.lane = f.lane
-   MERGE (b:Belief {key: f.key}) ON CREATE SET b.kind = f.kind
+   MERGE (b:Belief {key: f.key}) ON CREATE SET b.kind = f.kind, b += ${coordinates('f.kind')}
    WITH r, s, b, b.conf AS prior, b.source AS previous, f.conf * $trust AS tip
    FOREACH (_ IN CASE WHEN prior IS NULL OR (previous = 'told' AND coalesce(b.doubt, false) = false AND tip > prior) THEN [1] ELSE [] END |
      SET b.conf = tip, b.t = $t, b.source = 'told', b.teller = $from)

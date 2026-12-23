@@ -3,18 +3,24 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { HOLD, REASONS, TACTIC_NAMES, execute, intent, laneOf, live } from '../src/rivals/intent.js'
 import { TACTICS, tactics, viewOf } from '../src/rivals/tactics.js'
+import { makeCourse } from '../src/geo.js'
 import { Heat } from '../src/heat.js'
 import { ReplayTape } from '../src/replay.js'
 import { readTape, writeTape } from '../src/replay/file.js'
+import { courseLattice } from '../src/relate/lattice.js'
 import * as catalog from '../src/relate/statements/mind.js'
+import { frozenWatch } from '../scripts/relate/frozen-policies.mjs'
+import { heatSetup, linesFor, runHeat } from '../scripts/relate/heat-runner.mjs'
 import { read } from './count.js'
+import { grid } from './grid.js'
 import { course, dt, engine, entries, finishes, lines, mindHeat, v2Heat } from './minds.js'
+import { PRESENT } from './present-mind.js'
 
 const { createMind, freeMind, intend } = await import('../src/relate/mind.js')
 const { openMinds, tapedMinds } = await import('../src/relate/minds.js')
 const { lattice } = await import('./minds.js')
 
-test('the nine tactic names are the executor’s tactics, the seeded Tactic nodes and frozen', async () => {
+test('the nine tactic names are the executor’s tactics and frozen, and a mind has a node for each and for the range’s', async () => {
   assert.equal(TACTIC_NAMES.length, 9)
   assert.ok(Object.isFrozen(TACTIC_NAMES))
   assert.deepEqual([...TACTIC_NAMES].sort(), Object.keys(tactics).sort())
@@ -22,7 +28,9 @@ test('the nine tactic names are the executor’s tactics, the seeded Tactic node
   const mind = await createMind(engine, p, { lattice, lines, rivals: [{ id: 'r1', name: 'R1' }], seed: 3 })
   try {
     const names = read(mind.handle, 'MATCH (t:Tactic) RETURN t.name AS name').map((r) => r.name)
-    assert.deepEqual(names.sort(), [...TACTIC_NAMES].sort())
+    // The rule also takes range tactics. No intent names one, and what they earned is recorded.
+    assert.deepEqual(names.sort(), [...TACTIC_NAMES, 'charge', 'ease'].sort())
+    assert.throws(() => intent({ tactic: 'charge', reason: 'rule' }), /unknown tactic charge/)
     // The mind ontology of #207 joins this comparison when it lands.
   } finally {
     await freeMind(engine, mind)
@@ -119,6 +127,86 @@ test('with an engine that never answers, minded riders race exactly as policy v2
   silent.call = engine.call
 })
 
+// The silent-mind guarantee (#430) on both rule sets, by the digest of every tick, event, split and
+// finish that scripts/relate/frozen-policies.mjs compares checkouts with. The field is the
+// comparison's: eight riders at normal difficulty under the heat director, which wraps each drive.
+// One groomed course and one with a snowpack, on two seeds each.
+const logan = makeCourse(grid, 'logan-pass')
+const silentCases = [
+  ['2', 'v2'],
+  ['3', 'v3'],
+].flatMap(([rules, control]) =>
+  [
+    [course, lattice],
+    [logan, courseLattice(logan)],
+  ].flatMap(([course, lattice]) => [4, 5].map((seed) => ({ rules, control, course, lattice, seed }))),
+)
+for (const { rules, control, course, lattice, seed } of silentCases)
+  test(`silent minds race exactly as policy ${control}: rules ${rules}, ${course.id}, seed ${seed}`, async (t) => {
+    const lines = linesFor(course)
+    const settings = { seed, riders: 8, difficulty: 'normal', rules }
+    const plain = heatSetup(course, { ...settings, policy: control })
+    const watch = frozenWatch()
+    const { heat } = runHeat(course, plain.make(), {
+      ...{ seed, rules, start: plain.start, each: watch.each },
+      ...plain.options,
+    })
+    const expected = watch.result(heat)
+
+    // Races the minded field with bind(heat, brains) giving it minds, and returns its digests.
+    const silently = async (bind) => {
+      const setup = heatSetup(course, { ...settings, policy: 'mind' })
+      const field = setup.make()
+      const minded = new Heat(course, field, { seed, rules, start: setup.start, ...setup.options })
+      assert.equal(field.brains.size, 8)
+      const seen = frozenWatch()
+      const minds = await bind(minded, field.brains)
+      while (!minded.done && minded.clock < 900) {
+        await minds?.step?.()
+        minded.update(dt, new Set(), 0)
+        seen.each(minded)
+      }
+      await minds?.close?.()
+      assert.ok(!minded.intents?.some((e) => e.tactic !== null), 'a silent mind took up an intent')
+      return seen.result(minded)
+    }
+    const opened = async (heat, brains, call) => {
+      const silent = { ...engine }
+      const minds = await openMinds(silent, heat, { lines, lattice, brains, budgetMs: Infinity })
+      silent.call = call
+      t.after(() => (silent.call = engine.call))
+      return minds
+    }
+
+    await t.test('unbound', async () => assert.deepEqual(await silently(() => null), expected))
+    await t.test('bound to an empty log of intents', async () =>
+      assert.deepEqual(await silently((heat, brains) => void tapedMinds(heat, [], brains)), expected),
+    )
+    await t.test('bound to minds whose calls never return', async () => {
+      let turns = 0
+      const result = await silently(async (heat, brains) => {
+        const minds = await opened(heat, brains, () => new Promise(() => {}))
+        return { step: () => minds.frame(), close: () => ((turns = minds.stats.turns), minds.close()) }
+      })
+      assert.equal(turns, 8, 'every rider started one turn')
+      assert.deepEqual(result, expected)
+    })
+    await t.test('bound to minds that answer every turn with nothing', async () => {
+      let stats = null
+      const result = await silently(async (heat, brains) => {
+        const minds = await opened(heat, brains, async () => null)
+        return {
+          step: () => (minds.frame(), minds.settle()),
+          close: () => ((stats = minds.stats), minds.close()),
+        }
+      })
+      assert.ok(stats.turns > 1000, `${stats.turns} turns`)
+      // A rider's last turn can still be waiting to take effect as it finishes.
+      assert.ok(stats.turns - stats.missed <= 8, `${stats.missed} of ${stats.turns} turns gave no intent`)
+      assert.deepEqual(result, expected)
+    })
+  })
+
 test('a minds heat re-races from its intents with Relate absent and gives the same standings', async () => {
   const { heat } = await mindHeat()
   assert.ok(
@@ -136,7 +224,8 @@ test('the replay tape carries the intents, and a tape without them reads as none
   const field = entries(3)
   const heat = new Heat(course, field, { seed: 2, rules: '2' })
   const tape = new ReplayTape(heat.riders[0].race, heat)
-  const minds = await openMinds(engine, heat, { lines, lattice })
+  // By default a rider has nothing to say this early in a race.
+  const minds = await openMinds(engine, heat, { ...PRESENT, lines, lattice })
   for (let k = 0; k < 900 && !heat.done; k++) {
     minds.frame()
     await minds.settle()

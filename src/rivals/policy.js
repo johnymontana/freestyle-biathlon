@@ -414,11 +414,16 @@ export function rival(persona, lines, { tactical = false, mind = null, graded = 
   function decide(rider, race) {
     const view = viewOf(rider, heat)
     const name = choose(view, p, rider.random())
-    const chosen = mind?.inputs(rider, view, heat, name) ?? { name, inputs: tactics[name](view) }
-    // Policy v3 (#324): near a graded range, easing in or charging takes over, unless the rider
-    // is down or unsteady.
-    const near = graded && chosen.name !== 'recover' ? approachTo(rider, race, view) : null
-    adopt(rider, near ? { name: near, inputs: rangeTactics[near](view) } : chosen)
+    // Recovery has priority in both the rule and the executor. Resolve
+    // the graded approach before a mind credits a move for this draw.
+    const near = graded && name !== 'recover' ? approachTo(rider, race, view) : null
+    const own = mind?.inputs(rider, view, heat, near ?? name)
+    adopt(
+      rider,
+      near
+        ? { name: near, inputs: rangeTactics[near](view) }
+        : (own ?? { name, inputs: tactics[name](view) }),
+    )
   }
 
   // How the rider comes into the next graded range (#324), chosen once a range inside the

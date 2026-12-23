@@ -6,7 +6,16 @@ import { mindEngine } from '../scripts/relate/minds-runner.mjs'
 import { makeCourse } from '../src/geo.js'
 import { courseLattice } from '../src/relate/lattice.js'
 import { beliefHistory, changedMind } from '../src/relate/history.js'
-import { beliefKey, crashed, createMind, disprove, freeMind, observe, perceive } from '../src/relate/mind.js'
+import {
+  beliefKey,
+  crashed,
+  createMind,
+  disprove,
+  freeMind,
+  observe,
+  perceive,
+  turnWindow,
+} from '../src/relate/mind.js'
 import { missingSnow } from '../src/relate/senses.js'
 import * as catalog from '../src/relate/statements/history.js'
 import { decide, sawSnow, turn, witness } from '../src/relate/statements/mind.js'
@@ -90,7 +99,7 @@ test('2,000 observations leave eight revisions per belief and 400 reachable in t
     [catalog.beliefHistory, () => ({ key })],
     [catalog.changedMind, () => ({ since: 1996 })],
     [decide, () => turnParams],
-    [turn, () => turnParams],
+    [turn, () => turnWindow(turnParams.s, turnParams.run, turnParams.near)],
     [catalog.absent, () => ({ key: beliefKey('ice', patch(spot++).spot), t: 2000 })],
     [sawSnow, () => ({ saw })],
     [

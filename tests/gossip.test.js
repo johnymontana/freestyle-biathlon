@@ -5,7 +5,7 @@ import { Heat, human } from '../src/heat.js'
 import { startGate } from '../src/relate/gossip.js'
 import { beliefHistory } from '../src/relate/history.js'
 import { round } from '../src/relate/lattice.js'
-import { beliefKey, createMind, decide, disprove, freeMind, observe } from '../src/relate/mind.js'
+import { beliefKey, createMind, decide, disprove, freeMind, observe, readTurn } from '../src/relate/mind.js'
 import { openMinds } from '../src/relate/minds.js'
 import { ask, claimKey } from '../src/relate/paddock.js'
 import { approach, shortcuts, whatIf } from '../src/relate/shortcut.js'
@@ -218,6 +218,15 @@ test('a tip cannot overrule a sighting, and a failed tip costs trust', async () 
     )
     assert.equal(tipsHeard[0].conf, 0.1)
     assert.equal(tipsHeard[1].conf, tips[1].conf * 0.5)
+    // The racing index includes observed and heard ice. Read the live
+    // confidence even after the rider has disproved a claim.
+    const snow = async (station) => {
+      const { beliefs } = await readTurn(engine, friend, station, [])
+      return beliefs.find((b) => b.kind === 'ice' && b.st === station && b.lane === 4)
+    }
+    assert.equal((await snow(50)).conf, own.conf)
+    assert.equal((await snow(42)).conf, tipsHeard[0].conf)
+    assert.equal((await snow(51)).conf, tipsHeard[1].conf)
   })
 })
 

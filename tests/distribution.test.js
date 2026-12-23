@@ -10,6 +10,21 @@ import config from '../vite.config.js'
 import { lines } from '../src/geo.js'
 import { nextTitleArt } from '../src/title-art.js'
 
+// Statements that only ?relate=1 may load: a rider's memory of struck trees, its two schema statements
+// and the wider decision read (src/relate/statements/holds.js).
+const treeStatements = ['mind.trunkKey', 'mind.strikeSeq', 'mind.recordStrike', 'mind.turnAhead']
+// Those that load a saved heat's holds and read them back (src/relate/statements/capture.js). Only the
+// Node tools and the dev page use them, so they are in neither build. Nor is the one that reads a rider's
+// graph once a comparison's heat is over (src/relate/statements/measures.js).
+const toolStatements = [
+  'measures.learnedStrikes',
+  'capture.intentSeq',
+  'capture.loadIntents',
+  'capture.loadHolds',
+  'capture.intentLog',
+  'capture.becauseOf',
+]
+
 test('all three title scenes are equally available and returning excludes the current one', () => {
   const scenes = ['bearhat', 'grinnell', 'wild-goose']
   const sample = (previous, fraction) => nextTitleArt(previous, () => fraction)
@@ -62,6 +77,15 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   assert.match(scripts, /mind\.turn\b/)
   assert.match(scripts, /mind\.react\b/)
   assert.doesNotMatch(scripts, /mind\.(decide|intended|observe|resent)\b/)
+  const eager = files
+    .filter((name) => name.endsWith('.js') && !lazyAsset('assets/' + name))
+    .map((name) => readFileSync(join(dir, 'assets', name), 'utf8'))
+    .join('\n')
+  for (const name of treeStatements) {
+    assert.ok(scripts.includes(name), name + ' is in no lazy chunk')
+    assert.ok(!eager.includes(name), name + ' is in a chunk every visit loads')
+  }
+  for (const name of toolStatements) assert.ok(!(scripts + eager).includes(name), name)
   // Each pack and the URL module that names it are lazy.
   assert.deepEqual(
     lazy.map((file) => file.replace(/-[\w-]{8}(?=\.\w+$)/, '')).sort(),
@@ -84,6 +108,8 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       // The lattice, which pack.js and minds.js share, and the seed helper, which minds.js and
       // heat-session.js share.
       'assets/relate/lattice.js',
+      // The grid constants alone, which the race worker prices a rider's map with.
+      'assets/relate/lanes.js',
       'assets/relate/seed.js',
       // The workers and page now share the loader and the statement catalogs.
       'assets/relate/career-shape.js',
@@ -244,6 +270,11 @@ test('Relate is compiled into the web build and out of the offline file', async 
   assert.ok(!output.some((o) => o.type === 'chunk' && /\.rl\.gz|readCourse/.test(o.code)))
   // Rider maps and learned payoffs share the lazy minds chunk in the web build.
   assert.ok(!output.some((o) => o.type === 'chunk' && /MGLIDE|mind\.rank|mind\.report/.test(o.code)))
+  for (const name of [...treeStatements, ...toolStatements])
+    assert.ok(
+      !output.some((o) => o.type === 'chunk' && o.code.includes(name)),
+      name + ' is in the offline file',
+    )
   // The public graph, publication and listener also stay in the web build.
   assert.ok(
     !output.some(
@@ -258,6 +289,8 @@ test('Relate is compiled into the web build and out of the offline file', async 
     assert.doesNotMatch(item.code, /graphOverlay|graph\.paddock|mindView|inspect\.ahead|Rider minds/)
     for (const id of Object.keys(item.modules)) {
       assert.doesNotMatch(id, /\/relate\/(debug|graph-overlay|graph-view|inspect|snow-markers)\.js$/)
+      // No statement at all, whatever its module is called.
+      assert.doesNotMatch(id, /\/src\/relate\/statements\//)
     }
   }
   // Nor the career store (#70): no worker, client or store name.

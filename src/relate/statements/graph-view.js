@@ -33,11 +33,17 @@ export const heat = statement(
 )
 
 // A mind can have no map. Read its own live costs, never the world's GLIDEs.
-// Up to 9 people and tactics, 8 steps, 24 spots, 32 beliefs and 54 map cells.
+// Up to 9 people and tactics, 8 steps, 24 spots, 32 beliefs and 54 map cells,
+// then 6 trunks somebody struck, their spots and the 11 latest strikes there.
 export const mind = statement(
   'graph.mind',
-  `WITH COLLECT { MATCH (s:Spot) WHERE s.station IN range($s, $s + 7) RETURN s LIMIT 24 } AS spots
-   WITH spots + COLLECT { UNWIND spots AS s MATCH (s)<-[:ABOUT]-(b:Belief) RETURN b LIMIT 32 }
+  `WITH COLLECT { MATCH (s:Spot) WHERE s.station IN range($s, $s + 7) RETURN s LIMIT 24 } AS spots,
+     COLLECT { MATCH (p:Trunk)-[:ON]->(s:Spot) WHERE s.station IN range($s, $s + 7)
+               RETURN p ORDER BY p.d, p.key LIMIT 6 } AS trunks
+   WITH spots + trunks
+     + COLLECT { UNWIND trunks AS p MATCH (p)-[:ON]->(s) WHERE NOT s IN spots RETURN DISTINCT s }
+     + COLLECT { UNWIND trunks AS p MATCH (p)<-[:AT]-(k:Strike) RETURN k ORDER BY k.seq DESC LIMIT 11 }
+     + COLLECT { UNWIND spots AS s MATCH (s)<-[:ABOUT]-(b:Belief) RETURN b LIMIT 32 }
      + COLLECT { MATCH (me:Self) RETURN me LIMIT 1 }
      + COLLECT { MATCH (r:Rival) RETURN r LIMIT 7 }
      + COLLECT { MATCH (:Self)-[:INTENDS]->(t:Tactic) RETURN t LIMIT 1 }

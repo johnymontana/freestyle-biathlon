@@ -1,16 +1,25 @@
 // A rider's own piste (#50). Only the grid dimensions live here after seeding.
 // Each rider's prices and routes belong to the graph on its mind handle.
-import { STEP } from '../terrain.js'
-import { cellId, LANES, CENTRE_LANE, GLADE_LANES } from './lattice.js'
-import { branch } from '../speed.js'
+import { hypot, square } from '../portable-math.js'
+import { clamp, STEP } from '../terrain.js'
+import { cellId, LANES, CENTRE_LANE, GLADE_LANES, PISTE, round } from './lattice.js'
+import { branch, branchLength, branchSpeed, lineSpeed, steadySpeed } from '../speed.js'
 import { THINK } from './think.js'
 import { conditions } from './statements/shortcut.js'
 import { batches } from './execute.js'
 import { isOpen } from './seed.js'
+import { nearest, prices } from './pricing.js'
 import * as catalog from './statements/map.js'
 
-export function mapGrid(lattice, { skill }) {
+export { nearest, reprice, repriceMany } from './pricing.js'
+
+// The headless comparison keeps the graph and its calls, but withholds all
+// scouting and subsequent belief prices from the piste route.
+export const BLIND_MAP = 'blind'
+
+export function mapGrid(lattice, { skill }, mode) {
   return {
+    ...(mode === BLIND_MAP && { blind: true }),
     last: lattice.meta.stations - 1,
     stride: skill > 0.75 ? 1 : 2,
     lanes: skill > 0.75 ? LANES.map((_, i) => i) : skill < 0.4 ? [0, 2, 4, 6] : [0, 2, 4, 6, 8],
@@ -33,10 +42,37 @@ export function forkWindow(fork, side) {
     d: fork.enter,
     x: LANES[side],
     threshold: THINK.hazard,
+    // Neutral coefficients for a diagnostic read outside a trial.
+    unit: 0,
+    loss: 0,
+    traffic: 0,
+    recovery: 0,
+    weave: 0,
+    base: 0,
   }
 }
 
 export const shortcutLane = (i) => LANES.length + i * GLADE_LANES.length + GLADE_LANES.indexOf(0)
+
+// Only the grade and the signed branch type are public. Even the lattice's
+// fast cost assumes the rider knows how much powder lies on each glide.
+export function shortcuts(lattice) {
+  const out = new Map()
+  for (const g of lattice.glades) {
+    if (g.type !== 'shortcut') continue
+    const lane = shortcutLane(g.i)
+    let time = 0
+    let count = 0
+    const last = Math.floor(g.exit / STEP)
+    for (const c of lattice.cells) {
+      if (c.lane !== lane || c.station >= last) continue
+      time += (STEP * branchLength(g.type)) / branchSpeed(c.grade, g.type)
+      count++
+    }
+    if (count) out.set(g.i, { ...g, lane, lanes: corridor(g), step: time / count })
+  }
+  return out
+}
 
 // The last mapped station before the fork and the first after the merge.
 export function forkSpan(fork, stride) {
@@ -47,41 +83,48 @@ export function forkSpan(fork, stride) {
   }
 }
 
-export const nearest = ({ lanes }, lane) =>
-  lanes.reduce((a, b) => (Math.abs(a - lane) <= Math.abs(b - lane) ? a : b))
-const effect = { ice: 1, well: 2, powder: 0.3, goodLine: -0.3 }
-
-// Project snow onto the destination of the coarse step that crosses it.
-// Group kinds per cell so the query only visits each incoming edge once.
-function prices(grid, beliefs) {
-  const byId = new Map()
-  for (const { station, lane, kind, conf } of beliefs) {
-    if (lane >= LANES.length || !Object.hasOwn(effect, kind)) continue
-    const st = Math.min(grid.last, Math.ceil(station / grid.stride) * grid.stride)
-    const id = cellId(st, nearest(grid, lane))
-    if (!byId.has(id)) byId.set(id, { id, factors: {} })
-    const f = byId.get(id).factors
-    const price = 1 + effect[kind] * conf
-    f[kind] = (effect[kind] > 0 ? Math.max : Math.min)(f[kind] ?? 1, price)
-  }
-  return byId
+// Both crossings and each interior station pay a share of the dry time.
+export function crossing(fork, stride) {
+  const span = forkSpan(fork, stride)
+  const window = forkWindow(fork, span.side)
+  const base = (span.end - span.gate) * fork.step
+  const stations = window.last - window.first + 1
+  return { ...span, ...window, base, unit: base / (stations + 2) }
 }
 
-// Same weights as policy.chooseLeg. A coarse glide is two real glides in
-// the same direction, so changing lanes never crosses an unreachable gap.
+// Quote the public piste from station geometry. Use the same groomed line
+// as makeCourse and the same weights as policy.chooseLeg. Before scouting,
+// the safe and fast prices coincide and only marked gates earn a discount.
+function pistePrices({ meta, cells, features }, { risk, flair }) {
+  const course = { run: meta.run, seed: meta.run - 1 }
+  const show = flair * flair
+  const gateDiscount = (0.45 * show) / (square(risk) + 0.2 + square(1 - risk) + show)
+  const gates = new Set()
+  for (const f of features) {
+    if (f.kind !== 'gate' || f.line !== PISTE) continue
+    const station = Math.round(f.d / STEP)
+    for (const [lane, x] of LANES.entries())
+      if (Math.abs(f.x - x) <= f.width) gates.add(cellId(station, lane))
+  }
+  // All approaches start at the same grade and reach the same line speed.
+  // A metre across costs the same as in the lattice.
+  const speeds = new Float64Array(meta.stations * LANES.length)
+  return (from, to) => {
+    const a = cells[from]
+    const b = cells[to]
+    const v = (speeds[to] ||= clamp(steadySpeed(a.grade) + lineSpeed(course, b.d, b.x), 8, 40))
+    const distance = hypot(b.wx - a.wx, b.wz - a.wz)
+    const time = distance / v + (0.12 * Math.abs(b.x - a.x)) / 2.5
+    return round(gates.has(to) ? time * (1 - gateDiscount) : time, 3)
+  }
+}
+
+// A coarse glide is two real glides in the same direction, so changing
+// lanes never crosses an unreachable gap.
 export function mapSteps(lattice, persona, beliefs = []) {
   const grid = mapGrid(lattice, persona)
   const { lanes, stride, last } = grid
-  const { risk, flair } = persona
-  const fast = risk * risk + 0.2
-  const safe = (1 - risk) * (1 - risk)
-  const show = flair * flair
-  // Index by source and lateral move (-1, 0, 1). Piste ids precede fork ids.
-  const costs = new Float64Array((last + 1) * LANES.length * 3)
-  const index = (from, to) => from * 3 + to - from - LANES.length + 1
-  for (const e of lattice.edges)
-    if (e.from < (last + 1) * LANES.length && e.to < (last + 1) * LANES.length)
-      costs[index(e.from, e.to)] = (e.fast * fast + e.safe * safe + e.show * show) / (fast + safe + show)
+  const glide = pistePrices(lattice, persona)
   const quoted = prices(grid, beliefs)
   const cells = []
   const edges = []
@@ -90,7 +133,9 @@ export function mapSteps(lattice, persona, beliefs = []) {
       const id = cellId(station, lane)
       const factors = quoted.get(id)?.factors
       const to = cells.length
-      cells.push({ id, station, lane, ...factors })
+      // The piste cell id already encodes both coordinates. Keep changing
+      // snow prices alongside it without duplicating them in every mind.
+      cells.push({ id, ...factors })
       if (!station) continue
       const span = station % stride || stride
       for (const delta of [-1, 0, 1]) {
@@ -100,9 +145,11 @@ export function mapSteps(lattice, persona, beliefs = []) {
         // undo the lateral move in the coarse grid.
         const from = to - lanes.length - delta
         const mid = cellId(station - 1, lane - delta)
-        const cost = costs[index(mid, id)] + (span === 2 ? costs[index(cells[from].id, mid)] : 0)
+        const cost = glide(mid, id) + (span === 2 ? glide(cells[from].id, mid) : 0)
         const price = factors ? Object.values(factors).reduce((v, f) => v * f, cost) : cost
-        edges.push([from, to, cost, price])
+        // Until the first observation the quoted price is the base price.
+        // Avoid a second property on every unmodified edge of every mind.
+        edges.push([from, to, factors ? cost : null, price])
       }
     }
     if (station === last) break
@@ -121,17 +168,17 @@ export function mapSteps(lattice, persona, beliefs = []) {
     steps.push([statement, params])
   }
   let warmed = false
-  for (const fork of lattice.glades) {
-    if (fork.type !== 'shortcut') continue
-    const { gate, end, side } = forkSpan(fork, stride)
+  for (const fork of shortcuts(lattice).values()) {
+    const { gate, end, side, ...window } = crossing(fork, stride)
     const entry = cellId(gate, side)
     const to = cellId(end, CENTRE_LANE)
-    steps.push([catalog.loadCut, { entry, to }])
+    const { first, last, unit } = window
+    steps.push([catalog.loadCut, { entry, to, first, last, unit }])
     // Prepare both reads before the race timeout applies. No price is
     // staged here, so the route read cannot choose a shortcut at load time.
     if (!warmed) {
       warmed = true
-      steps.push([conditions, { run: lattice.meta.run, ...forkWindow(fork, side) }])
+      steps.push([conditions, { runs: [lattice.meta.run], ...window }])
       steps.push([catalog.trialRoute, { from: entry, to }])
     }
   }
@@ -149,16 +196,6 @@ export async function buildMap(engine, mind, lattice, persona) {
   if (added) mind.map = mapGrid(lattice, persona)
   return added
 }
-
-export async function repriceMany(engine, mind, beliefs) {
-  if (!isOpen(mind) || !mind.map) return null
-  const changes = [...prices(mind.map, beliefs).values()]
-  if (!changes.length) return true
-  return (await engine.call(mind.handle, catalog.changeCost, { changes })) && true
-}
-
-export const reprice = (engine, mind, spot, kind, conf) =>
-  repriceMany(engine, mind, [{ ...spot, kind, conf }])
 
 // Both endpoints use the rider's lane, allowing a diversion and a return.
 // Round outwards to cover the full 200 m. At an odd station a rider on

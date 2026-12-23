@@ -1,6 +1,8 @@
 // Paired comparison for #60. Each seed races the same two cast riders twice.
 // Wren, the expert who mentors Tobin, goes first. A pursuit gap limits direct
 // racing between the pair. Only their starting feelings change in the rematch.
+// The two race with the mind that steers round ice and wells it believes in (PRESENT). By default a mind
+// no longer does, so what one hears could not change its falls.
 //   node scripts/relate/gossip.mjs [--seeds 20]
 import { parseArgs } from 'node:util'
 import { makeCourse } from '../../src/geo.js'
@@ -9,6 +11,7 @@ import { minded } from '../../src/rivals/minded.js'
 import { courseLattice } from '../../src/relate/lattice.js'
 import { resent } from '../../src/relate/mind.js'
 import { heard } from '../../src/relate/statements/mind.js'
+import { PRESENT } from './comparison-plan.mjs'
 import { rows } from './engine.mjs'
 import { grid, linesFor } from './heat-runner.mjs'
 import { courseWorld, mindEngine, runMindHeat } from './minds-runner.mjs'
@@ -34,6 +37,7 @@ async function trial(seed, grudge) {
   }))
   let learned
   const { heat, field } = await runMindHeat(course, riders, {
+    ...PRESENT,
     engine,
     world,
     seed,

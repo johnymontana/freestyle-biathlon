@@ -3,6 +3,9 @@ import test from 'node:test'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
 import { connectRace } from '../src/relate/race-client.js'
 import { ask as askHeat, closeHeatGraph, flush, openHeatGraph } from '../src/relate/heat-graph.js'
+import { openHeatSession } from '../src/relate/heat-session.js'
+import { STORY_READS } from '../src/relate/stories.js'
+import { stories } from '../src/relate/statements/heat-graph.js'
 import { openSeeded, readSnapshot, writeSteps } from '../src/relate/seed.js'
 import { raceHost } from '../src/relate/race-host.js'
 import { circuitFeelings, crewSteps } from '../src/relate/feelings.js'
@@ -13,13 +16,14 @@ import { grudges } from '../src/relate/statements/feelings.js'
 import { createSelf, loadRivals, loadBeliefs, heard } from '../src/relate/statements/mind.js'
 import { startGate } from '../src/relate/gossip.js'
 import { ask, claimKey } from '../src/relate/paddock.js'
+import { loadCells, loadCut, loadEdges, trialRoute } from '../src/relate/statements/map.js'
 import { tryLine } from '../src/relate/statements/shortcut.js'
 import { readMeta } from '../src/relate/statements/career.js'
 import { loadFeatures, nextGate } from '../src/relate/statements/course.js'
 
 // Keep the real graphs on the host side. Messages can overlap while one handle is busy.
-async function connect() {
-  const dispatch = raceHost(await mindEngine())
+async function connect(host, observe) {
+  const dispatch = raceHost(host ?? (await mindEngine()))
   const worker = {
     postMessage(message) {
       const { id, ...request } = structuredClone(message)
@@ -35,7 +39,16 @@ async function connect() {
     },
     terminate() {},
   }
-  return { worker, engine: await connectRace(worker) }
+  return { worker, engine: await connectRace(worker, observe) }
+}
+
+// Puts the page on a clock that moves only when the test says so. A session leaves its events for a
+// later flush once the page has spent 2 ms on messages (FLUSH_SKIP_MS), and on the real clock a slow
+// moment of the machine can look like that. Call it before connect. Returns the function that moves it.
+function pageClock(t) {
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  return (ms) => (now += ms)
 }
 
 const gate = (d) => ({ id: d, d, x: 0 })
@@ -54,7 +67,11 @@ test('seed a private graph in one worker request with the original catalog and p
     [loadFeatures, load(14)],
   ])
   assert.deepEqual(sent, ['seed'])
-  assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(14)])
+  assert.equal(engine.hasPending(), false)
+  const reading = engine.call(db, nextGate, { d: 0 })
+  assert.equal(engine.hasPending(), true)
+  assert.deepEqual(await reading, [gate(14)])
+  assert.equal(engine.hasPending(), false)
   assert.deepEqual(await engine.call(db, nextGate, { d: 20 }), [gate(28)])
   sent.length = 0
   await writeSteps(engine, db, [
@@ -65,6 +82,39 @@ test('seed a private graph in one worker request with the original catalog and p
   assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(7)])
   await assert.rejects(openSeeded(engine, [[readMeta]]), /Unknown race statement/)
   await engine.free(db)
+})
+
+test('an interrupted map seed frees the unpublished cells locally and in the worker', async () => {
+  const steps = [
+    [loadCells, { cells: [{ id: 0 }, { id: 1 }] }],
+    [loadEdges, { ids: [0, 1], edges: [[0, 1, null, 1]] }],
+  ]
+  for (const remote of [false, true]) {
+    const base = await mindEngine()
+    const calls = []
+    const host = {
+      ...base,
+      transaction(db, fn) {
+        calls.push('begin')
+        return base.transaction(db, (tx) =>
+          fn({
+            call(statement, params) {
+              calls.push(statement.name)
+              if (statement === loadEdges) throw new Error('edge load failed')
+              return tx.call(statement, params)
+            },
+          }),
+        )
+      },
+      free(db) {
+        calls.push('free')
+        return base.free(db)
+      },
+    }
+    const engine = remote ? (await connect(host)).engine : host
+    await assert.rejects(openSeeded(engine, steps), /edge load failed/)
+    assert.deepEqual(calls, ['begin', 'map.loadCells', 'map.loadEdges', 'free'])
+  }
 })
 
 test('one worker snapshot reads in order and rejects disguised writes and unknown statements', async (t) => {
@@ -162,6 +212,190 @@ test('a live batch crosses the worker boundary once and preserves passes and spl
     (await askHeat(graph, 'timeline', { rider: 'a' })).map((e) => e.seq),
     [0, 1, 2],
   )
+  const session = await openHeatSession(engine, heat)
+  t.after(() => session.close())
+  assert.equal(await session.flush(0), true)
+  const params = { since: 0, ranges: [] }
+  const expected = await Promise.all(STORY_READS.map((name) => askHeat(graph, name, params)))
+  const poll = () => Promise.all(STORY_READS.map((name) => session.ask(name, params)))
+  sent.length = 0
+  assert.deepEqual(await poll(), expected)
+  assert.deepEqual(await poll(), expected)
+  assert.deepEqual(sent, ['stories', 'stories'])
+  await assert.rejects(session.ask('constructor', params), /unknown heat graph read/)
+})
+
+test('a live story poll keeps each query deadline and can recover at the next poll', async (t) => {
+  const host = await mindEngine()
+  const { engine } = await connect(host)
+  const session = await openHeatSession(engine, { riders: [], events: [], splits: [] })
+  t.after(() => session.close())
+  const call = host.call.bind(host)
+  const reads = []
+  host.call = async (db, query, params) => {
+    reads.push(query.name)
+    if (reads.length === 2) throw new Error(query.name + ': query timed out after 8ms')
+    return call(db, query, params)
+  }
+  const params = { since: 0, ranges: [] }
+  const poll = () => Promise.all(STORY_READS.map((name) => session.ask(name, params)))
+  await assert.rejects(poll(), /query timed out after 8ms/)
+  assert.deepEqual(
+    reads,
+    STORY_READS.map((name) => 'heatGraph.' + name),
+  )
+  assert.deepEqual(
+    await poll(),
+    STORY_READS.map(() => []),
+  )
+})
+
+test('a story window beyond committed passes and splits saves a worker poll without hiding new rows', async (t) => {
+  pageClock(t)
+  const { worker, engine } = await connect()
+  const riders = [
+    { id: 'a', name: 'A' },
+    { id: 'b', name: 'B' },
+  ]
+  const heat = { riders, player: riders[0], splits: [], events: [] }
+  const event = (t, rider, passed) =>
+    heat.events.push({
+      seq: heat.events.length,
+      d: 20,
+      x: 0,
+      msg: 'test',
+      score: 0,
+      t,
+      rider,
+      passed,
+      kind: passed ? 'overtake' : 'gate',
+    })
+  const session = await openHeatSession(engine, heat)
+  t.after(() => session.close())
+  const post = worker.postMessage
+  let polls = 0
+  worker.postMessage = (message) => {
+    if (message.op === 'stories') polls++
+    post(message)
+  }
+  const poll = (since) => {
+    const params = { since, ranges: [] }
+    return Promise.all(STORY_READS.map((name) => session.ask(name, params)))
+  }
+  const empty = STORY_READS.map(() => [])
+  event(1, 'a', 'b')
+  event(2, 'a')
+  assert.equal(await session.flush(0), true)
+  assert.deepEqual(await poll(1), empty)
+  assert.equal(polls, 0)
+  event(3, 'b', 'a')
+  const flush = session.flush(0)
+  const inFlight = poll(2)
+  assert.equal(await flush, true)
+  const rows = await inFlight
+  assert.equal(rows[0][0].kind, 'duel')
+  assert.equal(polls, 1)
+  assert.deepEqual(await poll(3), empty)
+  assert.equal(polls, 1)
+  heat.splits.push({ rider: 'a', d: 50, mark: 50, t: 4 })
+  assert.equal(await session.flush(0), true)
+  assert.deepEqual(await poll(3), empty)
+  assert.equal(polls, 2)
+  assert.deepEqual(await poll(4), empty)
+  assert.equal(polls, 2)
+  assert.deepEqual(await poll(2), rows)
+  assert.equal(polls, 3)
+  worker.onerror({})
+  assert.deepEqual(
+    await poll(4),
+    STORY_READS.map(() => null),
+  )
+  assert.equal(polls, 3)
+})
+
+test('a flush waits for the next frame once the page has spent 2 ms on messages, and hides nothing', async (t) => {
+  const pass = pageClock(t)
+  // Every message costs the page this much.
+  let cost = 0
+  const { worker, engine } = await connect()
+  const post = worker.postMessage
+  worker.postMessage = (message) => {
+    pass(cost)
+    post(message)
+  }
+  const riders = ['a', 'b'].map((id) => ({ id, name: id }))
+  const heat = { riders, player: riders[0], splits: [], events: [] }
+  const session = await openHeatSession(engine, heat)
+  t.after(() => session.close())
+  const event = (t) =>
+    heat.events.push({
+      ...{ seq: heat.events.length, d: 20, x: 0, msg: 'pass', score: 0, t },
+      ...{ rider: 'a', passed: 'b', kind: 'overtake' },
+    })
+  const poll = () => session.ask('storyDuel', { since: 0, ranges: [] })
+
+  event(1)
+  assert.equal(await session.flush(0), true)
+  // One poll just inside the allowance leaves room for the write.
+  cost = 1.99
+  await poll()
+  cost = 0
+  event(2)
+  assert.equal(await session.flush(0), true)
+  assert.equal(session.events, 2)
+  // One at the allowance does not, whatever the caller says the frame has spent.
+  cost = 2
+  await poll()
+  cost = 0
+  event(3)
+  assert.equal(await session.flush(0), false)
+  assert.equal(session.events, 2)
+  // The next frame has spent nothing, so the event is written then.
+  assert.equal(await session.flush(0), true)
+  assert.equal(session.events, 3)
+})
+
+test('early splits save a poll while passes, range swings and comebacks match the live graph', async (t) => {
+  pageClock(t)
+  let polls = 0
+  const { engine } = await connect(undefined, (direction, name) => {
+    if (direction === 'send' && name === 'stories') polls++
+  })
+  const riders = ['a', 'b', 'c', 'd'].map((id) => ({ id, name: id }))
+  const heat = { riders, player: riders[0], splits: [], events: [] }
+  const session = await openHeatSession(engine, heat)
+  t.after(() => session.close())
+  const split = (mark, start, order) =>
+    [...order].forEach((rider, i) => heat.splits.push({ rider, d: mark, mark, t: start + i }))
+  const event = (t, rider, kind, passed) =>
+    heat.events.push({ seq: heat.events.length, d: 110, x: 0, score: 0, msg: kind, t, rider, kind, passed })
+  const poll = async (since, after = 150) => {
+    assert.equal(await session.flush(0), true)
+    const params = { since, ranges: [{ range: 0, before: after - 50, after }] }
+    const rows = await Promise.all(STORY_READS.map((name) => session.ask(name, params)))
+    const direct = await Promise.all(
+      STORY_READS.map((name) => engine.call(session.handle, stories[name], params)),
+    )
+    assert.deepEqual(rows, direct)
+    return rows.flat().map((s) => s.kind)
+  }
+  split(100, 10, 'abcd')
+  assert.deepEqual(await poll(12), [])
+  assert.equal(polls, 0)
+  event(14, 'a', 'overtake', 'b')
+  event(15, 'b', 'overtake', 'a')
+  assert.deepEqual(await poll(13), ['duel'])
+  assert.equal(polls, 1)
+  // A swing is possible at the after mark even without an exit event.
+  split(150, 20, 'bcda')
+  assert.deepEqual(await poll(20), ['rangeSwing'])
+  assert.equal(polls, 2)
+  // A comeback after a sweep does not depend on the supplied range marks.
+  event(24, 'a', 'sweep')
+  split(200, 30, 'bcda')
+  split(250, 40, 'abcd')
+  assert.deepEqual(await poll(39, 350), ['comeback'])
+  assert.equal(polls, 3)
 })
 
 test('race transactions commit, isolate uncommitted rows and roll back on error', async () => {
@@ -222,7 +456,10 @@ test('free waits for the last call and commit of an open race transaction', asyn
 })
 
 test('the race worker rejects career statements and accounts for worker and page time separately', async () => {
-  const { engine } = await connect()
+  const log = []
+  const { engine } = await connect(undefined, (direction, name, ms, error) =>
+    log.push({ direction, name, ms, error }),
+  )
   const db = await engine.create()
   await assert.rejects(engine.call(db, readMeta), /Unknown race statement/)
   const samples = []
@@ -231,6 +468,18 @@ test('the race worker rejects career statements and accounts for worker and page
   assert.deepEqual(samples, [0.23])
   assert.equal(engine.elapsed(), before + 0.23)
   assert.ok(engine.pageTime() > 0)
+  assert.equal(
+    log.reduce((sum, { ms }) => sum + ms, 0),
+    engine.pageTime(),
+  )
+  assert.match(log.at(-3).error, /Unknown race statement/)
+  assert.deepEqual(
+    log.slice(-2).map(({ direction, name }) => [direction, name]),
+    [
+      ['send', nextGate.name],
+      ['receive', nextGate.name],
+    ],
+  )
   assert.equal(engine.spent(), engine.pageTime())
   assert.equal(engine.spent(), 0)
   assert.equal(engine.elapsed(), before + 0.23)
@@ -253,6 +502,52 @@ test('a worker error releases all pending requests and notifies failure listener
   assert.equal(failures, 1)
   engine.onFailure(count)
   assert.equal(failures, 2)
+})
+
+test('one race watchdog follows the oldest outstanding request across replies and idle periods', async (t) => {
+  let now = 0
+  const timers = []
+  t.mock.method(performance, 'now', () => now)
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => {
+    const timer = { fn, at: now + ms }
+    timers.push(timer)
+    return timer
+  })
+  t.mock.method(globalThis, 'clearTimeout', (timer) => {
+    if (timer) timer.cancelled = true
+  })
+  const requests = []
+  let terminated = 0
+  const worker = {
+    postMessage: (m) => requests.push(m),
+    terminate: () => terminated++,
+  }
+  const reply = (index) => worker.onmessage({ data: { id: requests[index].id, result: true, took: 0 } })
+  const connected = connectRace(worker)
+  reply(0)
+  const engine = await connected
+  now = 30000
+  timers[0].fn()
+  assert.equal(terminated, 0)
+  const first = engine.create()
+  now += 50
+  const second = engine.create()
+  const third = engine.create()
+  reply(3)
+  reply(1)
+  assert.equal(await third, true)
+  assert.equal(await first, true)
+  assert.equal(timers.length, 2)
+  assert.equal(timers[1].at, 60000)
+  now = 60000
+  timers[1].fn()
+  assert.equal(terminated, 0)
+  assert.equal(timers[2].at, 60050)
+  now = 60050
+  timers[2].fn()
+  assert.equal(terminated, 1)
+  assert.equal(await second, null)
+  assert.equal(engine.hasPending(), false)
 })
 
 test('a speculative transaction in the race worker returns its result and rolls back', async () => {
@@ -388,14 +683,22 @@ test('worker paddock delivers a tip or rolls the pair back if the countdown ends
 
 test('only a rolling-back worker transaction can stage a shortcut price', async () => {
   const { engine } = await connect()
-  const db = await engine.create()
-  const params = { trial: { cost: 3 } }
+  const db = await openSeeded(engine, [
+    [loadCells, { cells: [{ id: 77 }, { id: 95 }] }],
+    [loadCut, { entry: 77, to: 95, first: 9, last: 9, unit: 1 }],
+  ])
+  const params = { keys: ['77:8', '77:9'], prices: { '77:8': 3, '77:9': 5 } }
+  const route = { from: 77, to: 95 }
   const unknown = /Unknown race statement/
   await assert.rejects(engine.call(db, tryLine, params), unknown)
   await assert.rejects(engine.seed([[tryLine, params]]), unknown)
   await assert.rejects(engine.writeSteps(db, [[tryLine, params]]), unknown)
-  const trial = (tx) => tx.call(tryLine, params)
+  const trial = async (tx) => {
+    await tx.call(tryLine, params)
+    return tx.call(trialRoute, route)
+  }
   await assert.rejects(engine.transaction(db, trial), unknown)
-  assert.deepEqual(await engine.transaction(db, trial, { rollback: true }), [])
+  assert.deepEqual(await engine.transaction(db, trial, { rollback: true }), [{ weight: 9, hops: 3 }])
+  assert.deepEqual(await engine.call(db, trialRoute, route), [])
   await engine.free(db)
 })

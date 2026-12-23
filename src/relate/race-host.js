@@ -1,5 +1,6 @@
 // The race worker owns the world, heat and private minds in a single WASM instance.
 // Accept statement names only. A capture, rider or caller cannot supply query text.
+import { recordTurn } from './record.js'
 import { openSeeded, readSnapshot, writeSteps } from './seed.js'
 import * as course from './statements/course.js'
 import * as heat from './statements/heat-graph.js'
@@ -8,6 +9,7 @@ import * as map from './statements/map.js'
 import * as learn from './statements/learn.js'
 import * as feelings from './statements/feelings.js'
 import * as history from './statements/history.js'
+import { holdsSchema, turnAhead } from './statements/holds.js'
 import * as senses from './statements/senses.js'
 import * as paddock from './statements/paddock.js'
 import { conditions, tryLine } from './statements/shortcut.js'
@@ -42,6 +44,8 @@ for (const catalog of [
   senses,
   paddock,
   { conditions, tryLine },
+  // mind.recordStrike is left out, as mind.recordSnow is: only a record writes it.
+  { holdsSchema, turnAhead },
 ]) {
   for (const item of Object.values(catalog).flat()) if (item?.text) statements.set(item.name, item)
 }
@@ -107,7 +111,8 @@ export function raceHost(engine) {
     entry.done.then(() => ready.resolve(null), ready.reject)
     return ready.promise
   }
-  return async ({ op, handle, statement, params, tx, rollback, pair, bytes, options, steps }, samples) => {
+  return async (request, samples) => {
+    const { op, handle, statement, params, tx, rollback, pair, bytes, options, steps } = request
     if (op === 'ready') return true
     if (op === 'seed') {
       const entries = steps.map(([name, params]) => [lookup(name), params])
@@ -140,6 +145,19 @@ export function raceHost(engine) {
     }
     const db = handles.get(handle)
     if (!db) throw new Error('Unknown race handle')
+    // Facts only: the statements a record runs are fixed in record.js.
+    if (op === 'record') return recordTurn(engine, db, request)
+    if (op === 'stories') {
+      // A live poll is not a snapshot transaction. Each of these four
+      // catalog reads still runs with the race statement timeout.
+      const rows = await Promise.all(
+        Object.entries(heat.stories).map(async ([name, query]) => [
+          name,
+          await engine.call(db, query, params),
+        ]),
+      )
+      return Object.fromEntries(rows)
+    }
     if (op === 'writeSteps' || op === 'readSnapshot') {
       const entries = steps.map(([name, params]) => [lookup(name), params])
       return op === 'readSnapshot' ? readSnapshot(engine, db, entries) : writeSteps(engine, db, entries)

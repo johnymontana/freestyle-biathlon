@@ -106,12 +106,16 @@ test('a seeded mind for Rising Wolf has the expected node counts by label and on
     Spot: new Set(beliefs.map((b) => b.spot)).size,
     Belief: beliefs.length,
     Step: lattice.meta.stations,
-    // The nine tactics of #201.
-    Tactic: 9,
+    // The nine tactics of #201, and the range's charge and ease.
+    Tactic: 11,
   })
   assert.equal(
     count(mind.handle, 'MATCH (:Step)-[r:THEN]->(:Step) RETURN count(r)'),
     lattice.meta.stations - 1,
+  )
+  assert.deepEqual(
+    read(mind.handle, 'MATCH (me:Self) RETURN me.lineLanes AS lanes')[0].lanes,
+    read(mind.handle, 'MATCH (s:Step) RETURN s.lane AS lane ORDER BY s.station').map((s) => s.lane),
   )
   assert.equal(count(mind.handle, 'MATCH (:Belief)-[r:ABOUT]->(:Spot) RETURN count(r)'), beliefs.length)
   // The study's mind held 800 beliefs about 786 places.
@@ -277,9 +281,17 @@ test('the belief load takes 1,000 rows in one call and the step chain 400 steps'
   assert.equal(count(db, 'MATCH (b:Belief) RETURN count(b)'), keys.size)
   assert.equal(count(db, 'MATCH (s:Spot) RETURN count(s)'), 700)
   assert.equal(count(db, 'MATCH (:Belief)-[r:ABOUT]->(:Spot) RETURN count(r)'), keys.size)
-  const steps = Array.from({ length: 400 }, (_, i) => ({ i, station: i, lane: i % 9, action: 'ride' }))
-  run(db, catalog.loadSteps, { steps })
-  run(db, catalog.linkSteps, { n: 400 })
+  const steps = Array.from({ length: 400 }, (_, i) => ({
+    i,
+    station: i,
+    lane: i % 9,
+    action: ['ride', 'jump', 'fork'][i % 3],
+  }))
+  run(db, catalog.loadSteps, { steps: steps.toReversed() })
+  assert.deepEqual(
+    read(db, 'MATCH (s:Step) RETURN properties(s) AS step ORDER BY s.i').map((r) => r.step),
+    steps,
+  )
   assert.equal(count(db, 'MATCH (a:Step)-[:THEN]->(b:Step) WHERE b.i = a.i + 1 RETURN count(*)'), 399)
   assert.equal(count(db, 'MATCH ()-[r:THEN]->() RETURN count(r)'), 399)
   db.free()
