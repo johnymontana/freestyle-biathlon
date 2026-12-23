@@ -102,7 +102,7 @@ The three captures as written assume ice. Courses 1–7 have none [run], and ice
 ## 4. Checklists (times are estimates [inferred])
 
 ### Getting a build (all checks)
-- [read] Every PR gets a Vercel preview; the Vercel bot comment on the PR has the link. #432's: `https://freestyle-biathlon-git-claude-relate-decisions-lyonwjs-projects.vercel.app`. Production (`main`): `https://freestyle-biathlon.vercel.app`.
+- [read] Every PR gets a Vercel preview; the Vercel bot comment on the PR has the link. #432's: the address in the Vercel bot's comment on pull request #432 (`gh api repos/johnymontana/freestyle-biathlon/issues/432/comments`). Production (`main`): `https://freestyle-biathlon.vercel.app`.
 - [run] Both answered 200 from this container without a login. The preview also serves `/scripts/relate/bench.html`; production gives 404 for it (`vite.config.js`: preview only; ADR 0016 keeps production to the web build).
 - Switch minds on: `/?relate=1&run=13&rivals=3` (up to `rivals=7`). Off: drop `relate=1`. Extras: `&capture=1` (pause/results offer **Save heat log**), `&perf=1`, `&playtest=P1`, `&minds=debug` (pause → **Rider minds**), `&graphs=debug` (F3). Never use the debug flags in a blind test.
 - Test online: the Relate files are not precached, so `?relate=1` offline runs without minds [read].
