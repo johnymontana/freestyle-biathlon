@@ -544,7 +544,7 @@ export async function openMinds(
       // this sign eligible until a trial succeeds or we pass the entrance.
       if (result) {
         state.checked = fork.i
-        const take = pull?.all || (result.take && (!pull?.margin || result.saving >= pull.margin))
+        const take = !pull?.none && (pull?.all || (result.take && (!pull?.margin || result.saving >= pull.margin)))
         if (!take) state.avoid = fork.i
         else if (pull) state.draw = { ...pull, i: fork.i, enter: fork.enter, side: fork.side }
         onTrial?.({ rider: rider.id, persona, d: snap.d, gap: fork.enter - snap.d, clock: at.clock, now: heat.clock, ...result })

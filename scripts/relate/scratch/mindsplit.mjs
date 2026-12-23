@@ -4,6 +4,7 @@ import { appendFileSync, readFileSync } from 'node:fs'
 import { pool, courseOf, OUT, outcomes, payoffTable, halfOf, heatSetup } from './lib.mjs'
 import { courseWorld, mindEngine, runMindHeat } from '../minds-runner.mjs'
 import { courseLattice } from '../../../src/relate/lattice.js'
+globalThis.SCRATCH_TRIAL = !!process.env.PRICE
 const [arms, rules, fps, first, count, list, halves = '0,1'] = process.argv.slice(2)
 const table = (f) => JSON.parse(readFileSync(OUT + f + '.json'))
 const draw = { at: 200, ahead: 175, across: 6.5 }
@@ -15,6 +16,9 @@ const sides = (arm) => {
   if (kind === 'draw') return [() => ({ trials: true, draw: { ...draw, margin: +(x ?? 0) } }), () => ({ trials: false })]
   if (kind === 'firm') return [() => ({ trials: true, draw: { ...draw, firm: true, margin: +(x ?? 0) } }), () => ({ trials: false })]
   if (kind === 'firmall') return [() => ({ trials: true, draw: { ...draw, firm: true, all: true } }), () => ({ trials: false })]
+  // SKEPTIC: everyone sent at 150 m, and everyone held on the piste whatever the verdict.
+  if (kind === 'firm150') return [() => ({ trials: true, draw: { ...draw, ahead: 150, firm: true, all: true } }), () => ({ trials: false })]
+  if (kind === 'stayall') return [() => ({ trials: true, draw: { ...draw, firm: true, none: true } }), () => ({ trials: false })]
   if (kind === 'drawall') return [() => ({ trials: true, draw: { ...draw, all: true } }), () => ({ trials: false })]
   if (kind === 'veto') return [() => ({ trials: true }), () => ({ trials: false })]
   throw new Error(arm)
@@ -37,7 +41,7 @@ const rows = await pool(import.meta.url, jobs, async ({ c, seed, arm, half }) =>
   const { heat, field } = await runMindHeat(course, entries, {
     seed, rules, fps, start: setup.start, engine, ...worlds.get(c), lines: setup.lines, brains: entries.brains, ...setup.options,
     per: (id) => (on.has(id) ? yes() : no()),
-    onTrial: (t) => trial.push([t.rider, +t.gap.toFixed(1), t.take, +(t.now - t.clock).toFixed(3)]),
+    onTrial: (t) => trial.push([t.rider, +t.gap.toFixed(1), t.take, +(t.now - t.clock).toFixed(3), t.saving == null ? null : +t.saving.toFixed(3)]),
   })
   const reasons = {}
   for (const i of heat.intents) reasons[i.reason] = (reasons[i.reason] ?? 0) + 1
