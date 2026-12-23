@@ -80,3 +80,17 @@ test('a public-price route retains the graph and a paced pair cannot reuse unpac
   const keys = ['unpaced', '60', '30'].map((fps) => baselineKey({ ...plan, fps }, [1]))
   assert.equal(new Set(keys).size, 3)
 })
+
+test('each source of an intent has an arm, and the bare arm switches every one of them off', () => {
+  const sources = { hazards: false, feelings: false, recover: false }
+  const existing = { routes: false, trials: false, payoffs: false }
+  const base = { map: true, learning: null }
+  const arms = comparisonArms({ map: 'on', learning: 'off', ablate: 'hazards,feelings,recover,bare' })
+  assert.deepEqual(arms, {
+    mind: base,
+    hazards: { ...base, hazards: false },
+    feelings: { ...base, feelings: false },
+    recover: { ...base, recover: false },
+    bare: { ...base, ...existing, ...sources },
+  })
+})

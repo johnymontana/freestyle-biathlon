@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { assertBudget, rows, run } from '../scripts/relate/engine.mjs'
 import { STEP } from '../src/terrain.js'
+import { randomFrom } from '../src/botany.js'
 import { LANES } from '../src/relate/lattice.js'
 import { FRAME_BUDGET_MS, QUIET_COUNT, rateFor, scheduler } from '../src/relate/scheduler.js'
 import { intentFrom, treeSight } from '../src/relate/think.js'
@@ -658,4 +659,88 @@ test('the clearance of a hidden tree cannot veto a step inside the current view'
   assert.equal(see({ station: 11, lane: 2 }, novice).size, 0)
   assert.ok(see({ station: 11, lane: 4 }, novice).has('13:4'))
   assert.ok(see({ station: 10, lane: 2 }, { skill: 1 }).has('13:4'))
+})
+
+// Random decision rows, dense enough that every source speaks and the sources often compete.
+function randomTurn(random) {
+  const chance = (p) => random() < p
+  const pick = (list) => list[Math.floor(random() * list.length)]
+  const lane = pick([1, 2, 3, 4, 5])
+  const down = chance(0.05)
+  const target = 'kestrel'
+  const learn = {
+    target,
+    rule: 'shove',
+    choices: ['shove', 'settle'],
+    rows: [
+      { tactic: 'shove', n: 3, expected: -1, scars: 0, past: true },
+      { tactic: 'settle', n: 3, expected: 1, scars: 0, past: true },
+    ],
+  }
+  const decision = {
+    beliefs: Array.from({ length: Math.floor(random() * 3) }, () => ({
+      kind: pick(['ice', 'well', 'crowd']),
+      st: 50 + Math.floor(random() * 4),
+      lane: pick([lane - 1, lane, lane, lane + 1]),
+      conf: pick([0.5, 1]),
+    })),
+    steps: [0, 1, 2, 3].map((k) => ({ st: 50 + k, lane })),
+    near: chance(0.6)
+      ? [
+          {
+            id: target,
+            along: pick([-6, -4, 1, 2, 6, 10]),
+            across: pick([-1.5, 0, 1.5, 5]),
+            grudge: Math.max(random(), random()),
+            respect: random(),
+            mate: chance(0.2),
+            tow: chance(0.5),
+            closing: 0,
+          },
+        ]
+      : [],
+    route: chance(0.6)
+      ? [
+          { st: 50, lane },
+          { st: 52, lane: pick([lane - 1, lane, lane + 1]) },
+        ]
+      : null,
+    piste: chance(0.05),
+    learn: chance(0.3) ? learn : null,
+  }
+  const at = {
+    clock: 10,
+    roll: random(),
+    station: 50,
+    lane,
+    lateral: LANES[lane],
+    down,
+    fallenFor: down ? pick([0.1, 5]) : undefined,
+    balance: chance(0.15) ? 0.1 : 0.9,
+    held: pick([null, lane]),
+  }
+  return [decision, { risk: random() * 0.6, aggression: random() }, at]
+}
+
+test('a switch changes only the turns whose intent came from its source, and never gives that source', () => {
+  const random = randomFrom(1)
+  const sources = { hazards: ['hazard'], feelings: ['grudge', 'respect'], recover: ['recover'] }
+  const seen = {}
+  for (let i = 0; i < 20000; i++) {
+    const turn = randomTurn(random)
+    const on = intentFrom(...turn, new Set())
+    if (on) seen[on.reason] = (seen[on.reason] ?? 0) + 1
+    for (const [name, reasons] of Object.entries(sources)) {
+      const off = intentFrom(...turn, new Set(), { [name]: false })
+      if (reasons.includes(on?.reason)) assert.ok(!reasons.includes(off?.reason), name)
+      else assert.deepEqual(off, on, name)
+    }
+    // As minds.js leaves the row with routes, trials and payoffs off too.
+    const [decision, persona, at] = turn
+    const bare = { ...decision, route: undefined, piste: undefined, learn: undefined }
+    const off = { hazards: false, feelings: false, recover: false }
+    assert.equal(intentFrom(bare, persona, at, new Set(), off), null)
+  }
+  for (const reason of ['recover', 'hazard', 'grudge', 'respect', 'map', 'payoff', 'piste'])
+    assert.ok(seen[reason] > 100, reason + ' ' + seen[reason])
 })

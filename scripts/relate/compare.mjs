@@ -2,11 +2,12 @@
 // once on policy v2 or v3 and once with a relate each (policy mind), with the measures #63 asks for.
 //   node scripts/relate/compare.mjs [--courses logan-pass,rising-wolf,lake-mcdonald] [--seeds 100]
 //     [--workers 1] [--riders 8] [--rules 2|3] [--difficulty normal|none] [--senses on|off] [--map on|off] [--json]
-//     [--seed-start 1] [--fps unpaced|60|30] [--ablate map,knowledge,payoffs,what-if] [--learning off] [--save-baseline FILE | --baseline FILE]
+//     [--seed-start 1] [--fps unpaced|60|30] [--ablate map,knowledge,payoffs,what-if,hazards,feelings,recover,bare] [--learning off] [--save-baseline FILE | --baseline FILE]
 // --fps gives the scheduler real Relate call durations and the game budgets.
 // --ablate knowledge keeps public prices, while repeat reruns the full mind.
 // --seed-list 5,2,8 replaces --seed-start and --seeds and preserves that order.
 // --ablate re-races each named decision off, keeping all other decisions on.
+// --ablate bare turns every source of an intent off, so its riders race as the control.
 // --ablate map keeps the private graph for shortcut trials. Use --save-baseline to
 // reuse the v2 and normal mind heats later with --baseline and a new --ablate.
 // --learning on requires cross-heat recall. Each arm has its own serial session

@@ -155,8 +155,18 @@ function feel(decision, persona, at, trees) {
 // -> an intent from intent() in src/rivals/intent.js, or null. `at` is the turn's snapshot:
 // { clock, station, lane, lateral, down, fallenFor, balance, held } where lane is the lattice lane the rider rides and
 // held the lattice lane of the previous intent, or null. trees:
-// the current view of the piste, which a lane change avoids.
-export function intentFrom(decision, persona, at, trees = new Set()) {
+// the current view of the piste, which a lane change avoids. hazards, feelings and recover, each on
+// unless false, are the comparison's switches (openMinds). A turn whose intent comes from another
+// source, or that has none, gives the same with a switch off. In place of a hazard lane or a feeling
+// the next source in order decides, as when routes or payoffs are off, and in place of a recover
+// the rule does.
+export function intentFrom(
+  decision,
+  persona,
+  at,
+  trees = new Set(),
+  { hazards = true, feelings = true, recover = true } = {},
+) {
   if (!decision) return null
   const expiry = at.clock + HOLD
   // The rule already recovers an unsteady rider. Intervene between its decisions
@@ -167,7 +177,7 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
       !decision.beliefs.some((b) => b.lane === at.lane && HAZARDS.has(b.kind))
     )
       return null
-    return intent({ tactic: 'recover', expiry, reason: 'recover' })
+    return recover ? intent({ tactic: 'recover', expiry, reason: 'recover' }) : null
   }
   if (decision.piste) return intent({ tactic: 'conserve', reason: 'piste', expiry })
   const felt = feel(decision, persona, at, trees)
@@ -176,7 +186,7 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
     const learned = learnedIntent(decision.learn, persona, at.roll, at.clock)
     if (learned) return learned
   }
-  if (felt) return intent({ ...felt, expiry })
+  if (felt && feelings) return intent({ ...felt, expiry })
   const diversion = steer(decision, persona, at, trees)
   if (!diversion) return learnedIntent(decision.learn, persona, at.roll, at.clock)
   const { lane, reason } = diversion
@@ -202,5 +212,6 @@ export function intentFrom(decision, persona, at, trees = new Set()) {
       return learnedIntent(decision.learn, persona, at.roll, at.clock)
     return null
   }
+  if (reason === 'hazard' && !hazards) return learnedIntent(decision.learn, persona, at.roll, at.clock)
   return intent({ tactic: 'settle', lane, expiry: at.clock + THINK.hold, reason })
 }

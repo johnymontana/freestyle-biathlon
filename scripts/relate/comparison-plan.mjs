@@ -32,10 +32,15 @@ export function comparisonArms({ ablate, learning, map }) {
     payoffs: { payoffs: false },
     'what-if': { trials: false },
     learning: { learning: null },
+    hazards: { hazards: false },
+    feelings: { feelings: false },
+    recover: { recover: false },
+    // Every source of an intent off, so each rider races as the control.
+    bare: { routes: false, trials: false, payoffs: false, hazards: false, feelings: false, recover: false },
   }
   const names = ablate === undefined ? [] : ablate.split(',')
   if (new Set(names).size !== names.length || names.some((name) => !Object.hasOwn(switches, name)))
-    throw new Error('--ablate expects distinct names from map,knowledge,payoffs,what-if,learning,repeat')
+    throw new Error('--ablate expects distinct names from ' + Object.keys(switches).join(','))
   if (names.includes('learning') && learning !== 'on')
     throw new Error('--ablate learning requires --learning on')
   for (const feature of ['map', 'knowledge', 'what-if'])

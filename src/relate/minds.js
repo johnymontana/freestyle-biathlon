@@ -207,6 +207,12 @@ export async function openMinds(
     routes = true,
     payoffs = true,
     trials = true,
+    // These three only stop the intents of their source (intentFrom in ./think.js): lanes around a
+    // hazard, moves from a grudge or respect, and the recover intent. The mind still perceives,
+    // reads and records as before.
+    hazards = true,
+    feelings: moods = true,
+    recover = true,
     history = true,
     event,
     budgetMs,
@@ -554,7 +560,7 @@ export async function openMinds(
     )
       decision.learn = { ...priorRank, ...opportunity }
     const trees = snap.line ? undefined : inSight(at, persona)
-    const it = intentFrom(decision, persona, at, trees)
+    const it = intentFrom(decision, persona, at, trees, { hazards, feelings: moods, recover })
     pending.result = it
     pending.done = true
     // The snow ahead changes little within a station or two, so a rider looks again only once it
