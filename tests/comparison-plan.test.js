@@ -56,6 +56,62 @@ test('the arms around the candidate change one thing in it, and present gives ba
   assert.notEqual(key('on'), key('off'))
 })
 
+test('the candidate’s flags hold for every arm but the one that sets them, and no arm repeats it', () => {
+  const base = { learning: 'off', map: 'on', candidate: 'on' }
+  // What an arm's riders know is read off a heat in which another rider brushed one trunk and fell at a
+  // second. The rider asked is 70 m short of both.
+  const e = (seq, kind, d, over) => ({ seq, kind, rider: 'b', d, ax: 0, line: -1, t: seq, ...over })
+  const events = [e(0, 'tree', 150), e(1, 'tree', 160), e(2, 'fall', 160, { cause: 'tree' })]
+  const about = (arm) => {
+    const memory = arm.trunks({ events })
+    const at = (d) => memory.rows({ id: 'a' }, { d }).length
+    // Out of sight, then in it, and then after the turn that saw it was recorded.
+    const [far, near] = [at(0), at(90)]
+    memory.observe({ id: 'a' }, { from: 0, to: 3, seen: [{ seq: 2, rider: 'b' }], at: { d: 90 } })
+    return [far, near, at(90)].join()
+  }
+  const plain = comparisonArms({ ...base, ablate: 'knows-own,knows-marks,knows-heard,teach-strikes' })
+  assert.deepEqual(Object.values(plain).map(about), ['0,0,1', '0,0,0', '0,1,1', '1,1,1', '0,0,2'])
+  const flags = { knows: 'marks', teach: 'strikes', payoffs: 'off' }
+  const ablate = 'trunks,entry,hazards,present,knows-own,knows-saw,knows-heard,teach-falls'
+  const { mind, present, trunks, ...arms } = comparisonArms({ ...base, ...flags, ablate })
+  assert.equal(about(mind), '0,2,2')
+  assert.equal(about(trunks), '0,0,0')
+  assert.deepEqual(
+    ['knows-own', 'knows-saw', 'knows-heard', 'teach-falls'].map((k) => about(arms[k])),
+    ['0,0,0', '0,0,2', '2,2,2', '0,1,1'],
+  )
+  for (const arm of [mind, trunks, ...Object.values(arms)]) assert.equal(arm.payoffs, false)
+  // Today's mind acts on payoffs, whatever the candidate does.
+  assert.equal(present.payoffs, true)
+  assert.equal(present.trunks, null)
+  const { payoffs } = comparisonArms({ ...base, ablate: 'payoffs' })
+  assert.equal(payoffs.payoffs, false)
+
+  for (const [ablate, over] of [
+    ['knows-saw', {}],
+    ['teach-falls', {}],
+    ['knows-marks', flags],
+    ['teach-strikes', flags],
+    ['payoffs', flags],
+  ])
+    assert.throws(() => comparisonArms({ ...base, ...over, ablate }), /race the same heats twice/, ablate)
+  for (const [name, value] of Object.entries(flags)) {
+    assert.throws(() => comparisonArms({ ...base, [name]: 'x' }), /must be one of/)
+    assert.throws(
+      () => comparisonArms({ ...base, candidate: 'off', [name]: value }),
+      /requires --candidate on/,
+    )
+  }
+  for (const ablate of ['knows-marks', 'knows-saw', 'teach-strikes', 'teach-falls'])
+    assert.throws(() => comparisonArms({ ...base, candidate: 'off', ablate }), /requires --candidate on/)
+
+  const key = (over) => baselineKey({ ...base, ...over }, [1])
+  const keys = [{}, ...Object.entries(flags).map(([name, value]) => ({ [name]: value }))].map(key)
+  assert.equal(new Set(keys).size, 4)
+  assert.equal(key({ knows: 'saw', teach: 'falls', payoffs: 'on' }), key({}))
+})
+
 test('baseline reuse allows a new arm but rejects a new seed order or learning mode', () => {
   const plan = { learning: 'on', map: 'on', courses: 'rising-wolf' }
   const saved = baselineKey(plan, [7, 1])

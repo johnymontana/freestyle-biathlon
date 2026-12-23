@@ -225,9 +225,10 @@ export async function openMinds(
     hazards = true,
     veto = true,
     // Where a rider's rows of known trunks and of fork entrances come from (holdsFor in ./think.js):
-    // { rows(rider, { d }), observe?(rider, witnessed) } or null for none. A turn reads its rows with
-    // its decision. observe gets what a turn witnessed once that turn's record is written, so the
-    // rider's next turn is the first to read it.
+    // { rows(rider, { d, line, next }), observe?(rider, witnessed) } or null for none. A turn reads its
+    // rows with its decision, next being the first event that came after it began. observe gets what a
+    // turn witnessed, and where the rider was, once that turn's record is written, so the rider's next
+    // turn is the first to read it.
     trunks = null,
     entry = null,
     history = true,
@@ -579,7 +580,7 @@ export async function openMinds(
       decision.learn = { ...priorRank, ...opportunity }
     const trees = snap.line ? undefined : inSight(at, persona)
     const holds = holdsFor(
-      { trunks: trunks?.rows(rider, snap), entries: entry?.rows(rider, snap) },
+      { trunks: trunks?.rows(rider, { ...snap, next: seen.next }), entries: entry?.rows(rider, snap) },
       snap.d,
       hold.holds(rider) ?? [],
     )
@@ -618,7 +619,7 @@ export async function openMinds(
       intent: sig === held ? null : it,
     }
     const looked = look ? { station, lane } : from
-    const witnessed = { from: last?.next ?? state.since, to: seen.next, seen: seen.seen }
+    const witnessed = { from: last?.next ?? state.since, to: seen.next, seen: seen.seen, at: snap }
     await save(state, { record, next: seen.next, looked, sig, witnessed }, pending)
     // With its record unwritten the rider can still plan, on what its graph held before.
     if (stopped) return

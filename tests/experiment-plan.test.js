@@ -18,6 +18,7 @@ import {
   plain,
   planCells,
 } from '../scripts/relate/experiment-plan.mjs'
+import { comparisonArms } from '../scripts/relate/comparison-plan.mjs'
 import { findCells, selectCells } from '../scripts/relate/fetch-measure.mjs'
 
 const root = new URL('../', import.meta.url)
@@ -64,6 +65,24 @@ test('a plan expands to one cell for each ruleset, frame rate, block and slowdow
   assert.ok(!planCells(plan({ ablate: [] }))[0].args.includes('--ablate'))
   assert.equal(planCells(checkPlan({ id: 'exp-f', frames: [4] }, BRANCH)).length, 1)
   assert.equal(planCells(plan({ script: 'split' }))[0].script, 'split')
+})
+
+test('a plan can set how the candidate learns of trunks and race the other ways as arms', () => {
+  const flags = { candidate: 'on', knows: 'marks', teach: 'strikes', payoffs: 'off', learning: 'off' }
+  const ablate = ['trunks', 'knows-own', 'knows-saw', 'knows-heard', 'teach-falls', 'entry', 'present']
+  for (const { args } of planCells(checkPlan(plan({ flags, ablate }), BRANCH))) {
+    // As compare.mjs reads them.
+    const pairs = args.flatMap((a, i) => (i % 2 ? [] : [[a.slice(2), args[i + 1]]]))
+    const arms = comparisonArms({ map: 'on', ...Object.fromEntries(pairs) })
+    assert.deepEqual(Object.keys(arms), ['mind', ...ablate])
+  }
+  for (const wrong of [
+    { flags: { ...flags, knows: 'marks,heard;' } },
+    { flags: { ...flags, 'knows-seed': 'marks' } },
+    { flags, ablate: ['knows=saw'] },
+    { flags, ablate: ['knows-saw', 'knows-saw'] },
+  ])
+    assert.throws(() => checkPlan(plan(wrong), BRANCH), Error, JSON.stringify(wrong))
 })
 
 test('only tuning seeds can be reached, or the verification pool on a branch for it', () => {
