@@ -1,7 +1,9 @@
 // The plan behind the paired comparison on CI, and the decision to run it.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -9,13 +11,18 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
 import { selectCells } from '../scripts/relate/fetch-measure.mjs'
 import {
+  COMPARISON_COURSES,
+  DEFAULTS,
   LEDGER,
   PLAN,
   checkLedger,
   checkPlan,
   decide,
+  decideRun,
   dispatchPlan,
-  gitReader,
+  github,
+  marksGaps,
+  openRepo,
   planCells,
 } from '../scripts/relate/measure-plan.mjs'
 
@@ -139,6 +146,9 @@ test('a plan holds only known fields and values', () => {
     { id: '$(id)' },
     { id: 'a'.repeat(41) },
     { purpose: 'one\n::error::two' },
+    { purpose: '::error::two' },
+    { purpose: 'one ##[add-mask]two' },
+    { purpose: 'one [two]' },
     { extra: 1 },
     { seeds: 101 },
     { seeds: '10' },
@@ -174,7 +184,15 @@ test('a plan holds only known fields and values', () => {
       ),
     /40 cells/,
   )
-  for (const bad of [null, {}, [{ ...entry(940001), date: 'today' }], [{ ...entry(940001), seeds: 0 }]])
+  for (const bad of [
+    null,
+    {},
+    [{ ...entry(940001), date: 'today' }],
+    [{ ...entry(940001), date: ['2026-12-22'] }],
+    [{ ...entry(940001), seeds: 0 }],
+    [{ ...entry(940001), measured: 'a ##[group]b' }],
+    [{ ...entry(940001), measured: '::notice::b' }],
+  ])
     assert.throws(() => checkLedger(bad))
 })
 
@@ -184,8 +202,39 @@ test('a dispatched run keeps its twelve cells and refuses spent seeds', () => {
   assert.equal(cells[0].name, 'dispatch-51-r2-unpaced-1-off')
   assert.ok(cells[0].args.includes('map,knowledge,payoffs,what-if'))
   assert.ok(cells[2].args.includes('map,knowledge,payoffs,what-if,repeat'))
+  assert.deepEqual(cells[0].args[cells[0].args.indexOf('--courses') + 1], COMPARISON_COURSES.join(','))
+  assert.ok(dispatchPlan('100001', '51', spent))
   for (const start of ['', '1', '100', '0940001', '94e4', '1; id', '4294967197', '931001'])
     assert.throws(() => dispatchPlan(start, '51', spent), Error, start)
+  // The plan's own rule: above 100000, so never the verification pool.
+  for (const start of ['101', '20001', '20900', '99999', '100000'])
+    assert.throws(() => dispatchPlan(start, '51', spent), /above 100000/, start)
+  assert.throws(() => dispatchPlan('940001', '51', spent, [entry(940100)]), /overlap the spent block/)
+})
+
+test('the settings a plan leaves out are the ones compare.mjs races', () => {
+  const source = readFileSync(new URL('scripts/relate/compare.mjs', root), 'utf8')
+  for (const [name, value] of Object.entries(DEFAULTS))
+    assert.ok(source.includes(`${name}: { type: 'string', default: '${value}' }`), name)
+})
+
+test('a plan is told what the outcome marks would lack', () => {
+  const blocks = [0, 1, 2, 3].map((i) => ({ label: 'h' + i, start: 940001 + 100 * i }))
+  const full = plan({ blocks, fps: ['unpaced', 60, 30], courses: COMPARISON_COURSES })
+  const ledger = [...spent, entry(940001, 'p1-first', 400)]
+  const gaps = (changes, l = ledger) => marksGaps({ ...full, ...changes }, l).join('; ')
+  assert.equal(gaps({}), '')
+  assert.equal(gaps({ flags: { ...DEFAULTS, learning: 'on' } }), '')
+  assert.equal(gaps({ courses: [...COMPARISON_COURSES, 'iceberg-lake'] }), '')
+  assert.match(gaps({ seeds: 99 }), /^400 held-out seeds \(this plan has 396\)$/)
+  assert.match(gaps({}, [entry(940001, 'p1-first', 200), entry(940201, 'p1-first', 200)]), /^one registered/)
+  assert.equal(gaps({ rules: [2], fps: [60] }), 'rules 3; unpaced; 30 fps')
+  for (const course of COMPARISON_COURSES)
+    assert.equal(gaps({ courses: COMPARISON_COURSES.filter((c) => c !== course) }), course)
+  assert.equal(
+    gaps({ flags: { riders: 4, map: 'off', senses: 'off', difficulty: 'none' } }).split('; ').length,
+    4,
+  )
 })
 
 test('results are chosen by the exact plan id from one run', () => {
@@ -203,7 +252,7 @@ test('results are chosen by the exact plan id from one run', () => {
   assert.deepEqual(names('p'), [])
 })
 
-// Events against real commits, read through a shallow clone as the workflow has.
+// Events against real commits, read through a full clone as the workflow has.
 function history(t) {
   const dir = mkdtempSync(join(tmpdir(), 'measure-plan-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -215,10 +264,11 @@ function history(t) {
     }).trim()
   const origin = join(dir, 'origin')
   mkdirSync(origin)
-  git(origin, 'init', '--quiet')
-  git(origin, 'config', 'uploadpack.allowAnySHA1InWant', 'true') // as GitHub allows
+  git(origin, 'init', '--quiet', '-b', 'main')
   let clones = 0
+  const head = () => git(origin, 'rev-parse', 'HEAD')
   return {
+    git: (...args) => git(origin, ...args),
     commit(files) {
       for (const [path, content] of Object.entries(files)) {
         mkdirSync(dirname(join(origin, path)), { recursive: true })
@@ -226,11 +276,22 @@ function history(t) {
       }
       git(origin, 'add', '-A')
       git(origin, 'commit', '--quiet', '--allow-empty', '--no-gpg-sign', '-m', 'c')
-      return git(origin, 'rev-parse', 'HEAD')
+      return head()
     },
-    clone() {
+    // Makes a branch, at a commit or here, or moves an existing one, and checks it out.
+    branch(name, at = 'HEAD') {
+      git(origin, 'checkout', '--quiet', '-B', name, at)
+    },
+    checkout(name) {
+      git(origin, 'checkout', '--quiet', name)
+    },
+    merge(...args) {
+      git(origin, 'merge', '--quiet', '--no-edit', '--no-gpg-sign', ...args)
+      return head()
+    },
+    clone(...args) {
       const to = join(dir, 'clone' + clones++)
-      git(dir, 'clone', '--quiet', '--depth=1', pathToFileURL(origin).href, to)
+      git(dir, 'clone', '--quiet', ...args, pathToFileURL(origin).href, to)
       return to
     },
   }
@@ -241,58 +302,128 @@ const event = (changes) => ({
   ACTION: 'synchronize',
   REPO: 'a/b',
   HEAD_REPO: 'a/b',
+  HEAD_REF: 'pr',
+  BASE_REF: 'main',
+  RUN_ATTEMPT: '1',
   ...changes,
 })
+// The decision on a push to branch `pr` of a pull request into `main`.
+const push = (repo, before, head, changes) =>
+  decide(event({ BEFORE: before, HEAD: head, ...changes }), openRepo(repo.clone()))
 
-test('only a push that changes the plan starts a comparison', (t) => {
+test('only a push whose last commit changes the plan starts a comparison', (t) => {
   const repo = history(t)
   const base = repo.commit({ 'a.txt': '0' })
+  repo.branch('pr')
   const added = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
-  const at = (before, head, changes = {}) =>
-    decide(
-      event({ BEFORE: before, HEAD: head, BASE: base, ...changes }),
-      gitReader(repo.clone(), { fetch: true }),
-    )
+  const at = (...args) => push(repo, ...args)
   assert.match(at(base, added).why, /added the plan file/)
 
   const code = repo.commit({ 'a.txt': '1' })
   assert.match(at(added, code).why, /did not change/)
-  const spaced = repo.commit({ [PLAN]: JSON.stringify(plan({ id: 'one' }), null, 2) })
-  assert.match(at(code, spaced).why, /did not change/)
 
-  // The plan changes in the first of two commits in one push.
-  repo.commit({ [PLAN]: plan({ id: 'two' }) })
-  const head = repo.commit({ 'a.txt': '2' })
-  const go = at(spaced, head)
+  // Code first, then the plan, in one push.
+  repo.commit({ 'a.txt': '2' })
+  const head = repo.commit({ [PLAN]: plan({ id: 'two' }) })
+  const go = at(code, head)
   assert.equal(go.run, true)
   assert.equal(go.plan.id, 'two')
-  assert.match(at(spaced, head, { BASE: head }).why, /came from the base/)
-  for (const ACTION of ['opened', 'reopened']) assert.equal(at(spaced, head, { ACTION }).run, false)
-  for (const HEAD_REPO of ['fork/b', '']) assert.match(at(spaced, head, { HEAD_REPO }).why, /fork/)
-  assert.equal(at(spaced, head, { EVENT: 'push' }).run, false)
-  for (const BEFORE of ['f'.repeat(40), '', '--upload-pack=id']) {
+  for (const ACTION of ['opened', 'reopened', 'edited', ''])
+    assert.equal(at(code, head, { ACTION }).run, false)
+  for (const HEAD_REPO of ['fork/b', '']) assert.match(at(code, head, { HEAD_REPO }).why, /fork/)
+  assert.equal(at(code, head, { EVENT: 'push' }).run, false)
+  assert.match(at(code, head, { RUN_ATTEMPT: '2' }).why, /re-run/)
+  for (const BEFORE of ['f'.repeat(40), '0'.repeat(40), '', '--upload-pack=id']) {
     const unknown = at(BEFORE, head)
     assert.equal(unknown.run, false)
     assert.equal(unknown.warn, true)
   }
+  assert.match(at(code, head, { BASE_REF: 'gone' }).why, /base branch/)
+  const shallow = decide(event({ BEFORE: code, HEAD: head }), openRepo(repo.clone('--depth=2', '-b', 'pr')))
+  assert.equal(shallow.run, false)
 
-  const kept = repo.commit({ [PLAN]: plan({ id: 'two', seeds: 5 }) })
-  assert.throws(() => at(head, kept), /kept its id/)
+  // The plan changes, but another commit follows it.
+  repo.commit({ [PLAN]: plan({ id: 'three' }) })
+  const after = repo.commit({ 'a.txt': '3' })
+  assert.match(at(head, after).why, /commit the plan last/)
+  assert.equal(at(head, after).warn, true)
+
+  const kept = repo.commit({ [PLAN]: plan({ id: 'three', seeds: 5 }) })
+  assert.throws(() => at(after, kept), /kept its id/)
   const broken = repo.commit({ [PLAN]: '{' })
   assert.throws(() => at(kept, broken), SyntaxError)
-  const mended = repo.commit({ [PLAN]: plan({ id: 'three' }) })
+  const mended = repo.commit({ [PLAN]: plan({ id: 'four' }) })
   assert.equal(at(broken, mended).run, true)
+  repo.git('rm', '--quiet', PLAN)
+  assert.match(at(mended, repo.commit({})).why, /no plan/)
+})
+
+test('writing the same plan another way is no change', (t) => {
+  const repo = history(t)
+  const one = plan({ id: 'one', flags: { map: 'on', senses: 'off' }, ...held(940001) })
+  const ledger = [...spent, entry(940001, 'one')]
+  let before = repo.commit({ [PLAN]: one, [LEDGER]: ledger })
+  repo.branch('pr')
+  const turned = (v) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(
+          Object.entries(v)
+            .reverse()
+            .map(([k, x]) => [k, turned(x)]),
+        )
+      : v
+  for (const text of [
+    JSON.stringify(one, null, 2),
+    JSON.stringify(turned(one)),
+    JSON.stringify({ ...one, blocks: one.blocks.map(turned) }),
+    JSON.stringify({ ...one, rules: [3, 2], fps: [60, 'unpaced'], blocks: one.blocks.toReversed() }),
+  ]) {
+    const head = repo.commit({ [PLAN]: text })
+    assert.match(push(repo, before, head).why, /did not change/)
+    before = head
+  }
+  // The order of the courses decides what a rider has learned before each.
+  const courses = repo.commit({ [PLAN]: { ...one, id: 'two', blocks: [tuning], courses: ['rising-wolf'] } })
+  assert.equal(push(repo, before, courses).run, true)
+})
+
+test('a plan id is used once, for tuning blocks too', (t) => {
+  const repo = history(t)
+  repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
+  const two = repo.commit({ [PLAN]: plan({ id: 'two' }) })
+  const again = repo.commit({ [PLAN]: plan({ id: 'one', seeds: 9 }) })
+  assert.throws(() => push(repo, two, again), /one was already used/)
+  // Across a version that doesn't parse, which may itself name an id.
+  const broken = repo.commit({ [PLAN]: '{ "id": "three",' })
+  const mended = repo.commit({ [PLAN]: plan({ id: 'two', seeds: 7 }) })
+  assert.throws(() => push(repo, broken, mended), /two was already used/)
+  assert.throws(() => push(repo, broken, repo.commit({ [PLAN]: plan({ id: 'three' }) })), /kept its id/)
+  // Used on the base branch, since replaced there, and never merged here.
+  repo.checkout('main')
+  repo.commit({ [PLAN]: plan({ id: 'main-1' }) })
+  repo.commit({ [PLAN]: plan({ id: 'main-2' }) })
+  repo.checkout('pr')
+  const from = repo.git('rev-parse', 'HEAD')
+  const taken = repo.commit({ [PLAN]: plan({ id: 'main-1' }) })
+  assert.throws(() => push(repo, from, taken), /main-1 was already used/)
+  // A copy of the base branch's own plan is no news either.
+  const copied = repo.commit({ [PLAN]: plan({ id: 'main-2' }) })
+  assert.match(push(repo, from, copied).why, /came from the base/)
+  // A slip mended before the push has used nothing.
+  repo.commit({ [PLAN]: plan({ id: 'five', seeds: 3 }) })
+  assert.equal(push(repo, copied, repo.commit({ [PLAN]: plan({ id: 'five', seeds: 4 }) })).run, true)
 })
 
 test('a held-out block runs once, in the push that records it', (t) => {
   const repo = history(t)
   const before = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
-  const push = (id, ledger) => repo.commit({ [PLAN]: plan({ id, ...held(940001) }), [LEDGER]: ledger })
-  const at = (from, head) =>
-    decide(event({ BEFORE: from, HEAD: head, BASE: before }), gitReader(repo.clone(), { fetch: true }))
-  const used = push('two', [...spent, entry(940001, 'two')])
+  repo.branch('pr')
+  const write = (id, ledger) => repo.commit({ [PLAN]: plan({ id, ...held(940001) }), [LEDGER]: ledger })
+  const at = (...args) => push(repo, ...args)
+  const used = write('two', [...spent, entry(940001, 'two')])
   assert.equal(at(before, used).run, true)
-  const again = push('three', [...spent, entry(940001, 'two')])
+  const again = write('three', [...spent, entry(940001, 'two')])
   assert.throws(() => at(used, again), /overlap the spent block/)
   // A range is spent whole, so a later block may not start inside it either.
   const wide = repo.commit({ [PLAN]: plan({ id: 'four' }), [LEDGER]: [...spent, entry(950001, 'x', 400)] })
@@ -302,15 +433,331 @@ test('a held-out block runs once, in the push that records it', (t) => {
   })
   assert.throws(() => at(wide, inside), /overlap the spent block 950001-950400/)
   // Reassigning or deleting the old entry in the same push does not free the block.
-  const renamed = push('three', [...spent, entry(940001, 'three')])
+  const renamed = write('six', [...spent, entry(940001, 'six')])
   assert.throws(() => at(used, renamed), /overlap the spent block/)
+
+  // Nor does deleting it in one push and registering the block again in a later one.
+  const deleted = repo.commit({ [LEDGER]: spent.filter((b) => b.start !== 931001) })
+  assert.match(at(renamed, deleted).why, /did not change/)
+  const back = repo.commit({
+    [PLAN]: plan({ id: 'seven', ...held(931001) }),
+    [LEDGER]: [...spent.filter((b) => b.start !== 931001), entry(931001, 'seven')],
+  })
+  assert.throws(() => at(deleted, back), /overlap the spent block 931001-931100/)
+  assert.throws(() => at(renamed, back), /overlap the spent block 931001-931100/)
+
+  // The block may be recorded in an earlier commit of the push, but only for this plan.
+  repo.commit({ [LEDGER]: [...spent, entry(960001, 'eight')] })
+  const eight = repo.commit({ [PLAN]: plan({ id: 'eight', ...held(960001) }) })
+  assert.equal(at(back, eight).run, true)
+  repo.commit({ [LEDGER]: [...spent, entry(970001, 'other')] })
+  const nine = repo.commit({
+    [PLAN]: plan({ id: 'nine', ...held(970001) }),
+    [LEDGER]: [...spent, entry(970001, 'nine')],
+  })
+  assert.throws(() => at(eight, nine), /overlap the spent block/)
 })
 
-test('the workflow passes the plan through the environment and reads only', (t) => {
-  const { jobs, on, permissions } = parse(
-    readFileSync(new URL('.github/workflows/mind-frames.yml', root), 'utf8'),
+test('no merge starts a comparison, wherever its plan ran before', (t) => {
+  const repo = history(t)
+  const use = (id, start) =>
+    repo.commit({ [PLAN]: plan({ id, ...held(start) }), [LEDGER]: [...spent, entry(start, id)] })
+  const root = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
+  const before = repo.commit({ 'a.txt': '1' })
+  const none = (from, head, why = /a merge never starts a run/) => {
+    const result = push(repo, from, head)
+    assert.equal(result.run, false)
+    assert.match(result.why, why)
+  }
+
+  // The base branch ran a plan, and later moves on to another.
+  repo.checkout('main')
+  use('main-1', 940001)
+  repo.checkout('pr')
+  const merged = repo.merge('main')
+  none(before, merged)
+  repo.checkout('main')
+  repo.commit({ [PLAN]: plan({ id: 'main-2' }) })
+  none(before, merged)
+
+  // A block the base branch's ledger lists for another plan, on a branch that never merged it.
+  repo.branch('pr', before)
+  const taken = use('mine', 940001)
+  assert.throws(() => push(repo, before, taken), /overlap the spent block 940001-940100/)
+
+  // A side branch that ran its plan, merged with and without other changes here.
+  repo.branch('side', root)
+  const side = use('side-1', 950001)
+  repo.branch('pr', before)
+  none(before, repo.merge('side'))
+  repo.branch('pr', root)
+  none(root, repo.merge('--no-ff', 'side'))
+  // Fast-forwarded to it, there is no merge commit, but the other branch has the same commit.
+  repo.branch('pr', root)
+  assert.equal(repo.merge('--ff-only', 'side'), side)
+  none(root, side, /another branch already has this commit/)
+  // With a new plan on top, its block stays spent.
+  assert.throws(() => push(repo, root, use('side-2', 950001)), /overlap the spent block/)
+
+  // The side branch is gone, but the merge brought its history.
+  repo.branch('pr', before)
+  repo.merge('side')
+  repo.git('branch', '--quiet', '-D', 'side')
+  assert.throws(() => push(repo, before, use('late', 950001)), /overlap the spent block 950001-950100/)
+  const id = repo.commit({ [PLAN]: plan({ id: 'side-1' }), [LEDGER]: spent })
+  assert.throws(() => push(repo, before, id), /side-1 was already used/)
+  // The same with the side branch as the first parent of the merge.
+  repo.branch('pr', side)
+  repo.merge(before)
+  const late = { [PLAN]: plan({ id: 'side-1', seeds: 50, ...held(950001) }) }
+  late[LEDGER] = [...spent, entry(950001, 'side-1', 50)]
+  assert.throws(() => push(repo, before, repo.commit(late)), /side-1 was already used/)
+  // A fresh block after a merge in the same push starts.
+  repo.branch('pr', before)
+  repo.merge('main')
+  assert.equal(push(repo, before, use('fresh', 980001)).run, true)
+})
+
+test('a push that rewrote history starts nothing', (t) => {
+  const repo = history(t)
+  const root = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
+  const old = repo.commit({ [PLAN]: plan({ id: 'two' }) })
+  repo.branch('kept') // so that the old commit can still be read
+  repo.branch('pr', root)
+  repo.commit({ 'a.txt': '1' })
+  const head = repo.commit({ [PLAN]: plan({ id: 'three' }) })
+  const result = push(repo, old, head)
+  assert.equal(result.run, false)
+  assert.match(result.why, /rewrote history/)
+  repo.git('branch', '--quiet', '-D', 'kept')
+  assert.match(push(repo, old, head).why, /cannot read commit/)
+})
+
+test('a manual start reads every ledger too', (t) => {
+  const repo = history(t)
+  repo.commit({ [LEDGER]: [...spent, entry(960001, 'gone')] })
+  const head = repo.commit({ [LEDGER]: spent })
+  repo.branch('other')
+  repo.commit({ [LEDGER]: [...spent, entry(970001, 'elsewhere')] })
+  const start = (HELD_OUT_START, changes) =>
+    decide(
+      { EVENT: 'workflow_dispatch', HEAD: head, RUN_ID: '51', RUN_ATTEMPT: '1', HELD_OUT_START, ...changes },
+      openRepo(repo.clone()),
+    )
+  assert.equal(start('980001').run, true)
+  assert.equal(start('980001', { RUN_ATTEMPT: '2' }).run, false)
+  assert.equal(start('').run, false)
+  for (const spentStart of ['931001', '960050', '969950']) {
+    assert.throws(() => start(spentStart), /overlap the spent block/)
+  }
+  assert.throws(() => start('20001'), /above 100000/)
+})
+
+// GitHub's list of workflow runs and their jobs, as `get` reads it. A run's `jobs` are names, raced
+// unless it is `skipped`.
+const actions = (runs) => async (path) => {
+  const url = new URL(path, 'http://x')
+  const page = (list) => list.slice(100 * (url.searchParams.get('page') - 1)).slice(0, 100)
+  const id = /\/runs\/(\d+)\/jobs$/.exec(url.pathname)?.[1]
+  if (id) {
+    const { jobs = [], conclusion = 'success' } = runs.find((r) => r.id === Number(id))
+    return { total_count: jobs.length, jobs: page(jobs.map((name) => ({ name, conclusion }))) }
+  }
+  assert.equal(url.pathname, '/repos/a/b/actions/workflows/mind-frames.yml/runs')
+  const list = runs.map(
+    ({ id, head, event = 'pull_request', status = 'completed', from = 'a/b', title }) => ({
+      id,
+      head_sha: head,
+      event,
+      status,
+      display_title: title,
+      head_repository: { full_name: from },
+    }),
   )
+  return { total_count: list.length, workflow_runs: page(list) }
+}
+async function serve(t, get) {
+  const server = createServer(async (request, response) => {
+    assert.equal(request.headers.authorization, 'Bearer secret')
+    response.end(JSON.stringify(await get(request.url)))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  return 'http://127.0.0.1:' + server.address().port
+}
+// The whole decision in run 50, after the runs in `runs`.
+const run = (repo, changes, runs) =>
+  decideRun(
+    event({ RUN_ID: '50', ...changes }),
+    openRepo(repo.clone()),
+    actions([{ id: 50, head: changes.HEAD }, ...runs]),
+  )
+const cell = (id, start) => `compare (${id}-r2-60-${start}-off)`
+const used = (id, start) => ({
+  [PLAN]: plan({ id, ...held(start) }),
+  [LEDGER]: [...spent, entry(start, id)],
+})
+
+test('a run whose commit left every branch still spends its id and seeds', async (t) => {
+  const repo = history(t)
+  const root = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
+  const BEFORE = repo.commit({ 'a.txt': '1' })
+  const lost = repo.commit(used('lost', 940001))
+  const ran = [{ id: 40, head: lost, jobs: ['plan', cell('lost', 1), cell('lost', 940001)] }]
+  assert.equal((await run(repo, { BEFORE, HEAD: lost }, [])).run, true)
+
+  // Rewound, and the same commit pushed again.
+  const again = await run(repo, { BEFORE, HEAD: lost }, ran)
+  assert.equal(again.run, false)
+  assert.equal(again.warn, true)
+  assert.match(again.why, /run 40 already read this commit/)
+
+  // Rewound, then the block under a new id, or the id with other seeds.
+  const fresh = (files) => {
+    repo.branch('pr', BEFORE)
+    return { BEFORE, HEAD: repo.commit(files) }
+  }
+  await assert.rejects(run(repo, fresh(used('new', 940051)), ran), /overlap the spent block 940001-940100/)
+  await assert.rejects(run(repo, fresh({ [PLAN]: plan({ id: 'lost' }) }), ran), /lost was already used/)
+  // On top of the lost commit, which this push brings back.
+  repo.branch('pr', lost)
+  const edited = { BEFORE, HEAD: repo.commit({ [PLAN]: plan({ id: 'lost', seeds: 50 }), [LEDGER]: spent }) }
+  await assert.rejects(run(repo, edited, ran), /lost was already used/)
+
+  // A sub-branch ran its plan, was squashed or rebased into this one, and is gone.
+  repo.branch('sub', BEFORE)
+  const sub = repo.commit(used('sub', 950001))
+  const ranSub = [{ id: 41, head: sub, jobs: [cell('sub', 950001)] }]
+  repo.branch('pr', BEFORE)
+  repo.git('merge', '--quiet', '--squash', 'sub')
+  const squashed = repo.commit({ 'b.txt': 'the squash also carries other work' })
+  repo.git('branch', '--quiet', '-D', 'sub')
+  await assert.rejects(run(repo, { BEFORE, HEAD: squashed }, ranSub), /sub was already used/)
+
+  // Earlier runs that raced nothing, belong to a fork, or came later spend nothing.
+  const free = fresh(used('free', 960001))
+  const start = async (...runs) => assert.equal((await run(repo, free, runs)).run, true)
+  await start(...ran, ...ranSub)
+  await start({ id: 42, head: lost, jobs: ['compare'], conclusion: 'skipped' })
+  await start({ id: 42, head: lost, jobs: [cell('free', 960001)], from: 'fork/b' })
+  await start({ id: 60, head: lost, jobs: [cell('free', 960001)] })
+  await start({ id: 42, head: root, status: 'in_progress' })
+  // The first cell is on a later page of a long list.
+  const many = Array.from({ length: 250 }, (_, i) => ({ id: 1000 + i, head: root }))
+  await start(...many)
+  const deep = [...many, { id: 42, head: lost, jobs: [...Array(120).fill('plan'), cell('x', 960100)] }]
+  await assert.rejects(run(repo, free, deep), /overlap the spent block/)
+})
+
+test('one push to two pull requests starts one comparison at most', async (t) => {
+  const repo = history(t)
+  const BEFORE = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('dev')
+  repo.branch('pr')
+  const HEAD = repo.commit(used('two', 940001))
+  assert.equal((await run(repo, { BEFORE, HEAD }, [])).run, true)
+  const dev = await run(repo, { BEFORE, HEAD, BASE_REF: 'dev' }, [])
+  assert.equal(dev.run, false)
+  assert.match(dev.why, /only from a pull request into main/)
+  // Tuning seeds may use another base, still once.
+  const next = { BEFORE: HEAD, HEAD: repo.commit({ [PLAN]: plan({ id: 'three' }) }), BASE_REF: 'dev' }
+  assert.equal((await run(repo, next, [{ id: 51, head: next.HEAD }])).run, true)
+  assert.match((await run(repo, next, [{ id: 49, head: next.HEAD }])).why, /already read this commit/)
+})
+
+test('a manual start spends its seeds for later starts of either kind', async (t) => {
+  const repo = history(t)
+  const BEFORE = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  const byHand = { EVENT: 'workflow_dispatch', HEAD: BEFORE, HELD_OUT_START: '940051' }
+  const manual = { id: 40, head: BEFORE, event: 'workflow_dispatch' }
+  const deciding = { ...manual, status: 'in_progress', title: 'Held-out seeds from 940001' }
+  const spending = [
+    { ...manual, jobs: [cell('dispatch-40', 1), cell('dispatch-40', 940001)] },
+    { ...manual, jobs: ['compare (2, unpaced, 940001)'] },
+    deciding,
+  ]
+  const overlaps = /overlap the spent block 940001-940100 \(run 40\)/
+  assert.equal((await run(repo, byHand, [])).run, true)
+  for (const earlier of spending) await assert.rejects(run(repo, byHand, [earlier]), overlaps)
+  assert.equal((await run(repo, { ...byHand, HELD_OUT_START: '970001' }, [deciding])).run, true)
+  assert.match((await run(repo, byHand, [{ ...deciding, title: 'x' }])).why, /has not decided yet/)
+  assert.match((await run(repo, byHand, [{ ...manual, jobs: ['compare (x)'] }])).why, /cannot tell which/)
+
+  repo.branch('pr')
+  const HEAD = repo.commit(used('two', 940001))
+  assert.equal((await run(repo, { BEFORE, HEAD }, [])).run, true)
+  for (const earlier of spending) await assert.rejects(run(repo, { BEFORE, HEAD }, [earlier]), overlaps)
+  // The workflow writes the title this reads.
+  assert.ok(workflow()['run-name'].includes("format('Held-out seeds from {0}', inputs.held-out-start)"))
+})
+
+test('nothing starts when the earlier runs cannot be read', async (t) => {
+  const repo = history(t)
+  const BEFORE = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
+  const env = event({ RUN_ID: '50', BEFORE, HEAD: repo.commit({ [PLAN]: plan({ id: 'two' }) }) })
+  const clone = openRepo(repo.clone())
+  const refused = async (get, why) => {
+    const result = await decideRun(env, clone, get)
+    assert.equal(result.run, false)
+    assert.equal(result.warn, true)
+    assert.match(result.why, why)
+  }
+  await refused(actions([]), /does not list this run/)
+  await refused(async () => ({ message: 'Not Found' }), /cannot read the earlier runs/)
+  await refused(async () => ({ total_count: 2, workflow_runs: [{ id: 50 }] }), /incomplete/)
+  let tries = 0
+  const failing = createServer((_, response) => {
+    tries++
+    response.writeHead(500).end()
+  })
+  failing.listen(0, '127.0.0.1')
+  await once(failing, 'listening')
+  t.after(() => failing.close())
+  const url = 'http://127.0.0.1:' + failing.address().port
+  await refused(github({ GITHUB_API_URL: url, GITHUB_TOKEN: 'secret' }, 1), /status 500/)
+  assert.equal(tries, 4)
+})
+
+test('a block that only a tag still lists stays spent', (t) => {
+  const repo = history(t)
+  const before = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
+  repo.commit(used('tagged', 940001))
+  repo.git('tag', 'v1')
+  repo.git('tag', '-a', '-m', 'x', 'blob', 'HEAD:' + PLAN)
+  repo.branch('pr', before)
+  const head = repo.commit(used('new', 940001))
+  assert.throws(() => push(repo, before, head), /overlap the spent block 940001-940100/)
+})
+
+test('a shallow clone is told how to fetch every branch', (t) => {
+  const repo = history(t)
+  const head = repo.commit({ 'a.txt': '1' })
+  repo.commit({ 'a.txt': '2' })
+  const tip = repo.git('rev-parse', 'HEAD')
+  assert.throws(
+    () => openRepo(repo.clone('--depth=1')).needHistory([tip]),
+    /git fetch --unshallow origin '\+refs\/heads\/\*:refs\/remotes\/origin\/\*'/,
+  )
+  assert.doesNotThrow(() => openRepo(repo.clone()).needHistory([head, tip]))
+})
+
+const workflow = () => parse(readFileSync(new URL('.github/workflows/mind-frames.yml', root), 'utf8'))
+const script = fileURLToPath(new URL('scripts/relate/measure-plan.mjs', root))
+
+test('the workflow passes the plan through the environment and reads only', async (t) => {
+  const { jobs, on, permissions } = workflow()
   assert.deepEqual(permissions, { contents: 'read' })
+  assert.deepEqual(
+    Object.entries(jobs).flatMap(([name, job]) => (job.permissions ? [[name, job.permissions]] : [])),
+    [['plan', { contents: 'read', actions: 'read' }]],
+  )
+  assert.ok(!('pull_request_target' in on))
   for (const path of [PLAN, 'scripts/relate/measure-plan.mjs'])
     assert.ok(on.pull_request.paths.includes(path))
   for (const job of Object.values(jobs))
@@ -319,19 +766,27 @@ test('the workflow passes the plan through the environment and reads only', (t) 
       if (step.uses) assert.match(step.uses, /@[0-9a-f]{40}$/)
       if (step.uses?.startsWith('actions/checkout')) assert.equal(step.with['persist-credentials'], false)
     }
+  assert.equal(jobs.plan.steps[0].with['fetch-depth'], 0)
 
   // The decision as the workflow makes it, with the outputs it hands to the matrix.
   const repo = history(t)
   const before = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
   const head = repo.commit({ [PLAN]: plan({ id: 'two' }) })
   const cwd = repo.clone()
   const output = join(cwd, 'output')
-  const script = fileURLToPath(new URL('scripts/relate/measure-plan.mjs', root))
   const step = jobs.plan.steps.find((s) => s.id === 'decide')
   assert.match(step.run, /measure-plan\.mjs --ci$/)
-  const env = { ...event({ BEFORE: before, HEAD: head, BASE: before }), GITHUB_OUTPUT: output }
-  for (const key of Object.keys(event({ BEFORE: '', HEAD: '', BASE: '' }))) assert.ok(key in step.env, key)
-  execFileSync(process.execPath, [script, '--ci'], { cwd, env: { ...process.env, ...env }, stdio: 'ignore' })
+  const env = { ...event({ BEFORE: before, HEAD: head }), RUN_ID: '9', GITHUB_OUTPUT: output }
+  const api = await serve(t, actions([{ id: 9, head }]))
+  for (const key of Object.keys(event({ BEFORE: '', HEAD: '' }))) assert.ok(key in step.env, key)
+  assert.ok('GITHUB_TOKEN' in step.env)
+  const child = spawn(process.execPath, [script, '--ci'], {
+    cwd,
+    env: { ...process.env, ...env, GITHUB_API_URL: api, GITHUB_TOKEN: 'secret' },
+    stdio: 'ignore',
+  })
+  assert.deepEqual(await once(child, 'exit'), [0, null])
   const outputs = Object.fromEntries(
     readFileSync(output, 'utf8')
       .trim()
@@ -340,5 +795,46 @@ test('the workflow passes the plan through the environment and reads only', (t) 
   )
   assert.equal(outputs.run, 'true')
   assert.equal(JSON.parse(outputs.plan).id, 'two')
-  assert.equal(JSON.parse(outputs.matrix).include.length, 4)
+  assert.deepEqual(
+    JSON.parse(outputs.names),
+    JSON.parse(outputs.cells).map((cell) => cell.name),
+  )
+  assert.equal(JSON.parse(outputs.names).length, 4)
+  for (const name of Object.keys(outputs))
+    assert.equal(jobs.plan.outputs[name], '${{ steps.decide.outputs.' + name + ' }}')
+
+  // A person's own check before pushing agrees.
+  const local = (...args) => spawnSync(process.execPath, [script, ...args], { cwd, encoding: 'utf8' })
+  execFileSync('git', ['checkout', '--quiet', head], { cwd })
+  execFileSync('git', ['update-ref', 'refs/remotes/origin/pr', before], { cwd })
+  assert.match(local('--before', 'origin/pr').stdout, /^Comparison: the plan changed in the last commit/)
+})
+
+test('a refused plan cannot put a workflow command in the log', (t) => {
+  for (const text of [
+    '{"id":"x","##[add-mask]y":1}',
+    '{"id":"x","a\\n::add-mask::y":1}',
+    '##[group]x',
+    JSON.stringify(plan({ id: 'x', ablate: [], courses: ['##[group]\n::error::y'] })),
+    JSON.stringify(plan({ id: 'x', purpose: '##[group]y' })),
+  ]) {
+    const repo = history(t)
+    const before = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+    repo.branch('pr')
+    const head = repo.commit({ [PLAN]: text })
+    const cwd = repo.clone()
+    const env = {
+      ...process.env,
+      ...event({ BEFORE: before, HEAD: head }),
+      GITHUB_OUTPUT: join(cwd, 'output'),
+    }
+    const { status, stdout, stderr } = spawnSync(process.execPath, [script, '--ci'], {
+      cwd,
+      env,
+      encoding: 'utf8',
+    })
+    assert.equal(status, 1, stdout)
+    assert.match(stderr, /^Refused: /)
+    assert.doesNotMatch(stdout + stderr, /##\[|::/)
+  }
 })

@@ -1,10 +1,12 @@
 name: Race engine frame measurements
+# The plan job reads the seeds of an earlier manual start here. When empty, GitHub uses its own title.
+run-name: ${{ inputs.held-out-start && format('Held-out seeds from {0}', inputs.held-out-start) || '' }}
 
 on:
   workflow_dispatch:
     inputs:
       held-out-start:
-        description: First of 100 fresh seeds for paired comparisons alongside seeds 1–100. Leave empty for just frame tests.
+        description: First of 100 fresh seeds above 100000 for paired comparisons alongside seeds 1–100. Leave empty for just frame tests.
         required: false
         type: string
   pull_request:
@@ -52,18 +54,25 @@ jobs:
         run: pnpm test:frames
 
   # Decide whether this event starts the paired comparison, and which cells it has. On a pull
-  # request, only a push that changes scripts/relate/measure-plan.json starts one.
+  # request, only a push whose last commit changes scripts/relate/measure-plan.json starts one.
   plan:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # To see what earlier runs raced from commits that are no longer on a branch.
+      actions: read
     timeout-minutes: 10
     outputs:
       run: ${{ steps.decide.outputs.run }}
       plan: ${{ steps.decide.outputs.plan }}
-      matrix: ${{ steps.decide.outputs.matrix }}
+      cells: ${{ steps.decide.outputs.cells }}
+      names: ${{ steps.decide.outputs.names }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Every branch in full: plan ids and held-out seeds are looked up in all earlier versions.
+          fetch-depth: 0
           persist-credentials: false
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -80,23 +89,31 @@ jobs:
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           BEFORE: ${{ github.event.before }}
           HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
           HELD_OUT_START: ${{ inputs.held-out-start }}
           RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/relate/measure-plan.mjs --ci
 
   # The full paired matrix is expensive. Request it only after freezing
   # the decisions and choosing a previously unused block of seeds.
   # It races the pull request's own head, not its merge with the base branch.
+  # Without a name of its own, GitHub calls each job "compare (<cell>)", or "compare" when skipped.
+  # Keep the cell's name as the only matrix value, or the others join it there.
   compare:
-    name: compare (${{ matrix.name }})
     needs: plan
     if: needs.plan.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+      # A full measurement has 24 cells and the account runs a limited number of jobs at once.
+      # Eight at a time leaves room for other pull requests' checks.
+      max-parallel: 8
+      matrix:
+        name: ${{ fromJSON(needs.plan.outputs.names) }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -112,12 +129,14 @@ jobs:
         shell: bash
         env:
           PLAN: ${{ needs.plan.outputs.plan }}
-          CELL: ${{ toJSON(matrix) }}
+          CELLS: ${{ needs.plan.outputs.cells }}
+          NAME: ${{ matrix.name }}
         run: |
           commit=$(git rev-parse HEAD)
-          jq -n --arg commit "$commit" --argjson plan "$PLAN" --argjson cell "$CELL" \
+          cell=$(jq -ce --arg name "$NAME" '.[] | select(.name == $name)' <<<"$CELLS")
+          jq -n --arg commit "$commit" --argjson plan "$PLAN" --argjson cell "$cell" \
             '{$commit, $plan, $cell}' | tee measure.json
-          args=$(jq -er '.args[]' <<<"$CELL")
+          args=$(jq -er '.args[]' <<<"$cell")
           mapfile -t args <<<"$args"
           node scripts/relate/compare.mjs "${args[@]}" --workers 3 --save-baseline baseline.json --json >report.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -128,4 +147,5 @@ jobs:
             report.json
             measure.json
           if-no-files-found: error
-          retention-days: 30
+          # A pull request cites these results, so they must outlast its review.
+          retention-days: 90
