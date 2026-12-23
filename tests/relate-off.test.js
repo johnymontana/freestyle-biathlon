@@ -11,6 +11,32 @@ globalThis.location = { search: '?rivals=3&run=13' }
 const { enabled } = await import('../src/relate/engine.js')
 const { relateWorld } = await import('../src/relate/world.js')
 
+test('only a first relate value of exactly 1 is on', async () => {
+  const { location } = globalThis
+  try {
+    for (const [search, on] of [
+      ['?relate=1', true],
+      ['?rivals=3&relate=1', true],
+      ['?relate=1&relate=0', true],
+      ['?relate=0&relate=1', false],
+      ['?relate=0', false],
+      ['?relate=true', false],
+      ['?relate=', false],
+      ['?relate', false],
+      ['?relate=11', false],
+      ['?Relate=1', false],
+      ['', false],
+    ]) {
+      globalThis.location = { search }
+      // The address is read as the module loads, so each needs a copy of its own.
+      const engine = await import('../src/relate/engine.js?address=' + encodeURIComponent(search))
+      assert.equal(engine.enabled, on, search)
+    }
+  } finally {
+    globalThis.location = location
+  }
+})
+
 test('an open asks for neither the pack module nor the engine without ?relate=1', async () => {
   assert.equal(enabled, false)
   const asked = []
