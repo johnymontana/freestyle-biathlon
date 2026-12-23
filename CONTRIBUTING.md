@@ -148,21 +148,30 @@ An experiment compares unfinished work on tuning seeds, one GitHub runner per ce
 2. Commit the plan on its own, after the code it measures. Only the last commit of a push counts. It must have one parent, change the plan and give it a new `id`. The id of the committed example, `exp-example`, never starts anything, so the example can be put back afterwards.
 3. Check with `node scripts/relate/experiment-plan.mjs --branch claude/relate-exp-<name>`, which lists the cells the push would start or says why it starts none.
 4. Push with `git push origin HEAD:claude/relate-exp-<name>`. The `plan` job of the **Relate experiment** workflow logs the same answer. An invalid plan fails that job.
-5. Wait for the run to finish. This also ends when a cell fails:
+5. Wait for the run to finish, from the commit you pushed. This also ends when a cell fails. It gives up when no run has appeared after ten minutes, or after eight hours:
 
    ```sh
-   sha=$(git rev-parse HEAD)
-   until gh api "repos/{owner}/{repo}/actions/workflows/relate-experiment.yml/runs?head_sha=$sha" \
-     --jq '.workflow_runs[0].status' | grep -qx completed; do sleep 60; done
+   sha=$(git rev-parse HEAD) status=
+   for try in $(seq 480); do
+     now=$(gh api "repos/{owner}/{repo}/actions/workflows/relate-experiment.yml/runs?head_sha=$sha" \
+       --jq '.workflow_runs[0].status') && status=$now
+     if [ "$status" = completed ] || { [ -z "$status" ] && [ "$try" -ge 10 ]; }; then break; fi
+     sleep 60
+   done
+   echo "${status:-no run found}"
    ```
 
-6. Run `node scripts/relate/fetch-measure.mjs <id> --out DIR`. It works while cells are still running and names those missing. Artifacts last 14 days.
+6. Run `node scripts/relate/fetch-measure.mjs <id> --out DIR`. It works while cells are still running and names those missing. Artifacts last 14 days. Use a new folder for each run, because cells already in `DIR` are kept, and add `--run RUN_ID` if the id has run more than once.
 
-A plan has at most 24 cells, ten of which run at once, and a cell at most 100 seeds and 120 minutes. `--learning on` races on one worker, so give it fewer seeds. Pushing the same plan commit to another experiment branch runs it again.
+A plan has at most 24 cells, ten of which run at once, and a cell at most 100 seeds and 120 minutes. `--learning on` races on one worker, so give it fewer seeds. Pushing the same plan commit to another experiment branch runs it again. So does a `git revert` that brings back an earlier id. A squash merge has one parent, so one that brings a new plan starts it.
 
-- `"script": "split"` runs `scripts/relate/split.mjs` in place of `compare.mjs`. It gets the same arguments, so it must take `--seed-start` and the rest, write the heats to the `--save-baseline` file and print its report.
+The seed limit binds the plan, not the code on your branch. A plan cannot pass a seed outside the limit to a program, nor a flag or arm holding a whole number above 20000. A race cell fails and uploads nothing unless its results name exactly the seeds it was given. A script with other seeds written in it could still race them and report the right ones, and only reading the script would show that. Never commit one.
+
+- `"script": "split"` runs `scripts/relate/split.mjs` in place of `compare.mjs`. It gets the same arguments, so it must take `--seed-start` and the rest, print a JSON report whose `seeds` lists every seed in order and write `{ "baseline": [...] }` to the `--save-baseline` file, with one list of heats per course and a `seed` in each heat. It must be an ordinary file, not a link.
 - `"frames": [1, 4, 6]` adds a cell for each slowdown that builds the game and runs `pnpm test:frames`. Its result is `frames.log`, kept even when a frame budget is missed and the cell fails. The 1× cell took 12 minutes in the first run. A plan with only `id`, `purpose` and `frames` races nothing else.
 - On a branch named `claude/relate-exp-verify-<name>`, a block may use seeds 20001–20999 instead. Keep those for checking a finished choice, and never tune on them.
+
+#### Other measurements of the minds
 
 Ordinary CI runs a separate minded quality report for the default graded field. A missed band is visible there and does not fail the job.
 

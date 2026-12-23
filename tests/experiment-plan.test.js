@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -11,6 +11,7 @@ import {
   EXAMPLE,
   PLAN,
   checkPlan,
+  checkResults,
   decide,
   gitRepo,
   isExperimentBranch,
@@ -139,6 +140,13 @@ test('a plan holds only known fields and plain values', () => {
     ...['on; id', '--seed-list', '-1', 'a=b', '$(id)', '', 'a\nb', true, null, ['on'], {}, 1e21, '../x'].map(
       (value) => ({ flags: { map: value } }),
     ),
+    // A new program could take these for seeds.
+    ...[931001, '931001', '1,931001', 'x20001', 'from.931001', '9.31001e5', '0931001'].map((value) => ({
+      flags: { 'first-block': value },
+    })),
+    { flags: { 'from-931001': 'on' } },
+    { ablate: ['from-931001'] },
+    { blocks: [{ ...tuning, ablate: ['from-931001'] }] },
     ...['../compare', 'compare.mjs', '/bin/sh', 'a b', '', '-e', 1].map((script) => ({ script })),
     ...[[2], ['4'], [4, 4], [], 4].map((frames) => ({ frames })),
     { blocks: [] },
@@ -158,6 +166,9 @@ test('a plan holds only known fields and plain values', () => {
     assert.throws(() => checkPlan(plan(changes), BRANCH), Error, JSON.stringify(changes))
   for (const bad of [null, [], 'exp-one', { id: 'exp-one' }]) assert.throws(() => checkPlan(bad, BRANCH))
 
+  for (const value of [20000, 0.123456, '0.25,0.931001', 'v2', 'lane-3'])
+    assert.ok(checkPlan(plan({ flags: { 'new-weight': value } }), BRANCH), String(value))
+
   const parts = (n) => Array.from({ length: n }, (_, i) => ({ label: 'b' + i, start: 1 + i, seeds: 1 }))
   assert.ok(checkPlan(plan({ blocks: parts(6) }), BRANCH))
   assert.throws(() => checkPlan(plan({ blocks: parts(6), frames: [1] }), BRANCH), /25 cells/)
@@ -166,6 +177,11 @@ test('a plan holds only known fields and plain values', () => {
 test('a refusal cannot put a workflow command in the log', () => {
   const text = plain('Refused: a\n::error::b ###[error]c :::: d')
   assert.doesNotMatch(text, /\n|::|##\[/)
+  // The cleaning must not change what a refusal of ours says.
+  assert.throws(
+    () => checkPlan(plan({ purpose: 'a::b' }), BRANCH),
+    ({ message }) => plain(message) === message && /double colon/.test(message),
+  )
 })
 
 // Commits in a scratch repository, read through a clone as shallow as the workflow's.
@@ -192,6 +208,9 @@ function history(t) {
       git(origin, 'add', '-A')
       git(origin, 'commit', '--quiet', '--allow-empty', '--no-gpg-sign', '-m', 'c')
       return git(origin, 'rev-parse', 'HEAD')
+    },
+    link(target, path) {
+      symlinkSync(target, join(origin, path))
     },
     clone() {
       const to = join(dir, 'clone' + clones++)
@@ -281,6 +300,35 @@ test('another script must be in the commit and take the seeds it is given', (t) 
   assert.throws(() => at(repo), /does not take --seed-start/)
   repo.commit({ [path]: "'seed-start'", [PLAN]: plan({ id: 'exp-c', script: 'split' }) })
   assert.equal(at(repo).run, true)
+
+  // git shows a link's target and a folder's file names, which can hold the text too.
+  const swap = (id, make) => {
+    repo.git('rm', '-r', '--quiet', path)
+    make()
+    repo.commit({ [PLAN]: plan({ id, script: 'split' }) })
+    assert.throws(() => at(repo), /split\.mjs is not in this commit as an ordinary file/)
+  }
+  swap('exp-d', () => repo.link('../../seed-start/x.mjs', path))
+  swap('exp-e', () => repo.commit({ [path + '/seed-start']: 'x' }))
+})
+
+test('the results of a race cell must hold exactly its seeds', () => {
+  const [cell] = planCells(plan(block(20, 3)))
+  const heats = (...seeds) => seeds.map((seed) => ({ seed, v2: {} }))
+  const saved = (...rows) => ({ baseline: rows })
+  const good = heats(20, 21, 22)
+  checkResults(cell, { seeds: [20, 21, 22] }, saved(good, good))
+  for (const seeds of [[20, 21], [20, 21, 22, 931001], [931001, 931002, 931003], [21, 20, 22], [], undefined])
+    assert.throws(() => checkResults(cell, { seeds }, saved(good, good)), /report\.json does not list/)
+  for (const report of [null, [], ['--seeds', '3']])
+    assert.throws(() => checkResults(cell, report, saved(good, good)), /report\.json does not list/)
+  // The report can name the right seeds while the heats are others.
+  const other = heats(20, 21, 931001)
+  for (const wrong of [
+    ...[saved(good, other), saved(other, good), saved(good), saved(good, good, good), saved(good, [])],
+    ...[saved(good, heats(20, 21)), saved(good, null), saved(good, [null]), saved(), {}, null],
+  ])
+    assert.throws(() => checkResults(cell, { seeds: [20, 21, 22] }, wrong), /baseline\.json does not hold/)
 })
 
 test('results are found on any page, by exact id from the newest run', () => {
@@ -413,8 +461,13 @@ test('the steps of the workflow decide, and run a cell, as written', (t) => {
   const { jobs } = load('relate-experiment.yml')
   const repo = history(t)
   // A stand-in that shows what it was given.
-  const split = `'seed-start'; import { writeFileSync } from 'node:fs'
-writeFileSync('baseline.json', '{}'); console.log(JSON.stringify(process.argv.slice(2)))`
+  const split = `import { writeFileSync } from 'node:fs'
+const args = process.argv.slice(2)
+const first = Number(process.env.RACED ?? args[args.indexOf('--seed-start') + 1])
+const seeds = [first, first + 1, first + 2]
+const heats = seeds.map((seed) => ({ seed }))
+writeFileSync('baseline.json', JSON.stringify({ baseline: [heats, heats] }))
+if (!process.env.SILENT) console.log(JSON.stringify({ seeds, args }))`
   repo.commit({ 'package.json': { type: 'module' }, 'scripts/relate/split.mjs': split, [PLAN]: plan() })
   const run = (step, cwd, env) =>
     spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
@@ -461,15 +514,50 @@ writeFileSync('baseline.json', '{}'); console.log(JSON.stringify(process.argv.sl
   const [record, race] = [/measure\.json/, /--save-baseline/].map((text) =>
     jobs.cell.steps.find((s) => text.test(s.run)),
   )
-  for (const s of [record, race]) {
+  // As above, the check is this tree's.
+  const check = 'scripts/relate/experiment-plan.mjs --check'
+  assert.ok(race.run.trimEnd().endsWith('node ' + check), 'the check must be the last command of the step')
+  const raceHere = { run: race.run.replace(check, join(fileURLToPath(root), check)) }
+  // Without a report, or with other seeds, the step fails, so the upload finds no successful race.
+  for (const [extra, why] of [
+    [{ SILENT: '1' }, /^Refused: report\.json is empty/],
+    [{ RACED: '5' }, /^Refused: report\.json does not list/],
+  ]) {
+    const result = run(raceHere, go.cwd, { ...env, ...extra })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, why)
+  }
+  assert.ok(jobs.cell.steps.at(-1).if.includes("steps.race.outcome == 'success'"))
+  for (const s of [record, raceHere]) {
     const result = run(s, go.cwd, env)
     assert.equal(result.status, 0, result.stderr)
   }
   const read = (file) => JSON.parse(readFileSync(join(go.cwd, file), 'utf8'))
   const commit = repo.git('rev-parse', 'HEAD')
   assert.deepEqual(read('measure.json'), { experiment: true, commit, branch: VERIFY, plan: wanted, cell })
-  assert.deepEqual(read('report.json'), [
+  assert.deepEqual(read('report.json').args, [
     ...cell.args,
     ...['--workers', '3', '--save-baseline', 'baseline.json', '--json'],
   ])
+})
+
+test('the documented wait ends when the run does, and when there is none', () => {
+  const guide = readFileSync(new URL('CONTRIBUTING.md', root), 'utf8')
+  const wait = /```sh\n( +sha=[^]*?)```/.exec(guide)[1]
+  // `answers` are what gh prints for each try, or FAIL. The last one repeats.
+  const run = (...answers) => {
+    const stubs = `sleep() { echo slept >&2; }
+git() { echo abc; }
+gh() { case "$2" in *head_sha=abc) ;; *) exit 9 ;; esac
+  case "$try" in ${answers.map((a, i) => `${i + 1 < answers.length ? i + 1 : '*'}) a=${a} ;;`).join(' ')} esac
+  [ "$a" = FAIL ] && return 1
+  echo "$a"; }
+`
+    const { stdout, stderr } = spawnSync('bash', ['-c', stubs + wait], { encoding: 'utf8' })
+    return [stdout.trim(), stderr.split('slept').length - 1]
+  }
+  assert.deepEqual(run("''", 'queued', 'FAIL', 'in_progress', 'completed'), ['completed', 4])
+  assert.deepEqual(run("''"), ['no run found', 9])
+  assert.deepEqual(run('FAIL'), ['no run found', 9])
+  assert.deepEqual(run('in_progress', 'FAIL'), ['in_progress', 480])
 })
