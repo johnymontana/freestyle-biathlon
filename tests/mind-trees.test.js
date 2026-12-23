@@ -528,7 +528,9 @@ test('each old part still steers a rider when it is named', async () => {
 
 test('learning of trees changes a heat where riders strike them and none where they do not', async () => {
   for (const id of ['logan-pass', 'lake-mcdonald', 'rising-wolf']) {
-    const [on, off] = [await race(id), await race(id, { knows: 'none' })]
+    // A rider with a way through a fork sends the wider read too, whatever it knows of trees.
+    const trials = false
+    const [on, off] = [await race(id, { trials }), await race(id, { knows: 'none', trials })]
     assert.deepEqual(holdsOn(off.heat), [])
     assert.equal(off.calls['mind.turnAhead'] ?? off.calls['mind.recordStrike'], undefined)
     if (id === 'rising-wolf') {

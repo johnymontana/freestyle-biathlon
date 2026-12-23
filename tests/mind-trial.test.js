@@ -165,11 +165,13 @@ test('only a rider in view counts as the rival to catch', async (t) => {
 })
 
 test('the answer is the one of the moment the turn began, however late its read comes back', async (t) => {
-  for (const [what, before, after, sent] of [
-    ['the rival has gone', [45, -3], [900, -3], true],
-    ['the rival has come', [900, -3], [45, -3], false],
-    ['a rider now stands in the way', [45, -3], [45, 5], true],
-    ['the way has cleared', [45, 5], [45, -3], false],
+  for (const [what, before, after, me, sent] of [
+    ['the rival has gone', [45, -3], [900, -3], [25, 1], true],
+    ['the rival has come', [900, -3], [45, -3], [25, 1], false],
+    ['a rider now stands in the way', [45, -3], [45, 5], [25, 1], true],
+    ['the way has cleared', [45, 5], [45, -3], [25, 1], false],
+    ['the rider has passed its rival', [15, -3], [15, -3], [40, 1], true],
+    ['the rider has moved past the one in its way', [45, 5], [45, 5], [25, 8], false],
   ]) {
     let release
     const gate = new Promise((resolve) => (release = resolve))
@@ -181,7 +183,7 @@ test('the answer is the one of the moment the turn began, however late its read 
     const from = await s.begin()
     assert.equal(s.sent.at(-1).name, 'mind.turnAhead')
     heat.ticks += 7
-    s.place(s.me, door.from + 25, 1)
+    s.place(s.me, door.from + me[0], me[1])
     s.place(s.rival, door.from + after[0], after[1])
     release()
     const turn = await s.end(from)
