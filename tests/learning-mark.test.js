@@ -82,7 +82,8 @@ const run = (dir, ...args) =>
 const judged = (result) => result.results.filter((r) => r.course === 'rising-wolf')
 
 test('a difference below zero at both pacings passes, and the same folder prints the same twice', (t) => {
-  // Half the heats 3 fewer falls and half 1 more: a mean of -1 and a standard error of 2 / √200.
+  // Half the seeds 3 fewer falls and half 1 more, under both rulesets: a mean of -1. The two heats of a seed
+  // say the same, so the standard error is 2 / √100 and not 2 / √200.
   const dir = results(t, { gap: ({ k }) => (k % 2 ? 1 : -3) })
   const text = run(dir)
   assert.equal(text.status, 0, text.stderr)
@@ -101,8 +102,8 @@ test('a difference below zero at both pacings passes, and the same folder prints
   assert.equal(result.results.length, 4)
   for (const { heats, on, off, difference, interval: range } of result.results) {
     assert.deepEqual([heats, on, off, difference], [200, 19, 20, -1])
-    const reach = 1.96 * Math.sqrt(4 / 200)
-    assert.ok(Math.abs(range[0] + 1 + reach) < 0.02 && Math.abs(range[1] + 1 - reach) < 0.02, String(range))
+    const reach = 1.96 * Math.sqrt(4 / 100)
+    assert.ok(Math.abs(range[0] + 1 + reach) < 0.03 && Math.abs(range[1] + 1 - reach) < 0.03, String(range))
   }
 })
 
@@ -116,7 +117,7 @@ test('no difference, and one the wrong way, miss', (t) => {
 })
 
 test('an interval that ends at zero misses', (t) => {
-  // Three heats of 200 with one fall fewer. About one draw in twenty holds none of them.
+  // Three heats of two seeds with one fall fewer. About one draw in eight holds neither seed.
   const dir = results(t, { gap: ({ k, rules }) => (k < 2 - (rules === '3') ? -1 : 0) })
   const result = readLearning(dir, ledger)
   for (const { difference, interval: range, pass } of judged(result)) {
@@ -143,12 +144,17 @@ test('a pass at one pacing only is a miss', (t) => {
 
 test('the rulesets are judged together, not each on its own', (t) => {
   // 42 heats with two falls more and 58 with two fewer: 100 are too few to tell that from zero.
-  const one = Array.from({ length: 100 }, (_, k) => (k % 50 < 21 ? 2 : -2))
-  assert.equal(mean(one), -0.32)
-  assert.ok(interval(one)[1] >= 0, String(interval(one)))
-  assert.ok(interval([...one, ...one])[1] < 0, String(interval([...one, ...one])))
-  const result = readLearning(results(t, { gap: ({ k }) => one[k] }), ledger)
-  assert.ok(result.pass)
+  const two = Array.from({ length: 100 }, (_, k) => (k % 50 < 21 ? 2 : -2))
+  // As many under the other ruleset, on seeds that have nothing to do with those.
+  const three = two.map((_, k) => two[(k * 7) % 100])
+  for (const one of [two, three]) {
+    assert.equal(mean(one), -0.32)
+    assert.ok(interval(one.map((d) => [d]))[1] >= 0)
+  }
+  const gap = ({ k, rules }) => (rules === '2' ? two : three)[k]
+  assert.ok(readLearning(results(t, { gap }), ledger).pass)
+  // The same heats on the same seeds under both rulesets are no more evidence than one ruleset's.
+  assert.ok(!readLearning(results(t, { gap: ({ k }) => two[k] }), ledger).pass)
   // One ruleset that gains can also hide one that loses.
   const mixed = readLearning(results(t, { gap: ({ rules }) => (rules === '2' ? -3 : 1) }), ledger)
   assert.equal(judged(mixed)[0].difference, -1)
@@ -178,7 +184,9 @@ test('the percentile lies between two neighbours, and equal differences have no 
   assert.equal(percentile([10, 20, 30, 40, 50], 0.5), 30)
   assert.equal(percentile([10, 20, 30, 40, 50], 0.025), 11)
   assert.equal(percentile([10, 20, 30, 40, 50], 0.975), 49)
-  assert.deepEqual(interval(Array(200).fill(-2)), [-2, -2])
+  assert.deepEqual(interval(Array(100).fill([-2, -2])), [-2, -2])
+  // A seed is drawn whole: here each one's two differences cancel, so no draw can move the mean.
+  assert.deepEqual(interval(Array.from({ length: 100 }, (_, k) => [k, -k])), [0, 0])
 })
 
 test('results that do not carry the registered comparison give no verdict', (t) => {

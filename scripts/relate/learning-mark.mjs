@@ -1,11 +1,13 @@
 // Says whether learned trees lower falls on Rising Wolf, as registered on #430 before any held-out seed was
-// raced (comment of 2026-12-23, 14:32 UTC).
+// raced (comment of 2026-12-23, 14:32 UTC, and its amendment of 18:16 UTC on what is resampled).
 //   node scripts/relate/learning-mark.mjs <folder> [--json] [--ledger FILE]
 // <folder> is one that fetch-measure.mjs filled for one plan. On is the built mind (mind), off the same mind
 // that learns of no tree (the arm trunks), on the first 100 seeds of the plan's registered range. A heat
 // counts all its falls. For unpaced and again for 30 fps, the difference of each seed and ruleset is on
-// minus off, rules 2 and 3 together: 200 differences. The 95% interval is a percentile bootstrap over them:
-// 200 drawn with replacement, their mean, 10,000 times over, from the 2.5th to the 97.5th percentile.
+// minus off, rules 2 and 3 together: the mean of 200 differences. The 95% interval is a percentile bootstrap
+// over seeds: 100 seeds drawn with replacement, each with both its differences, and the mean of those, 10,000
+// times over, from the 2.5th to the 97.5th percentile. The two heats of a seed share its field of riders, so
+// they are not drawn apart.
 // The random numbers start from a fixed seed, so a folder always gives the same result.
 // It passes when the whole interval is below zero at both pacings. Any other course that raced the arm is
 // printed beside it and not judged. 60 fps, other arms and later blocks are passed over.
@@ -57,14 +59,16 @@ export function percentile(sorted, share) {
   return sorted[low] + (at - low) * (sorted[high] - sorted[low])
 }
 
-// The 95% percentile interval of the mean of `differences`.
-export function interval(differences) {
+// The 95% percentile interval of the mean difference. `seeds` has the differences of each seed, as many for
+// one as for another, and a draw takes all those of a seed.
+export function interval(seeds) {
   const draw = draws(RANDOM_SEED)
-  const n = differences.length
+  const sums = seeds.map((differences) => differences.reduce((s, d) => s + d, 0))
+  const heats = seeds.length * seeds[0].length
   const means = Float64Array.from({ length: DRAWS }, () => {
     let sum = 0
-    for (let i = 0; i < n; i++) sum += differences[draw(n)]
-    return sum / n
+    for (let i = 0; i < sums.length; i++) sum += sums[draw(sums.length)]
+    return sum / heats
   }).sort()
   return [percentile(means, 0.025), percentile(means, 0.975)]
 }
@@ -163,7 +167,8 @@ export function readLearning(folder, ledger) {
   const courses = [...new Set([JUDGED, ...heats.map((h) => h.course)])]
   const results = courses.flatMap((course) =>
     FPS.map((fps) => {
-      const pairs = RULES.flatMap((rules) => {
+      // By ruleset, the heats of every seed in order.
+      const sides = RULES.map((rules) => {
         const where = `${course}, rules ${rules}, ${pace(fps)}`
         const rows = heats
           .filter((h) => h.course === course && h.fps === fps && h.rules === rules)
@@ -176,15 +181,16 @@ export function readLearning(folder, ledger) {
         need(rows.length === SEEDS, `${where} has seeds beside ${span(first)}`)
         return rows
       })
-      const differences = pairs.map(({ on, off }) => on - off)
-      const range = interval(differences)
+      const pairs = sides.flat()
+      const gap = ({ on, off }) => on - off
+      const range = interval(sides[0].map((_, k) => sides.map((rows) => gap(rows[k]))))
       return {
         course,
         fps,
         heats: pairs.length,
         on: mean(pairs.map((p) => p.on)),
         off: mean(pairs.map((p) => p.off)),
-        difference: mean(differences),
+        difference: mean(pairs.map(gap)),
         interval: range,
         // Null where nothing is judged.
         pass: course === JUDGED ? range[1] < 0 : null,
@@ -227,7 +233,7 @@ export function render({ plan, commit, seeds, results, pass }) {
   return [
     `Learned trees, plan ${plan}, commit ${commit}, seeds ${seeds}, rules 2 and 3 together. Falls a heat.`,
     [head, head.map(() => '---'), ...body].map((r) => `| ${r.join(' | ')} |`).join('\n'),
-    `The interval is the ${DRAWS} bootstrap means' 2.5th to 97.5th percentile, over heats.`,
+    `The interval is the ${DRAWS} bootstrap means' 2.5th to 97.5th percentile, over seeds.`,
     pass
       ? `PASS: learned trees lower falls on ${JUDGED} at both pacings.`
       : `MISS: an interval on ${JUDGED} is not wholly below zero.`,
