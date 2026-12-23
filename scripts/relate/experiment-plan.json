@@ -1,13 +1,13 @@
 {
-  "id": "exp-selftest-seed-931001",
-  "purpose": "Must be refused: it asks for seed 931001.",
+  "id": "exp-selftest-merge",
+  "purpose": "Arrives through a merge, so it must start nothing.",
   "blocks": [
     {
       "label": "tuning",
-      "start": 931001
+      "start": 1
     }
   ],
-  "seeds": 1,
+  "seeds": 2,
   "rules": [
     3
   ],
