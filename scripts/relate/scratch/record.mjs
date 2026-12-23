@@ -2,7 +2,7 @@
 // keep every fall, miss, gate miss and overtake, 1 s samples, held lanes and attack decisions.
 //   node record.mjs --out FILE.jsonl --courses rising-wolf --rules 2 --first 1 --count 25 --arms control,mind
 // Arms: v2 (the frozen control as compare.mjs races it), control (the minded policy with no mind, which must
-// equal v2), mind, map (routes off), supp20 (the control with one fall in five prevented at random).
+
 import { appendFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
@@ -92,10 +92,10 @@ async function heatOf(engine, world, lattice, course, seed, arm) {
   const entries = setup.make()
   const rec = recorder(entries.brains)
   const base = { seed, rules, start: setup.start, each: rec.each, ...setup.options }
-  suppress = arm.startsWith('supp') ? { share: +arm.slice(4) / 100, random: randomFrom(Math.imul(seed, 15485863) + 7), n: 0 } : null
+  suppress = arm.startsWith('supp') ? { share: parseInt(arm.slice(4)) / 100, random: randomFrom(Math.imul(seed, 15485863) + 7 + 1009 * (arm.endsWith('b') ? 1 : arm.endsWith('c') ? 2 : 0)), n: 0 } : null
   let heat
   if (['v2', 'control'].includes(arm) || suppress) ({ heat } = runHeat(course, entries, base))
-  else ({ heat } = await runMindHeat(course, entries, { ...base, engine, world, lattice, map: true, learning: null, fps: v.fps, lines: setup.lines, brains: entries.brains, routes: arm !== 'map' }))
+  else ({ heat } = await runMindHeat(course, entries, { ...base, engine, world, lattice, map: true, learning: null, fps: v.fps, lines: setup.lines, brains: entries.brains, routes: !['map', 'none'].includes(arm), trials: !['trials', 'none'].includes(arm) }))
   const out = { course: course.id, km: +course.km, ranges: course.ranges.map(r2), rules, seed, arm, fps: v.fps, stopped: suppress?.n ?? 0, ...rec.done(heat) }
   suppress = null
   return out
