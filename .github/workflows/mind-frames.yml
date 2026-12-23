@@ -109,7 +109,7 @@ jobs:
     timeout-minutes: 240
     strategy:
       fail-fast: false
-      # A full measurement has 24 cells and the account runs a limited number of jobs at once.
+      # A full measurement has 144 cells and the account runs a limited number of jobs at once.
       # Eight at a time leaves room for other pull requests' checks.
       max-parallel: 8
       matrix:
@@ -133,9 +133,11 @@ jobs:
           NAME: ${{ matrix.name }}
         run: |
           commit=$(git rev-parse HEAD)
+          # Before anything is written here: the key is of a clean checkout.
+          code=$(node scripts/relate/code-key.mjs)
           cell=$(jq -ce --arg name "$NAME" '.[] | select(.name == $name)' <<<"$CELLS")
-          jq -n --arg commit "$commit" --argjson plan "$PLAN" --argjson cell "$cell" \
-            '{$commit, $plan, $cell}' | tee measure.json
+          jq -n --arg commit "$commit" --arg code "$code" --argjson plan "$PLAN" --argjson cell "$cell" \
+            '{$commit, $code, $plan, $cell}' | tee measure.json
           args=$(jq -er '.args[]' <<<"$cell")
           mapfile -t args <<<"$args"
           node scripts/relate/compare.mjs "${args[@]}" --workers 3 --save-baseline baseline.json --json >report.json
