@@ -460,6 +460,24 @@ test('another script must be in the commit and take the seeds it is given', (t) 
   assert.equal(at(repo).run, true)
 })
 
+test('a plan cannot ask for a pursuit start, which races a held-out seed', () => {
+  for (const flags of [
+    { start: 'pursuit' },
+    { start: 'mass' },
+    { pursuit: 'par' },
+    { 'with-pursuit': 'on' },
+    { starts: 'mass,pursuit' },
+    { formats: 'Pursuit' },
+  ])
+    assert.throws(
+      () => checkPlan(plan({ flags }), BRANCH),
+      /could ask for a pursuit start/,
+      JSON.stringify(flags),
+    )
+  for (const flags of [{ learning: 'off' }, { starts: 'mass' }, { 'start-gap': 2 }])
+    assert.ok(checkPlan(plan({ flags }), BRANCH))
+})
+
 test('the results of a race cell must hold exactly its seeds', () => {
   const [cell] = planCells(plan(block(20, 3)))
   const heats = (...seeds) => seeds.map((seed) => ({ seed, v2: {} }))

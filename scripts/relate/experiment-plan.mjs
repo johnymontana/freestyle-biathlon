@@ -47,6 +47,10 @@ const RESERVED = [
   'split',
 ]
 
+// heat-runner.mjs builds a pursuit start from an earlier heat on the seed plus 100000, a held-out seed.
+// The plan's flags cannot ask for one. A script that asks by itself is not found here, only by reading it.
+const PURSUIT = 'a pursuit start, which first races a heat on the seed plus 100000, a held-out seed'
+
 const need = (ok, message) => {
   if (!ok) throw new Error(message)
 }
@@ -98,6 +102,10 @@ function checkRace(plan, branch) {
     need(!RESERVED.includes(name) && !name.includes('seed'), `flags cannot set ${name}`)
     need(isValue(value), `flags.${name} must be a short plain value`)
     need(![name, value].some(holdsSeed), `flags.${name} cannot hold ${SEEDLIKE}`)
+    need(
+      name !== 'start' && ![name, value].some((v) => /pursuit/i.test(v)),
+      `flags.${name} could ask for ${PURSUIT}`,
+    )
   }
   need(isToken(script), 'script must be the bare name of a script in scripts/relate')
 
