@@ -224,7 +224,7 @@ function small() {
     ...{ send: 1, receive: 1, reached: 1, began: 2, ended: 3, took: 1, gap, place, error: null },
   })
   return {
-    format: 2,
+    format: 3,
     heat: { course: 'c', seed: 1, rules: '2', options: { fps: 30 }, commit: 'a', engine: '1' },
     draws: [
       { index: 0, dt: 1, ticks: 3, tick: 2, clock: 1, lengths: lengths(1, 0, 0, 0, 0) },
@@ -242,6 +242,11 @@ function small() {
     ],
     counts: { turns: 3, records: { committed: 2 } },
   }
+}
+// The draws of a trace changed by hand, counting the messages as the messages now say.
+function resend(trace) {
+  for (const [i, { lengths }] of trace.draws.entries())
+    lengths.messages &&= trace.messages.filter((m) => m.draw <= i).length
 }
 const answers = true
 const not = (keys) => keys.split(' ').map((k) => 'messages.' + k)
@@ -274,7 +279,7 @@ test('a change of any field is a difference, or the field is named as not compar
       ['events', 0, 'x', 1, 1],
       ['intents', 0, 'lane', 1, 2],
       ['splits', 0, 'd', 100, 3],
-      ['finishes', 1, 'rider', 'r3', 3],
+      ['finishes', 0, 'time', 3.5, 3],
       ['counts', null, 'turns', 4, null],
       ['counts', null, 'records', { committed: 1 }, null],
     ],
@@ -292,6 +297,7 @@ test('a change of any field is a difference, or the field is named as not compar
   const change = ([list, i, field, value]) => {
     const trace = small()
     ;(i === null ? trace[list] : trace[list][i])[field] = value
+    resend(trace)
     return trace
   }
   const names = ([list, , field]) =>
@@ -330,6 +336,48 @@ test('a change of any field is a difference, or the field is named as not compar
   )
   const { compared, notCompared } = compareTraces(small(), small())
   assert.deepEqual(new Set([...compared, ...notCompared]), new Set([...known, 'messages.place']))
+})
+
+// The trace with its last message unanswered when it ended.
+function open(trace) {
+  Object.assign(trace.messages.at(-1), { gap: null, place: null, receive: 0, took: 0 })
+  return trace
+}
+
+test('a message open at the end is no damage, and the text says how to compare the answers', () => {
+  const how = ' When and how the messages were answered was not compared: pass answers: true. Not compared: '
+  const { first, text } = compareTraces(small(), open(small()))
+  assert.equal(first, null)
+  assert.ok(text.includes(how), text)
+  const asked = compareTraces(small(), open(small()), { answers })
+  assert.deepEqual([asked.first.part, asked.first.index, asked.first.field], ['message', 2, 'gap'])
+  assert.ok(!asked.text.includes('pass answers'))
+  // It would not help where the messages are left out.
+  assert.ok(!compareTraces(small(), small(), { minds: false }).text.includes('pass answers'))
+})
+
+test('a trace holds the answers that come before it is finished, and leaves the others open', () => {
+  const heat = new Heat(course, heatSetup(course, { seed: 3, riders: 2 }).make(), { seed: 3 })
+  const trace = traceWriter(heat)
+  const send = (id) => trace.sent({ id, op: 'call', handle: 1, statement: 's' })
+  trace.draw(1 / 60, 2)
+  send(1)
+  trace.draw(1 / 60, 2)
+  // After the last draw: one answer, and what the page sends on hearing it, which stays open.
+  trace.handled(1, { took: 2, receive: 1 })
+  send(2)
+  const { draws, messages } = trace.finish()
+  assert.deepEqual(
+    messages.map((m) => [m.draw, m.gap, m.place, m.took]),
+    [
+      [0, 1, 0, 2],
+      [1, null, null, 0],
+    ],
+  )
+  assert.deepEqual(
+    draws.map((d) => d.lengths.messages),
+    [1, 2],
+  )
 })
 
 test('two answers handled in the other order are a difference where answers are compared', () => {
@@ -449,6 +497,34 @@ test('a damaged trace is refused, and the message names the place', () => {
     [(t) => t.messages.pop(), /it holds 2 messages, but draw 3 counts 3/],
     [(t) => (t.events[0].seq = 1), /event 0 is missing or out of place: 1 stands there/],
     [(t) => (t.finishes[0].time = null), /it holds 0 finishes, but draw 3 counts 1/],
+    // The cut rider made no event: its split tells of it.
+    [
+      (t) => {
+        t.splits[0].rider = 'r3'
+      },
+      /finishes lack rider r3, who made entry 0 of its splits/,
+    ],
+    [(t) => (t.finishes[1].rider = 'r1'), /finish 1 is of r1 again/],
+    [(t) => (t.messages[1].draw = 2), /message 1 \(mind\.turn\) is of draw 2, but draw 1 counts it/],
+    [(t) => (t.messages[1].draw = 0), /message 1 \(mind\.turn\) is of draw 0, but draw 1 counts it/],
+    [(t) => (t.draws[0].lengths.messages = 0), /message 0 \(mind\.turn\) is of draw 0, but draw 1 counts it/],
+    // An answer lost, but for what it cost.
+    [
+      (t) => Object.assign(t.messages[2], { gap: null, place: null }),
+      /message 2 .* part of an answer and no gap/,
+    ],
+    [(t) => open(t).messages.at(-1).took++, /message 2 .* part of an answer and no gap/],
+    [(t) => open(t).messages.at(-1).receive++, /message 2 .* part of an answer and no gap/],
+    [(t) => (open(t).messages.at(-1).error = 'x'), /message 2 .* part of an answer and no gap/],
+    // Nothing is answered after the last draw but in its own gap.
+    [(t) => (t.messages[2].gap = 4), /message 2 .* answered too soon or after the end/],
+    ...['draws', 'messages', 'intents', 'events', 'splits', 'finishes'].map((list) => [
+      (t) => (t[list][0] = null),
+      new RegExp(`^Error: bad trace: ${list === 'finishes' ? 'finish' : list.slice(0, -1)} 0 is null$`),
+    ]),
+    [(t) => (t.events[0] = 7), /event 0 is 7/],
+    [(t) => (t.format = 2), /format 2 is of an older writer .*: write the trace again/],
+    [(t) => (t.format = 4), /format 4, not 1 or 3/],
     [(t) => t.finishes.shift(), /finishes lack rider r1, who made entry 0 of its events/],
   ]) {
     const bad = small()
@@ -479,6 +555,19 @@ test('a heat raced again with no minds is compared without messages and counts, 
       assert.ok(notCompared.includes(what))
       assert.ok(!compared.some((f) => f.startsWith(what)))
     }
+    // Of the lengths all but the count of messages is compared, and format 1 has none.
+    const lengths = (fields) => fields.filter((f) => f.startsWith('draws.lengths'))
+    const four = ['events', 'intents', 'splits', 'finishes'].map((list) => 'draws.lengths.' + list)
+    assert.deepEqual(lengths(compared), as === old ? [] : four)
+    assert.deepEqual(lengths(notCompared), [as === old ? 'draws.lengths' : 'draws.lengths.messages'])
+  }
+  // An entry made in another draw is a difference with no minds too.
+  for (const list of ['events', 'intents', 'splits', 'finishes']) {
+    const sooner = structuredClone(bare)
+    const k = sooner.draws.findIndex((d) => d.lengths[list] === 1) - 1
+    sooner.draws[k].lengths[list] = 1
+    const found = firstDifference(small(), sooner, { minds: false })
+    assert.deepEqual([found.part, found.draw, found.field], ['clock', k, 'lengths.' + list])
   }
   bare.intents[0].lane = 1
   assert.equal(firstDifference(small(), bare, { minds: false }).part, 'intent')
@@ -501,6 +590,62 @@ test('the earliest of the finishes that differ is named, with how many riders di
     assert.equal(found.riders, riders.length)
     assert.match(found.text, says)
   }
+})
+
+// A trace of riders who came home, or did not, at `times`, all in the last draw.
+function home(times) {
+  const trace = small()
+  trace.finishes = Object.entries(times).map(([rider, time]) => ({ rider, time }))
+  // Of a rider whom every test below keeps.
+  trace.events[0].rider = trace.splits[0].rider = 'r3'
+  trace.draws.at(-1).lengths.finishes = trace.finishes.filter((f) => f.time !== null).length
+  return trace
+}
+const finish = (one, two) => {
+  const found = firstDifference(home(one), home(two))
+  assert.equal(found.part, 'finish', found.text)
+  return found
+}
+
+test('a finish that only one trace holds counts at its own time', () => {
+  const both = { r1: 3.8, r2: 3.5, r3: 3 }
+  // The second home is out in one trace, and the third is home a little later: the second comes first.
+  const one = { ...both, r2: null, r1: 3.9 }
+  for (const [a, b] of [
+    [both, one],
+    [one, both],
+  ]) {
+    const { index, text, riders } = finish(a, b)
+    assert.deepEqual([index, riders], [1, 2], text)
+  }
+  // The other way round, the rider who is out in one trace is the later of the two.
+  const last = { ...both, r1: null, r2: 3.6 }
+  for (const [a, b] of [
+    [both, last],
+    [last, both],
+  ])
+    assert.equal(finish(a, b).index, 1)
+  // So is a rider whom one trace lacks.
+  const { r1, ...without } = { ...both, r2: 3.6 }
+  assert.deepEqual([finish(both, without).index, finish(without, both).index], [1, 0])
+})
+
+test('riders who differ in the finish are counted by rider, not by their place in the list', () => {
+  const all = Object.fromEntries(Array.from({ length: 8 }, (_, i) => ['r' + (i + 1), 3 + i / 10]))
+  const { r1, ...seven } = all
+  const cut = finish(all, seven)
+  assert.deepEqual(
+    [cut.index, cut.riders, cut.expected, cut.actual],
+    [0, 1, { rider: 'r1', time: 3 }, undefined],
+  )
+  assert.match(cut.text, /^finish 0 \(r1\) in draw 3: nothing, not .*; 1 rider differs in the finish$/)
+  const more = finish(seven, all)
+  assert.deepEqual([more.index, more.riders, more.expected, more.actual.rider], [0, 1, undefined, 'r1'])
+  assert.equal(finish(all, { ...seven, r9: 3 }).riders, 2)
+  // The same finishes in another order of riders are a difference, though no rider differs.
+  const { r2, ...rest } = seven
+  const order = finish(all, { r2, r1, ...rest })
+  assert.deepEqual([order.index, order.field, order.riders], [0, 'rider', undefined])
 })
 
 test('a zero has one form in a trace, as JSON keeps no minus zero', () => {
