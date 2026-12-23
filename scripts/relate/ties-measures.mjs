@@ -93,6 +93,7 @@ export function tieObserver() {
         for (const k of ['front', 'tow', 'block']) if (p[k]) p[k] = Math.round(p[k] * 1000) / 1000
       return {
         falls,
+        fallsTotal: heat.events.filter((e) => e.kind === 'fall').length,
         overtakes,
         pairs,
         target,

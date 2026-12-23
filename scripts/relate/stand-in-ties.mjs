@@ -344,7 +344,15 @@ export function createTies(
     decide(rider, view, now, own) {
       watch()
       const it = decide(rider, view, now, own)
-      if (it) log.push({ arm: it.arm, rider: rider.id, t: heat.clock, from: now.name, to: it.name })
+      if (it)
+        log.push({
+          arm: it.arm,
+          rider: rider.id,
+          tick: heat.ticks,
+          t: heat.clock,
+          from: now.name,
+          to: it.name,
+        })
       return it
     },
     shover,

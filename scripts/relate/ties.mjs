@@ -4,7 +4,8 @@
 // createTies. none is the heat without ties. Base control is policy v2 or v3 with ties and no Relate;
 // base mind is the default mind with ties, where player-seed also gives the cast's rivals of the player a
 // grudge in their graph. --ground adds how often each candidate could act. --split races each arm twice,
-// on for half the riders and then for the other half. A heat already in the file is not raced again.
+// on for half the riders and then for the other half. Tuning seeds are 1 to 100, the default; --seed-start
+// begins elsewhere. --log keeps every choice an arm changed: the rider, the tick, and what became of what. A heat already in the file is not raced again.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
@@ -26,6 +27,8 @@ export const COURSES = [
   'many-glacier',
 ]
 const SEEDED = 'player-seed'
+// Seeds from here on are held out, and this tool never races them.
+const HELD_OUT = 100001
 // The grudge player-seed starts with: the least a mind acts on (THINK.grudge in src/relate/think.js).
 const SEED = 0.6
 
@@ -68,7 +71,7 @@ async function mindBase(course) {
 // Races one heat and returns its row. watch: { each, bound(heat, brains) } for tests.
 export async function raceTies(job, watch = {}) {
   const { course: id, seed, rules, arm = 'none', level = null, difficulty = 'normal' } = job
-  const { base = 'control', fps = 'unpaced', swap = null, ground = false } = job
+  const { base = 'control', fps = 'unpaced', swap = null, ground = false, log = false } = job
   const course = courseOf(id)
   const { seeded, ...settings } = readArm(arm)
   if (seeded && base !== 'mind') throw new Error('player-seed needs the mind base')
@@ -141,6 +144,7 @@ export async function raceTies(job, watch = {}) {
     ...(swap !== null && { on: gridHalves(heat.riders)[swap] }),
     changed: countChanges(ties.log),
     tows: ties.tows,
+    ...(log && { log: ties.log }),
     ...(could && { ground: could.result() }),
   }
 }
@@ -155,6 +159,8 @@ async function main() {
       arms: { type: 'string', default: 'none' },
       courses: { type: 'string', default: COURSES.join() },
       seeds: { type: 'string', default: '100' },
+      'seed-start': { type: 'string', default: '1' },
+      log: { type: 'boolean', default: false },
       rules: { type: 'string', default: '2,3' },
       base: { type: 'string', default: 'control' },
       fps: { type: 'string', default: 'unpaced' },
@@ -167,7 +173,10 @@ async function main() {
   })
   if (!values.out) throw new Error('--out FILE is needed')
   const seeds = Number(values.seeds)
-  if (!(Number.isInteger(seeds) && seeds > 0 && seeds <= 100)) throw new Error('--seeds is 1 to 100')
+  const start = Number(values['seed-start'])
+  if (![seeds, start].every((n) => Number.isInteger(n) && n > 0))
+    throw new Error('--seeds and --seed-start are positive whole numbers')
+  if (start + seeds - 1 >= HELD_OUT) throw new Error('held-out seeds start at ' + HELD_OUT)
   if (!['control', 'mind'].includes(values.base)) throw new Error('--base is control or mind')
   const arms = values.arms.split(';')
   arms.forEach(readArm)
@@ -178,10 +187,20 @@ async function main() {
     for (const arm of arms)
       for (const rules of values.rules.split(','))
         for (const fps of values.fps.split(','))
-          for (let seed = 1; seed <= seeds; seed++)
+          for (let seed = start; seed < start + seeds; seed++)
             for (const swap of values.split && arm !== 'none' ? [0, 1] : [null])
               jobs.push({
-                ...{ course, arm, rules, fps, seed, swap, base: values.base, ground: values.ground },
+                ...{
+                  course,
+                  arm,
+                  rules,
+                  fps,
+                  seed,
+                  swap,
+                  base: values.base,
+                  ground: values.ground,
+                  log: values.log,
+                },
                 ...{ level: values.level ?? null, difficulty: values.difficulty },
               })
   const left = jobs.filter((j) => !done.has(keyOf(j)))
