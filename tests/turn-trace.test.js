@@ -217,6 +217,20 @@ test('without a player the loop counts down to the first start and goes on to th
   assert.throws(() => step(1 / 60, 1.5), /whole number of ticks/)
 })
 
+test('a draw takes the ticks it is given, each its share of the draw', () => {
+  for (const [dt, ticks] of [
+    [1 / 60, 5],
+    [1 / 30, 1],
+  ]) {
+    const heat = new Heat(course, plainField(), { seed: 5, rules: '2' })
+    const log = []
+    const step = fieldLoop(heat, { tick: (dt) => log.push(dt) })
+    assert.notEqual(ticksIn(dt), ticks)
+    assert.equal(step(dt, ticks), ticks)
+    assert.deepEqual(log, Array(ticks).fill(dt / ticks))
+  }
+})
+
 const plainField = () => fieldFor(course.run, 5, 8)
 
 test('a heat with no player tells stories through a view, which leaves it as it was', () => {

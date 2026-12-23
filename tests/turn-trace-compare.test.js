@@ -6,7 +6,7 @@ import { makeCourse } from '../src/geo.js'
 import { Heat } from '../src/heat.js'
 import { fieldLoop, ticksIn } from '../scripts/relate/field-loop.mjs'
 import { heatSetup } from '../scripts/relate/heat-runner.mjs'
-import { compareTraces, firstDifference, traceWriter } from '../scripts/relate/turn-trace.mjs'
+import { compareTraces, firstDifference, messageDigest, traceWriter } from '../scripts/relate/turn-trace.mjs'
 import { grid } from './grid.js'
 
 const course = makeCourse(grid, 'rising-wolf')
@@ -315,6 +315,15 @@ test('a change of any field is a difference, or the field is named as not compar
   assert.deepEqual(new Set([...compared, ...notCompared]), new Set([...known, 'messages.place']))
 })
 
+test('two answers handled in the other order are a difference where answers are compared', () => {
+  const swapped = small()
+  swapped.messages[0].place = 1
+  swapped.messages[1].place = 0
+  assert.equal(firstDifference(small(), swapped), null)
+  const found = firstDifference(small(), swapped, { answers })
+  assert.deepEqual([found.part, found.index, found.field, found.draw], ['message', 0, 'place', 0])
+})
+
 test('no difference says what was compared and what was not', () => {
   const failed = small()
   failed.messages[2].error = 'too slow'
@@ -345,4 +354,76 @@ test('no difference says what was compared and what was not', () => {
   for (const field of ['draws.lengths', 'messages.tx', 'messages.pair'])
     assert.ok(poor.notCompared.includes(field) && !poor.compared.includes(field), field)
   assert.ok(!poor.compared.some((f) => f.startsWith('counts')))
+})
+
+test('within one draw the cause is named first, in either format', () => {
+  // All of it in draw 1, where format 1 finds an entry timed at the very clock of the draw.
+  const from = small()
+  Object.assign(from.draws[1].lengths, { intents: 1, splits: 1, finishes: 1 })
+  Object.assign(from.draws[2].lengths, { splits: 1, finishes: 1 })
+  from.intents[0].t = from.splits[0].t = from.finishes[0].time = 2
+  const changes = [
+    ['draw', (t) => (t.draws[1].dt = 9)],
+    ['event', (t) => (t.events[0].x = 9)],
+    ['split', (t) => (t.splits[0].d = 9)],
+    ['finish', (t) => (t.finishes[0].rider = 'r9')],
+    ['intent', (t) => (t.intents[0].lane = 9)],
+    ['message', (t) => (t.messages[1].name = 'x')],
+    ['clock', (t) => (t.draws[1].tick = 3)],
+    ['count', (t) => (t.counts.turns = 9)],
+  ]
+  for (const as of [(t) => t, old])
+    for (const [k, [part]] of changes.entries()) {
+      const to = structuredClone(from)
+      for (const [, change] of changes.slice(k)) change(to)
+      const found = firstDifference(as(from), as(to))
+      assert.deepEqual([found.part, found.draw], [part, part === 'count' ? null : 1], found.text)
+    }
+})
+
+test('every count of the minds is kept and compared', () => {
+  const names = [
+    'turns',
+    'finished',
+    'onTime',
+    'late',
+    'missed',
+    'retries',
+    'errors',
+    'skipped',
+    'queueSkips',
+  ]
+  const stats = { ...Object.fromEntries(names.map((name, i) => [name, i])), records: { committed: 9 } }
+  const counted = (change) => {
+    const heat = new Heat(course, heatSetup(course, { seed: 3, riders: 2 }).make(), { seed: 3 })
+    const trace = traceWriter(heat)
+    trace.draw(1 / 60, 2)
+    return trace.finish({ ...stats, ...change })
+  }
+  assert.deepEqual(counted().counts, stats)
+  for (const name of names) {
+    const found = firstDifference(counted(), counted({ [name]: 99 }))
+    assert.deepEqual([found?.part, found?.field, found?.actual], ['count', name, 99])
+  }
+})
+
+test('a digest covers whatever a message carries', () => {
+  const steps = (params) => ({ op: 'writeSteps', handle: 1, steps: [['heat.event', params]] })
+  const record = (at) => ({ op: 'record', handle: 1, mind: { rider: 'r1' }, records: [{ at }] })
+  for (const [one, two] of [
+    [steps({ seq: 1 }), steps({ seq: 2 })],
+    [record(1), record(2)],
+    [record(1), { ...record(1), mind: { rider: 'r2' } }],
+    [
+      { op: 'begin', handle: 1, rollback: true },
+      { op: 'begin', handle: 1, rollback: false },
+    ],
+    [
+      { op: 'create', options: { a: 1 } },
+      { op: 'create', options: { a: 2 } },
+    ],
+  ]) {
+    assert.equal(messageDigest(one), messageDigest(structuredClone(one)))
+    assert.notEqual(messageDigest(one), messageDigest(two), JSON.stringify(two))
+  }
 })
