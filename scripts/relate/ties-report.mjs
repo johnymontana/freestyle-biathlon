@@ -1,5 +1,5 @@
 // Reads the rows of ./ties.mjs and prints what each arm changed, on minus off on the same seeds.
-//   node scripts/relate/ties-report.mjs FILE... --arm NAME [--off none] [--measures falls,pairs] [--cells]
+//   node scripts/relate/ties-report.mjs FILE... --arm NAME [--off none] [--measures falls,pairs] [--cells] [--fps 30]
 //   node scripts/relate/ties-report.mjs FILE... --control     the heats without ties, by course and rules
 //   node scripts/relate/ties-report.mjs FILE... --ground      how often a tie could act
 // An interval is the 95% t interval of a paired difference over seeds. Pooled over courses and rules,
@@ -327,6 +327,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       arm: { type: 'string', multiple: true },
       off: { type: 'string', default: 'none' },
       base: { type: 'string' },
+      fps: { type: 'string' },
       'off-base': { type: 'string' },
       measures: { type: 'string' },
       cells: { type: 'boolean' },
@@ -335,7 +336,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       split: { type: 'boolean' },
     },
   })
-  const rows = readRows(positionals)
+  // The control has no pacing, so its rows stand at any.
+  const rows = readRows(positionals).filter((r) => !v.fps || r.base === 'control' || r.fps === v.fps)
   if (v.control) showControl(rows)
   if (v.ground) showGround(rows)
   for (const arm of v.arm ?? [])
