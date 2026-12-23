@@ -7,6 +7,14 @@
 // The rule asks for two separately written computations, so this file imports nothing of the repository
 // and shares no code with marks.mjs, effects.mjs or the first computation. Keep it that way.
 //
+// A cell may hold several courses, as planCells makes them: each is read by its place in the cell. Race the
+// arm on the first 100 seeds of the block only. Blocks without it are passed over, but a judged course
+// that races it on any other seed has no verdict. The tool reads no register: that --from is the first
+// seed of the registered block is for the caller to check.
+// Every cell of the folder must agree with itself: its name, plan and arguments (measure.json), its
+// settings, control and seeds (report.json) and its heats. On and off are not told apart by name alone:
+// a rider that learns has counted the trunks it knows (trunksKnown) and one that does not has null.
+//
 // A pair is one heat raced with learning on (the row's `mind`) and off (the row's arm, `trunks`), and its
 // difference is the falls on minus the falls off. The pairs of rules 2 and rules 3 are one sample at each
 // pacing. Falls are whole numbers, so the differences are added as whole numbers, without rounding, and
@@ -16,6 +24,8 @@
 // The interval is a percentile bootstrap over seeds. Each of 10,000 resamples draws as many seeds as there
 // are, with replacement, and takes both pairs of each. The generator is xoshiro128**, its state filled by
 // SplitMix32 from 20261223, and starts anew for every interval, so none depends on what else is printed.
+// Two sound bootstraps differ by chance: an end has a standard deviation of about 0.01 falls on ordinary
+// data, and up to 0.04 when a few heats have very many falls, near the 0.05 the two may differ by.
 // The ends are order statistics of the resampled means: the 250th smallest and the 250th largest. That is
 // 2.5% of 10,000 counted from each end, so at least 2.5% of the resamples lie at or beyond each end and
 // swapping on and off mirrors the interval exactly. Nothing is interpolated: each end is the mean of a
@@ -34,6 +44,10 @@ const REGISTERED = { arm: 'trunks', course: 'rising-wolf', seeds: 100 }
 const HELD_OUT = 100001
 const RULES = ['2', '3']
 const PACINGS = ['unpaced', '30']
+// The policy that compare.mjs races beside the minds under each rule set.
+const CONTROLS = { 2: 'v2', 3: 'v3' }
+// The last seed that a block labelled tuning may hold.
+const TUNING = 100
 const RESAMPLES = 10000
 const TAIL = 250
 const RANDOM_SEED = 20261223
@@ -154,6 +168,26 @@ function load(folder, name, file) {
   }
 }
 
+// What a plan says a cell raced, by the rule planCells follows. Null when it has no such cell.
+function planned(plan, { rules, fps, 'seed-start': start }, label) {
+  const has = (list, value) => Array.isArray(list) && list.map(String).includes(value)
+  if (!isObject(plan) || !has(plan.rules, rules) || !has(plan.fps, fps)) return null
+  if (!Array.isArray(plan.blocks) || !Array.isArray(plan.courses)) return null
+  const at = plan.blocks.findIndex((block) => String(block?.start) === start && block.label === label)
+  if (at < 0) return null
+  const block = { seeds: plan.seeds, ablate: plan.ablate, ...plan.blocks[at] }
+  // The repeat arm is left out of unpaced cells, and only the first block splits a field.
+  const arms = (list) =>
+    (list ?? []).filter((arm) => arm !== 'repeat' || fps !== 'unpaced').join(',') || undefined
+  return {
+    ...plan.flags,
+    courses: plan.courses.join(','),
+    seeds: block.seeds,
+    ablate: arms(block.ablate),
+    split: arms(at === 0 ? plan.split : []),
+  }
+}
+
 // One cell, once its three files agree with each other. Whether it is wanted is decided later.
 function readCell(folder, name) {
   const measure = load(folder, name, 'measure.json')
@@ -164,34 +198,74 @@ function readCell(folder, name) {
     measure.cell?.name === name,
     `folder ${name} holds the cell ${measure.cell?.name}, not the one it is named for`,
   )
-  const { settings, seeds, report } = saved ?? {}
+  const { settings, seeds, report, control } = saved ?? {}
   need(isObject(settings), `cell ${name} does not record its settings`)
-  const { args } = measure.cell
+  const { args, label } = measure.cell
   need(Array.isArray(args) && args.length % 2 === 0, `cell ${name} does not record its arguments in pairs`)
+  const given = new Set()
   for (let i = 0; i < args.length; i += 2) {
     const key = String(args[i]).replace(/^--/, '')
+    given.add(key)
     need(
       String(settings[key]) === String(args[i + 1]),
       `cell ${name} raced --${key} ${settings[key]}, not ${args[i + 1]} as its measure.json says`,
     )
   }
-  const { courses, rules, fps } = settings
-  need(typeof courses === 'string' && courses !== '', `cell ${name} does not name its course`)
-  need(!courses.includes(','), `cell ${name} raced several courses (${courses}): only one a cell can be read`)
-  need(
-    Array.isArray(report) && report.length === 1 && report[0]?.course === courses,
-    `cell ${name} does not report exactly its one course, ${courses}`,
-  )
+  for (const key of ['courses', 'rules', 'fps', 'seeds', 'seed-start', 'ablate', 'split'])
+    need(
+      given.has(key) || (['ablate', 'split'].includes(key) && settings[key] === undefined),
+      `the measure.json of cell ${name} does not say --${key}`,
+    )
+
+  const { rules, fps } = settings
+  const courses = String(settings.courses).split(',')
+  need(courses.every(Boolean), `cell ${name} does not name its courses`)
+  need(new Set(courses).size === courses.length, `cell ${name} names a course twice: ${settings.courses}`)
   need(RULES.includes(rules), `cell ${name} raced rules ${rules}: only rules 2 and 3 can be read`)
   need([...PACINGS, '60'].includes(fps), `cell ${name} has an unknown pacing: ${fps}`)
-  need(Array.isArray(seeds), `cell ${name} does not list its seeds`)
-  const rows = heats?.baseline?.[0]
+  need(control === CONTROLS[rules], `cell ${name} raced rules ${rules} against the control ${control}`)
+
+  const start = settings['seed-start']
+  const { plan } = measure
+  const plans = planned(plan, settings, label)
   need(
-    heats?.baseline?.length === 1 && Array.isArray(rows) && rows.every(isObject),
-    `cell ${name} did not save the heats of exactly one course`,
+    plans,
+    `the plan of cell ${name} has no cell of rules ${rules}, ${pace(fps)}, block ${label} at ${start}`,
+  )
+  for (const [key, value] of Object.entries(plans))
+    need(
+      String(settings[key]) === String(value),
+      `cell ${name} raced --${key} ${settings[key]}, not ${value} as its plan says`,
+    )
+  const named = `${plan.id}-r${rules}-${fps}-${start}-${settings.learning}`
+  need(name === named, `cell ${name} holds what a cell named ${named} would`)
+
+  const count = Number(settings.seeds)
+  need(
+    Array.isArray(seeds) &&
+      seeds.length === count &&
+      seeds.every((seed, i) => isWhole(seed) && seed === Number(start) + i),
+    `cell ${name} does not report the ${count} seeds from ${start} that it was given`,
+  )
+  need(
+    label !== 'tuning' || Number(start) + count - 1 <= TUNING,
+    `cell ${name} is labelled tuning, and its seeds from ${start} are not`,
+  )
+  need(
+    Array.isArray(report) &&
+      report.length === courses.length &&
+      courses.every((course, i) => report[i]?.course === course && report[i].seeds === count),
+    `cell ${name} does not report ${count} seeds of exactly its courses, ${settings.courses}, in order`,
+  )
+  const rows = heats?.baseline
+  need(
+    Array.isArray(rows) &&
+      rows.length === courses.length &&
+      rows.every((list) => Array.isArray(list) && list.every(isObject)),
+    `cell ${name} did not save the heats of exactly its courses`,
   )
   const arms = typeof settings.ablate === 'string' ? settings.ablate.split(',') : []
-  return { name, commit: measure.commit, settings, course: courses, rules, fps, seeds, report, rows, arms }
+  return { name, commit: measure.commit, settings, courses, rules, fps, seeds, report, rows, arms }
 }
 
 function checkSettings({ name, settings }) {
@@ -207,7 +281,7 @@ function checkSettings({ name, settings }) {
     )
 }
 
-// The falls on and off of each heat of a cell, as { seed, on, off }.
+// The falls on and off of each heat of one course of a cell, as { seed, on, off }.
 function cellPairs(cell, arm) {
   const { name, settings, seeds, report, rows } = cell
   checkSettings(cell)
@@ -225,6 +299,13 @@ function cellPairs(cell, arm) {
         heat.riders === Number(settings.riders),
         `cell ${name}, seed ${seed}, learning ${learning}: a field of ${heat.riders}, not ${settings.riders}`,
       )
+      const { trunksKnown: known } = heat
+      // Of the arms, only the registered one is known to learn of no trunk.
+      if (key === 'mind' || key === REGISTERED.arm)
+        need(
+          learning === 'on' ? isObject(known) : known === null,
+          `cell ${name}, seed ${seed}, learning ${learning}: trunksKnown is ${JSON.stringify(known)}, so the heat is not one with learning ${learning}`,
+        )
       return heat.falls
     }
     return { seed, on: falls('mind', 'on'), off: falls(arm, 'off') }
@@ -235,8 +316,8 @@ function cellPairs(cell, arm) {
   )
   // The report rounds to a thousandth. This catches a file of another run beside this one.
   const sides = [
-    ['on', report[0].mind?.fallsPerHeat],
-    ['off', report[0].ablations?.[arm]?.off?.fallsPerHeat],
+    ['on', report.mind?.fallsPerHeat],
+    ['off', report.ablations?.[arm]?.off?.fallsPerHeat],
   ]
   for (const [side, reported] of sides) {
     const mean = pairs.reduce((s, p) => s + p[side], 0) / pairs.length
@@ -310,11 +391,17 @@ export function pairedCheck(folder, { from, count, arm, course, also }) {
     else if (entry.isFile()) over('not a folder')
     else {
       const cell = readCell(folder, entry.name)
-      if (![course, ...also].includes(cell.course)) over('course ' + cell.course)
+      const wanted = [course, ...also].filter((id) => cell.courses.includes(id))
+      if (!wanted.length) over('course ' + cell.courses.join(', '))
       else if (cell.fps === '60') over('60 fps')
       else if (!cell.arms.includes(arm)) over(`does not race the arm ${arm}`)
       else {
-        cells.push(cell)
+        for (const id of wanted) {
+          const at = cell.courses.indexOf(id)
+          cells.push({ ...cell, course: id, report: cell.report[at], rows: cell.rows[at] })
+        }
+        const unwanted = cell.courses.filter((id) => !wanted.includes(id))
+        if (unwanted.length) over('only its other courses: ' + unwanted.join(', '))
         const others = cell.arms.filter((name) => name !== arm)
         if (typeof cell.settings.split === 'string') others.push('split ' + cell.settings.split)
         if (others.length) over('only its other arms: ' + others.join(', '))
@@ -368,6 +455,7 @@ function show(result) {
   out.push(
     `Falls a heat, learning on minus off (arm ${result.arm}), seeds ${result.from} to ${result.to}`,
     'commit ' + result.commit,
+    `The block is the one --from names. Check in the register that seed ${result.from} is its first.`,
   )
   const print = ({ course, pacings, absent }, role) => {
     out.push('', `${course} (${role})`)
