@@ -104,7 +104,8 @@ const SWITCHES = {
 }
 const CANDIDATE_ARMS = Object.keys(around(CANDIDATE_FLAGS))
 
-// What the arms that switch off a part of the present mind would switch off in the built one: nothing.
+// What the arms that switch off a part of the present mind would switch off in the built one: nothing. The
+// candidate leaves the same parts off, but for payoffs, which have a flag there.
 const OFF_ALREADY = {
   map: 'the lanes along its map',
   knowledge: 'what its map says beyond the public prices',
@@ -131,17 +132,34 @@ function armNames(option, list, allowed, map, elsewhere) {
   return names
 }
 
-// Refuses the arms that would race the mind column's heats again when that is the built mind.
-function refuseSame(option, names, { knows, teach }) {
+// Refuses the arms that switch off a part the mind column leaves off already.
+function refuseOff(option, names, where) {
   for (const name of names)
     if (Object.hasOwn(OFF_ALREADY, name))
       throw new Error(
-        `--${option} ${name} would race the same heats twice: ${OFF_ALREADY[name]} is off by default now. It switches off a part of --mind present`,
+        `--${option} ${name} would race the same heats twice: ${OFF_ALREADY[name]} is off ${where}. It switches off a part of --mind present`,
       )
   const same = { ['knows-' + knows]: 'knows', ['teach-' + teach]: 'teach' }
   // A rider is past every trunk it struck itself, so the two lowest levels never give it one ahead, and
   // then it makes no difference what teaches.
   if (knows === 'none' || knows === 'own')
+}
+// The candidate acts on payoffs unless its flag says not to.
+function refuseOffCandidate(option, names, payoffs) {
+  if (payoffs === 'off' && names.includes('payoffs'))
+    throw new Error(
+      `--${option} payoffs is the candidate itself under --payoffs off: it would race the same heats twice`,
+    )
+  refuseOff(
+    option,
+    names.filter((name) => name !== 'payoffs'),
+    'in the candidate',
+  )
+}
+
+// Refuses the arms that would race the mind column's heats again when that is the built mind.
+function refuseSame(option, names, { knows, teach }) {
+  refuseOff(option, names, 'by default now')
     for (const name of ['trunks', 'knows-own', 'teach-falls', 'teach-strikes']) same[name] = 'knows'
   for (const name of names)
     if (Object.hasOwn(same, name)) {
@@ -227,7 +245,6 @@ function aroundCandidate(given) {
   const same = Object.fromEntries(
     ['knows', 'teach', 'late', 'entry'].map((flag) => [flag + '-' + flags[flag], flag]),
   )
-  if (flags.payoffs === 'off') same.payoffs = 'payoffs'
   if (flags.entry === 'off') same.entry = 'entry'
   // What is told is there at once either way, and covers all a rider perceives.
   if (flags.knows === 'heard') same['late-on'] = same['late-off'] = 'knows'
@@ -239,6 +256,7 @@ function aroundCandidate(given) {
       if (Object.hasOwn(same, name))
         throw new Error(
           `--ablate ${name} is the candidate itself under --${same[name]} ${flags[same[name]]}: it would race the same heats twice`,
+    refuseOffCandidate('ablate', names, flags.payoffs)
         )
     if (names.includes('entry') && names.includes('entry-off'))
       throw new Error('--ablate entry and entry-off are one arm: it would race the same heats twice')
@@ -264,7 +282,8 @@ export function splitArms({ split, learning, map, candidate = 'off', mind, ...re
   const names = armNames('split', split, splittable(switches), map)
   // A rider would carry what it learned with the feature on into the heat where it is off.
   if (names.length && learning === 'on') throw new Error('--split requires --learning off')
-  if (candidate !== 'on' && mind === 'built') refuseSame('split', names, builtFlags(mind, rest))
+  if (candidate === 'on') refuseOffCandidate('split', names, rest.payoffs)
+  else if (mind === 'built') refuseSame('split', names, builtFlags(mind, rest))
   return Object.fromEntries(names.map((name) => [name, { ...switches[name] }]))
 }
 

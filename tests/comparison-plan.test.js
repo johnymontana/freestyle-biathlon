@@ -120,6 +120,23 @@ test('an arm that would race the built mind twice is refused, and says why', () 
   assert.throws(() => built({ map: 'off', ablate: 'present' }), /present requires --map on/)
 })
 
+test('an arm that would race the candidate twice is refused, for the whole field and for half', () => {
+  const base = { learning: 'off', map: 'on', candidate: 'on' }
+  for (const name of ['map', 'knowledge', 'what-if']) {
+    const why = /race the same heats twice: .* is off in the candidate/
+    assert.throws(() => comparisonArms({ ...base, ablate: name }), why, name)
+    assert.throws(() => splitArms({ ...base, split: name }), why, name)
+  }
+  // The candidate acts on payoffs unless told not to.
+  assert.deepEqual(splitArms({ ...base, split: 'payoffs,placebo' }).payoffs, { payoffs: false })
+  assert.throws(
+    () => splitArms({ ...base, payoffs: 'off', split: 'payoffs' }),
+    /--split payoffs is the candidate itself under --payoffs off/,
+  )
+  const { mind, trunks } = comparisonArms({ ...base, ablate: 'trunks' })
+  assert.notEqual(trunks.trunks, mind.trunks)
+})
+
 test('the built mind races when a command names none, and no other beside the candidate', () => {
   assert.equal(columnMind({}), 'built')
   assert.equal(columnMind({ candidate: 'off', mind: 'present' }), 'present')
