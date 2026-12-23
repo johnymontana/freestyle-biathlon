@@ -106,8 +106,8 @@ test('a seeded mind for Rising Wolf has the expected node counts by label and on
     Spot: new Set(beliefs.map((b) => b.spot)).size,
     Belief: beliefs.length,
     Step: lattice.meta.stations,
-    // The nine tactics of #201.
-    Tactic: 9,
+    // The nine tactics of #201, and the range's charge and ease.
+    Tactic: 11,
   })
   assert.equal(
     count(mind.handle, 'MATCH (:Step)-[r:THEN]->(:Step) RETURN count(r)'),
