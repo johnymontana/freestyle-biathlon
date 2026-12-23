@@ -9,7 +9,7 @@ import { promisify } from 'node:util'
 // Bytes that a pass of twelve heats may leave in use beyond the same heats a pass
 // earlier. memory-run.js empties Relate's cache of write statements before each reading, so
 // the readings are exact: in six runs of 36 heats none moved by more than 8 bytes. Twelve
-// heats that each leave 88 bytes pass this limit.
+// heats that each leave 88 bytes go over this limit.
 const LEFT_IN_USE = 1024
 // The course alone holds about 9 MB. With that closed too, only small caches remain.
 const ALL_CLOSED = 128 * 1024
