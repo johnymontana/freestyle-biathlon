@@ -76,3 +76,7 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `pace-t-fix-3.md`: the brief for the third round of fixes to work 2 piece T, from that report.
 - `pace-a-report-5.md`: report of the builder of work 2, piece A (the test page that keeps real time), on its head d2f22e0, word for word. Claims, not facts.
 - `start-ci-timing.md` and `forklines-2.md`: the brief for the builder that measures why a timing test failed in a coverage shard, and the second round for the builder of the fork-lines fix.
+- `p1-browser-verify-report.md`: the report of the verifier of the browser-check fixes of pull request #432 (branch `claude/relate-p1-browser` at ea7b680), word for word: fail, one blocker.
+- `p1-browser-2.md`: the brief for the second round of those fixes, from that report.
+- `p1-join-stage4-report.md`: report of the fixer that joins the fix branches of pull request #432, stage 4 (head 5adb802), word for word. Claims, not facts.
+- `pace-b-report-3.md`: report of the builder of work 2, piece B (the simulated worker), on its head fb7cde8, word for word. Claims, not facts.
