@@ -306,6 +306,8 @@ async function raceField(course, seed, engine, world, lattice, arm, also = () =>
     brains: entries.brains,
     ...setup.options,
   })
+  // Once the engine stops, riders race on without their minds, and the heat would pass for the arm's.
+  if (!field || field.stats.failed) throw new Error('Relate stopped, so the riders raced without their minds')
   const quality = watch.result(heat)
   // heatRecord checks the heat records as relate:quality would store it.
   heatRecord(course, heat, quality, { ...settings(seed), policy: 'mind', start: setup.startType })
@@ -367,6 +369,29 @@ const size = values.learning === 'on' ? 1 : Math.min(count, workers)
 if (values.baseline && (!(features.length + splits.length) || values['save-baseline']))
   throw new Error('use --baseline with --ablate or --split and without --save-baseline')
 
+// Races one heat of an arm, or the two of a split. What fails says which heat it was, to race again alone.
+async function named(course, seed, arm, race) {
+  try {
+    return await race()
+  } catch (cause) {
+    const pacing = values.fps === 'unpaced' ? 'unpaced' : values.fps + ' fps'
+    const heat = `${course.id}, seed ${seed}, rules ${values.rules}, ${pacing}, ${arm}`
+    throw new Error(`the heat of ${heat} failed: ${cause?.message ?? cause}`, { cause })
+  }
+}
+
+// Throws unless a course has every heat it was asked for, each with a control, a mind and every arm.
+function checkWhole(course, rows) {
+  const columns = ['v2', 'mind', ...features]
+  for (const [i, seed] of seeds.entries()) {
+    const row = rows[i]
+    const lacks = columns.filter((name) => !row?.[name]).concat(splits.filter((n) => !row?.split?.[n]))
+    if (row?.seed !== seed || lacks.length)
+      throw new Error(`${course}, seed ${seed}: no heat of ${lacks.join(', ') || 'this seed'}`)
+  }
+  if (rows.length !== count) throw new Error(`${course}: ${rows.length} heats a column for ${count} seeds`)
+}
+
 // A stripe of seeds per worker, with its own engine and one world at a time.
 async function stripe(index) {
   const engine = await mindEngine({ worker: true })
@@ -376,20 +401,27 @@ async function stripe(index) {
     // Only the source lattice is immutable. Each heat still builds fresh private graphs.
     const lattice = courseLattice(course)
     const world = values.senses === 'on' ? await courseWorld(engine, course) : null
+    if (values.senses === 'on' && !world) throw new Error(`the world of ${id} did not open`)
     const rows = []
     try {
       for (let i = index; i < count; i += size) {
         const seed = seeds[i]
         const row = { i, seed }
         if (!values.baseline) {
-          row.v2 = raceControl(course, seed, lattice)
-          row.mind = await raceMinds(course, seed, engine, world, lattice, arms.mind)
+          row.v2 = await named(course, seed, 'the control', () => raceControl(course, seed, lattice))
+          row.mind = await named(course, seed, 'mind', () =>
+            raceMinds(course, seed, engine, world, lattice, arms.mind),
+          )
         }
         for (const name of features)
-          row[name] = await raceMinds(course, seed, engine, world, lattice, arms[name])
+          row[name] = await named(course, seed, 'arm ' + name, () =>
+            raceMinds(course, seed, engine, world, lattice, arms[name]),
+          )
         if (splits.length) row.split = {}
         for (const name of splits)
-          row.split[name] = await raceSplit(course, seed, engine, world, lattice, halved[name])
+          row.split[name] = await named(course, seed, 'split ' + name, () =>
+            raceSplit(course, seed, engine, world, lattice, halved[name]),
+          )
         rows.push(row)
         console.error(id, 'finished seed', seed, '(' + (i + 1) + ' of ' + count + ')')
         await setImmediate() // let worker stderr drain between heats
@@ -429,6 +461,7 @@ else {
         row.v2 = entry.v2
         row.mind = entry.mind
       }
+    checkWhole(course, rows)
     if (values['save-baseline']) baseline.push(rows.map(({ i, ...observations }) => observations))
     const minds = rows.map((r) => r.mind)
     const mind = { ...summary(minds), ...moveSummary(minds) }
