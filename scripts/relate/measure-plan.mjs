@@ -25,14 +25,23 @@ export const LEDGER = 'scripts/relate/held-out-blocks.json'
 // Seeds for tuning and exploring, and the first seed a held-out block may use.
 const TUNING = 100
 const HELD_OUT = 100001
-// A cell of 100 seeds takes about an hour. Add a block for more seeds, not a longer cell.
+// A runner takes at most this many seeds. Add a block for more seeds, not a longer cell.
 const SEEDS = 100
-const CELLS = 36
+// The most jobs GitHub starts from one matrix.
+const CELLS = 256
 
-// The courses the outcome marks are judged on (#430). A manual start races them too.
-export const COMPARISON_COURSES = ['logan-pass', 'rising-wolf', 'lake-mcdonald']
-// The held-out seeds the outcome marks are judged on.
+// The courses the outcome marks are judged on (#430, decision 11). A plan may race others, which are
+// reported and never judged. A manual start races these.
+export const COMPARISON_COURSES = ['logan-pass', 'rising-wolf', 'lake-mcdonald', 'garden-wall', 'numa-woods']
+// The held-out seeds the outcome marks are judged on, for a second block too.
 const MARK_SEEDS = 400
+// The pacings that are judged. The race at 60 drawn frames a second is the unpaced race, event for event.
+// marks.mjs checks that on this many held-out seeds, and the unpaced verdicts then stand for it.
+const JUDGED_FPS = ['unpaced', 30]
+const CHECK_SEEDS = 100
+// A cell that misses may be raced on one more registered block and judged on both together, for at most
+// this many cells of a run (#430, decision 14).
+export const SECOND_CELLS = 2
 // What compare.mjs races when a plan leaves a flag out.
 export const DEFAULTS = { difficulty: 'normal', learning: 'off', map: 'on', riders: 8, senses: 'on' }
 
@@ -50,6 +59,8 @@ const FLAGS = {
   senses: ['on', 'off'],
 }
 const KEYS = ['id', 'purpose', 'blocks', 'seeds', 'rules', 'fps', 'courses', 'ablate', 'split', 'flags']
+// A plan for a second block races the cells it lists, so it has no rulesets, pacings, courses or arms.
+const SECOND_KEYS = ['id', 'purpose', 'blocks', 'seeds', 'flags', 'second']
 
 const need = (ok, message) => {
   if (!ok) throw new Error(message)
@@ -80,15 +91,15 @@ export const span = ({ start, seeds }) => `${start}-${start + seeds - 1}`
 const overlap = (a, b) => a.start < b.start + b.seeds && b.start < a.start + a.seeds
 const within = (a, b) => a.start >= b.start && a.start + a.seeds <= b.start + b.seeds
 
-// The plan's blocks with its default seeds and arms filled in.
-export const planBlocks = (plan) =>
-  plan.blocks.map((block) => ({ seeds: plan.seeds, ablate: plan.ablate, ...block }))
+// The plan's blocks with its default seeds, arms, pacings and courses filled in.
+export const planBlocks = ({ blocks, seeds, ablate = [], fps, courses }) =>
+  blocks.map((block) => ({ seeds, ablate, fps, courses, ...block }))
 export const heldOutBlocks = (plan) => planBlocks(plan).filter((block) => block.label !== 'tuning')
 
 export function checkLedger(ledger) {
   need(Array.isArray(ledger), LEDGER + ' must be a list')
   for (const entry of ledger) {
-    only(entry, ['start', 'seeds', 'date', 'plan', 'measured'], 'a held-out block')
+    only(entry, ['start', 'seeds', 'date', 'plan', 'measured', 'secondOf'], 'a held-out block')
     need(isSeed(entry.start) && isSeed(entry.seeds), 'a held-out block needs a first seed and a count')
     need(isSeed(entry.start + entry.seeds - 1), 'a held-out block must stay within 32-bit seeds')
     need(
@@ -97,6 +108,10 @@ export function checkLedger(ledger) {
     )
     need(entry.plan === null || isName(entry.plan), `held-out block ${span(entry)} needs a plan id or null`)
     need(isNote(entry.measured), `held-out block ${span(entry)} must say what it measured in plain text`)
+    need(
+      entry.secondOf === undefined || isName(entry.secondOf),
+      `held-out block ${span(entry)}: secondOf must be the id of the first plan`,
+    )
   }
   return ledger
 }
@@ -134,11 +149,53 @@ function checkRanges(id, blocks, ledger) {
   }
 }
 
+// The rule for a second block (#430, decision 14). The ledger entry of a second block names the first plan
+// in `secondOf`. That is how a third block, or another second one, is known without the earlier plans.
+function checkSecond({ id, second, blocks }, ledger) {
+  only(second, ['of', 'cells'], 'second')
+  const { of, cells } = second
+  need(isName(of), 'second.of must be the id of the first plan')
+  need(
+    Array.isArray(cells) && cells.length >= 1 && cells.length <= SECOND_CELLS,
+    `second.cells must list 1 to ${SECOND_CELLS} cells: with more misses no second block applies`,
+  )
+  for (const cell of cells) {
+    only(cell, ['course', 'rules', 'fps'], 'a cell of the second block')
+    need(
+      COMPARISON_COURSES.includes(cell.course) && RULES.includes(cell.rules) && JUDGED_FPS.includes(cell.fps),
+      'second.cells has a cell that is not judged: ' + JSON.stringify(cell),
+    )
+  }
+  const keys = cells.map(({ course, rules, fps }) => [course, rules, fps].join())
+  need(new Set(keys).size === keys.length, 'second.cells lists a cell twice')
+
+  need(of !== id, 'a plan cannot be the second block of itself')
+  const first = ledger.filter((entry) => entry.plan === of)
+  need(
+    first.length === 1 && first[0].seeds === MARK_SEEDS,
+    `second.of must name a plan with one range of ${MARK_SEEDS} seeds in ${LEDGER}, and ${of} has none`,
+  )
+  need(first[0].secondOf === undefined, `plan ${of} is itself a second block, and there is no third`)
+  const other = ledger.find((entry) => entry.secondOf === of && entry.plan !== id)
+  need(!other, `plan ${of} already has a second block, raced by plan ${other?.plan}`)
+  const own = ledger.filter((entry) => entry.plan === id)
+  need(
+    own.length === 1 && own[0].seeds === MARK_SEEDS && own[0].secondOf === of,
+    `record one range of ${MARK_SEEDS} seeds for plan ${id} in ${LEDGER}, with "secondOf": "${of}"`,
+  )
+  need(
+    blocks.length === MARK_SEEDS / SEEDS &&
+      blocks.every((block) => block.label !== 'tuning' && block.seeds === SEEDS),
+    `a second plan has ${MARK_SEEDS / SEEDS} held-out blocks of ${SEEDS} seeds and no other`,
+  )
+}
+
 // A held-out block belongs to the one plan its ledger entry names. Requiring the entry means the
 // commit that uses a block also records it, and any later plan is refused.
 export function checkPlan(plan, ledger) {
   checkLedger(ledger)
-  only(plan, KEYS, 'the plan')
+  const second = isObject(plan) && plan.second !== undefined
+  only(plan, second ? SECOND_KEYS : KEYS, second ? 'a second plan' : 'the plan')
   need(isName(plan.id), 'id must be 1 to 40 letters, digits and hyphens')
   need(
     !plan.id.startsWith('exp-'),
@@ -149,35 +206,39 @@ export function checkPlan(plan, ledger) {
     'purpose must be one line of plain text without brackets',
   )
   need(isCount(plan.seeds), `seeds must be 1 to ${SEEDS}`)
-  choices(plan.rules, RULES, 'rules')
-  choices(plan.fps, FPS, 'fps')
-  choices(
-    plan.courses,
-    lines.map((l) => l.id),
-    'courses',
-  )
-  const { flags = {}, ablate, split = [] } = plan
+  const { flags = {} } = plan
   only(flags, Object.keys(FLAGS), 'flags')
   for (const [name, value] of Object.entries(flags)) choices([value], FLAGS[name], 'flags.' + name)
   const { learning = DEFAULTS.learning, map = DEFAULTS.map } = flags
   const isArms = (arms, where) =>
     need(Array.isArray(arms) && arms.every(isName), where + ' must be a list of arm names')
-  const checkArms = (arms, where) => {
-    isArms(arms, where)
-    if (arms.length) comparisonArms({ ablate: arms.join(','), learning, map })
+  // What the plan sets for every block, and a block may set for itself.
+  const checkRace = ({ fps, courses, ablate }, where = '') => {
+    choices(fps, FPS, where + 'fps')
+    choices(
+      courses,
+      lines.map((l) => l.id),
+      where + 'courses',
+    )
+    isArms(ablate, where + 'ablate')
+    if (ablate.length) comparisonArms({ ablate: ablate.join(','), learning, map })
   }
-  checkArms(ablate, 'ablate')
-  isArms(split, 'split')
-  if (split.length) splitArms({ split: split.join(','), learning, map })
+  if (!second) {
+    choices(plan.rules, RULES, 'rules')
+    checkRace(plan)
+    const { split = [] } = plan
+    isArms(split, 'split')
+    if (split.length) splitArms({ split: split.join(','), learning, map })
+  }
 
   need(Array.isArray(plan.blocks) && plan.blocks.length > 0, 'blocks must be a list with at least one block')
   for (const block of plan.blocks) {
-    only(block, ['label', 'start', 'seeds', 'ablate'], 'a block')
+    only(block, ['label', 'start', 'seeds', ...(second ? [] : ['ablate', 'fps', 'courses'])], 'a block')
     need(isName(block.label), 'a block needs a label of letters, digits and hyphens')
     need(isSeed(block.start), `block ${block.label}: start must be a positive 32-bit integer`)
-    const { seeds = plan.seeds, ablate: arms = ablate } = block
+    const { seeds = plan.seeds } = block
     need(isCount(seeds), `block ${block.label}: seeds must be 1 to ${SEEDS}`)
-    checkArms(arms, `block ${block.label}: ablate`)
+    if (!second) checkRace({ ...plan, ...block }, `block ${block.label}: `)
     seedList({ 'seed-start': block.start, seeds })
   }
   const blocks = planBlocks(plan)
@@ -191,54 +252,86 @@ export function checkPlan(plan, ledger) {
     }
     need(block.start >= HELD_OUT, `block ${block.label} is held out, so it must start above ${HELD_OUT - 1}`)
   }
+  if (second) checkSecond({ ...plan, blocks }, ledger)
+  else {
+    const of = ledger.find((entry) => entry.plan === plan.id && entry.secondOf !== undefined)?.secondOf
+    need(of === undefined, `${LEDGER} has plan ${plan.id} as the second block of ${of}, so it needs "second"`)
+  }
   checkRanges(plan.id, heldOutBlocks(plan), ledger)
-  const cells = plan.rules.length * plan.fps.length * blocks.length
-  need(cells <= CELLS, `the plan has ${cells} cells, above the limit of ${CELLS}`)
+  const cells = planCells(plan).length
+  need(cells <= CELLS, `the plan has ${cells} cells, and GitHub starts at most ${CELLS} jobs from one matrix`)
   return plan
 }
 
-// One runner per cell. `args` are compare.mjs arguments, one to a string. Unpaced heats are
-// deterministic, so the repeat arm runs only in the paced cells. Split arms run on the first block.
+// One runner per cell: a ruleset, a pacing and a course on one block. The course is in the name, so no two
+// cells share one. `args` are compare.mjs arguments, one to a string. Unpaced heats are deterministic, so
+// the repeat arm runs only in the paced cells. Split arms run on the first block. With learning on, a
+// rider starts every cell with nothing learned, so nothing carries from one course to the next.
 export function planCells(plan) {
-  const { learning = 'off' } = plan.flags ?? {}
-  return plan.rules.flatMap((rules) =>
-    plan.fps.flatMap((fps) =>
-      planBlocks(plan).map(({ label, start, seeds, ablate }, i) => {
-        // compare.mjs races the control and the full mind alone when --ablate is left out.
-        const raced = (list) => list.filter((arm) => arm !== 'repeat' || fps !== 'unpaced')
-        const arms = raced(ablate)
-        const split = raced((i === 0 && plan.split) || [])
-        const options = {
-          seeds,
-          'seed-start': start,
-          rules,
-          fps,
-          courses: plan.courses.join(','),
-          ...(arms.length && { ablate: arms.join(',') }),
-          ...(split.length && { split: split.join(',') }),
-          ...plan.flags,
-        }
-        return {
-          name: `${plan.id}-r${rules}-${fps}-${start}-${learning}`,
-          label,
-          args: Object.entries(options).flatMap(([key, value]) => ['--' + key, String(value)]),
-        }
-      }),
-    ),
-  )
+  const { learning = DEFAULTS.learning } = plan.flags ?? {}
+  const raced = plan.second
+    ? planBlocks(plan).flatMap((block) => plan.second.cells.map((cell) => ({ ...block, ...cell })))
+    : plan.rules.flatMap((rules) =>
+        planBlocks(plan).flatMap((block, i) =>
+          block.fps.flatMap((fps) =>
+            block.courses.map((course) => ({
+              ...block,
+              rules,
+              fps,
+              course,
+              split: (!i && plan.split) || [],
+            })),
+          ),
+        ),
+      )
+  return raced.map(({ label, start, seeds, rules, fps, course, ablate, split = [] }) => {
+    // compare.mjs races the control and the full mind alone when --ablate is left out.
+    const arms = (list) => list.filter((arm) => arm !== 'repeat' || fps !== 'unpaced').join(',')
+    const options = {
+      seeds,
+      'seed-start': start,
+      rules,
+      fps,
+      courses: course,
+      ...(arms(ablate) && { ablate: arms(ablate) }),
+      ...(arms(split) && { split: arms(split) }),
+      ...plan.flags,
+    }
+    return {
+      name: `${plan.id}-r${rules}-${fps}-${course}-${start}-${learning}`,
+      label,
+      args: Object.entries(options).flatMap(([key, value]) => ['--' + key, String(value)]),
+    }
+  })
 }
 
 // What a plan lacks of the shape the outcome marks are judged on. marks.mjs gives a verdict only when
 // this is empty.
 export function marksGaps(plan, ledger) {
   const gaps = []
-  const seeds = heldOutBlocks(plan).reduce((n, block) => n + block.seeds, 0)
-  if (seeds < MARK_SEEDS) gaps.push(`${MARK_SEEDS} held-out seeds (this plan has ${seeds})`)
+  const blocks = heldOutBlocks(plan)
+  const count = (list) => list.reduce((n, block) => n + block.seeds, 0)
+  const seeds = count(blocks)
+  if (seeds !== MARK_SEEDS) gaps.push(`${MARK_SEEDS} held-out seeds (this plan has ${seeds})`)
   const ranges = ledger.filter((entry) => entry.plan === plan.id).length
   if (ranges !== 1) gaps.push(`one registered range (this plan has ${ranges})`)
   for (const rules of RULES) if (!plan.rules.includes(rules)) gaps.push('rules ' + rules)
-  for (const fps of FPS) if (!plan.fps.includes(fps)) gaps.push(fps === 'unpaced' ? fps : fps + ' fps')
-  for (const course of COMPARISON_COURSES) if (!plan.courses.includes(course)) gaps.push(course)
+  // Every held-out block races every judged cell.
+  const everywhere = (name, has) => {
+    const without = blocks.filter((block) => !has(block)).map((block) => block.label)
+    if (!without.length) return
+    gaps.push(name + (without.length < blocks.length ? ' in ' + without.join(' and ') : ''))
+  }
+  for (const fps of JUDGED_FPS)
+    everywhere(fps === 'unpaced' ? fps : fps + ' fps', (block) => block.fps.includes(fps))
+  for (const course of COMPARISON_COURSES) everywhere(course, (block) => block.courses.includes(course))
+  // A course that no block races is named above.
+  for (const course of COMPARISON_COURSES) {
+    const racing = blocks.filter((block) => block.courses.includes(course))
+    const checked = count(racing.filter((block) => block.fps.includes(60)))
+    if (racing.length && checked < CHECK_SEEDS)
+      gaps.push(`60 fps on ${CHECK_SEEDS} held-out seeds of ${course} (this plan has ${checked})`)
+  }
   // The marks hold for a plan with learning on or off, as it says.
   for (const [name, value] of Object.entries(plan.flags ?? {}))
     if (name !== 'learning' && value !== DEFAULTS[name])
@@ -266,17 +359,15 @@ export function dispatchPlan(start, run, ledger, used = []) {
   }
 }
 
-// One form for every way to write the same plan. Only the order of the courses can change a result:
-// with learning on, riders carry what they learned from one to the next.
-function canonical(value, key) {
-  if (Array.isArray(value)) {
-    const list = value.map((v) => canonical(v))
-    return key === 'courses' ? list : list.sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
-  }
+// One form for every way to write the same plan. No order in it changes a heat, as each course has a
+// runner of its own.
+function canonical(value) {
+  if (Array.isArray(value))
+    return value.map(canonical).sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1))
   if (!isObject(value)) return value
   return Object.keys(value)
     .sort()
-    .map((k) => [k, canonical(value[k], k)])
+    .map((k) => [k, canonical(value[k])])
 }
 const parsed = (text) => {
   try {
@@ -344,6 +435,14 @@ export function pushedPlan({ before, head, base, others, repo }) {
   for (const block of heldOutBlocks(plan)) {
     refuseSpent(block, used)
     refuseSpent(block, now, plan.id)
+  }
+  if (plan.second) {
+    // Entries that were edited or removed since still count.
+    const { of } = plan.second
+    const first = used.filter((entry) => entry.plan === of)
+    need(first.length > 0, `plan ${of} was not registered before this push, so it has no misses to settle`)
+    need(!first.some((entry) => entry.secondOf), `plan ${of} is itself a second block, and there is no third`)
+    need(!used.some((entry) => entry.secondOf === of), `plan ${of} already had a second block`)
   }
   return { run: true, why: 'the plan changed in the last commit of this push', plan, ledger }
 }
@@ -456,9 +555,10 @@ export function decide(env, repo) {
   }
 }
 
-// The name planCells gives a cell, as GitHub shows its job, or the older `compare (2, 60, 940001)` that a
-// manual start from an old branch still gets.
-const CELL = /^compare \((?:(.+)-r\d+-(?:unpaced|\d+)-(\d+)-(?:on|off)|\d, (?:unpaced|\d+), (\d+))\)$/
+// The name planCells gives a cell, as GitHub shows its job, without its course in older runs, or the still
+// older `compare (2, 60, 940001)` that a manual start from an old branch gets.
+const CELL =
+  /^compare \((?:(.+)-r\d+-(?:unpaced|\d+)-(?:[a-z-]+-)?(\d+)-(?:on|off)|\d, (?:unpaced|\d+), (\d+))\)$/
 // The run-name of a manual start in the workflow.
 const TITLE = /^Held-out seeds from (\d{6,10})$/
 
@@ -548,7 +648,13 @@ function show({ run, why, plan, ledger }, commit) {
   if (!run) return
   console.log('commit ' + commit)
   console.log('plan ' + JSON.stringify(plan))
-  for (const cell of planCells(plan)) console.log(`${cell.name}: compare.mjs ${cell.args.join(' ')}`)
+  const cells = planCells(plan)
+  for (const cell of cells) console.log(`${cell.name}: compare.mjs ${cell.args.join(' ')}`)
+  console.log(cells.length + ' cells')
+  if (plan.second) {
+    console.log(`marks.mjs judges this with the results of plan ${plan.second.of}, by --second`)
+    return
+  }
   const gaps = heldOutBlocks(plan).length ? marksGaps(plan, ledger) : []
   if (gaps.length) console.log('marks.mjs will give no verdict on this plan. It lacks: ' + gaps.join(', '))
 }

@@ -1,14 +1,18 @@
 // Judges the two outcome marks from the results of a comparison plan (scripts/relate/measure-plan.mjs).
-//   node scripts/relate/marks.mjs <folder> [--markdown | --json] [--ledger FILE]
-// <folder> is one that fetch-measure.mjs filled for one plan. For each ruleset, pacing and course it
-// pools the rule policy (the control) and the full mind over the plan's held-out blocks. A cell
-// passes when falls per heat are at most 1.05 times the control and overtakes per kilometre at least
-// 0.95 times. The ratio is the mean over seeds for the mind over the mean for the control, the same
-// means compare.mjs reports, before rounding. The 95% interval, from the variance of the paired
-// seeds, is information only. Tuning blocks and the arms with one feature off are not judged.
-// There is a verdict only on the full shape of #430 (marksGaps in measure-plan.mjs): 400 held-out
-// seeds, both rulesets, all three pacings, the comparison courses and the default field. On anything
-// less the ratios are printed as information, with what is missing.
+//   node scripts/relate/marks.mjs <folder> [--second <folder>] [--markdown | --json] [--ledger FILE]
+// <folder> is one that fetch-measure.mjs filled for one plan. A cell is one ruleset, pacing and course,
+// over the plan's held-out blocks that race it. It passes when the full mind's falls per heat are at most
+// 1.05 times the rule policy's (the control) and its overtakes per kilometre at least 0.95 times. The
+// ratio is the mean over seeds for the mind over the mean for the control, the same means compare.mjs
+// reports, before rounding. The 95% interval, from the variance of the paired seeds, is information only.
+// Tuning blocks and the arms with one feature off are not judged.
+// Judged are the comparison courses, unpaced and at 30 fps. Other courses are printed apart and never
+// change the verdict. The 60 fps race has no verdict of its own: on every seed it was raced, its heats must
+// equal the unpaced ones, whose verdicts then stand for it. If one differs there is no verdict.
+// There is a verdict only on the full shape of #430 (marksGaps in measure-plan.mjs). On anything less the
+// ratios are printed as information, with what is missing.
+// When one or two cells miss, they may be raced on one more registered block of 400 seeds, and are then
+// judged on all 800 seeds together (#430, decision 14). --second names the folder of that second plan.
 // Exits 0 when every cell passes, 1 when any misses, and 2 when there is no verdict, because the plan
 // falls short of that shape or the evidence is incomplete or inconsistent.
 import { createHash } from 'node:crypto'
@@ -16,7 +20,17 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
-import { DEFAULTS, LEDGER, checkPlan, heldOutBlocks, marksGaps, planCells, span } from './measure-plan.mjs'
+import {
+  COMPARISON_COURSES,
+  DEFAULTS,
+  LEDGER,
+  SECOND_CELLS,
+  checkPlan,
+  heldOutBlocks,
+  marksGaps,
+  planCells,
+  span,
+} from './measure-plan.mjs'
 
 export const MARKS = [
   { name: 'falls', title: 'Falls per heat', row: 'falls', report: 'fallsPerHeat', most: 1.05 },
@@ -30,6 +44,8 @@ export const MARKS = [
 ]
 // Settings compare.mjs records that change where it writes, not what it races.
 const OUTPUT = ['json', 'save-baseline']
+// Settings that say which heats a cell races. Any other must be the same in a second block.
+const WHICH = ['seeds', 'seed-start', 'courses', 'rules', 'fps', 'ablate', 'split']
 
 const need = (ok, message) => {
   if (!ok) throw new Error(message)
@@ -68,8 +84,10 @@ const load = (dir, file) => {
   }
 }
 
-// The heats of one cell by course, once its settings and its report agree with the plan.
-function readCell(folder, { name, args }, courses) {
+const digest = (side) => createHash('sha256').update(JSON.stringify(side)).digest('hex')
+
+// The heats of one cell, once its settings and its report agree with the plan.
+function readCell(folder, { name, args }) {
   const dir = join(folder, name)
   const { settings, seeds, report } = load(dir, 'report.json')
   const { baseline } = load(dir, 'baseline.json')
@@ -81,42 +99,46 @@ function readCell(folder, { name, args }, courses) {
       OUTPUT.includes(key) || settings?.[key] === planned[key],
       `${name} raced --${key} ${settings?.[key]}, not ${planned[key] ?? 'left out'} as its plan says`,
     )
-  need(
-    Array.isArray(report) &&
-      isDeepStrictEqual(
-        report.map((r) => r.course),
-        courses,
-      ),
-    `${name} did not report the plan's courses in order`,
-  )
-  need(baseline?.length === courses.length, `${name} did not save the heats of every course`)
-  return baseline.map((heats, i) => {
-    const rows = heats.map(({ seed, v2, mind }) => {
-      for (const side of [v2, mind])
-        for (const { row } of MARKS)
-          need(Number.isFinite(side?.[row]), `${name} has no ${row} for seed ${seed} on ${courses[i]}`)
-      const digest = createHash('sha256').update(JSON.stringify(v2)).digest('hex')
-      const pick = (side) => Object.fromEntries(MARKS.map(({ row }) => [row, side[row]]))
-      return { seed, control: pick(v2), mind: pick(mind), digest }
-    })
-    return { name, rows, seeds, report: report[i] }
+  const course = planned.courses
+  need(report?.length === 1 && report[0].course === course, `${name} did not report ${course} and it alone`)
+  need(baseline?.length === 1, `${name} did not save the heats of ${course} and no others`)
+  const rows = baseline[0].map(({ seed, v2, mind }) => {
+    for (const side of [v2, mind])
+      for (const { row } of MARKS)
+        need(Number.isFinite(side?.[row]), `${name} has no ${row} for seed ${seed}`)
+    const pick = (side) => Object.fromEntries(MARKS.map(({ row }) => [row, side[row]]))
+    // The digests cover all that compare.mjs saved of the two heats.
+    return { seed, control: pick(v2), mind: pick(mind), digests: { control: digest(v2), mind: digest(mind) } }
   })
+  return {
+    name,
+    rules: Number(planned.rules),
+    fps: planned.fps === 'unpaced' ? planned.fps : Number(planned.fps),
+    course,
+    block: { start: Number(planned['seed-start']), seeds: Number(planned.seeds) },
+    settings: Object.fromEntries(
+      Object.entries(settings).filter(([key]) => ![...OUTPUT, ...WHICH].includes(key)),
+    ),
+    rows,
+    seeds,
+    report: report[0],
+  }
 }
 
-// Every seed of the registered ranges once, and no other.
-function checkSeeds(rows, ranges, where) {
+// Every seed of the blocks that race a cell once, and no other.
+function checkSeeds(rows, blocks, where) {
   const seen = new Set()
   for (const { seed } of rows) {
     need(!seen.has(seed), `${where} has seed ${seed} twice`)
     seen.add(seed)
     need(
-      ranges.some((r) => seed >= r.start && seed < r.start + r.seeds),
-      `${where} has seed ${seed}, which is outside the registered range`,
+      blocks.some((r) => seed >= r.start && seed < r.start + r.seeds),
+      `${where} has seed ${seed}, which is outside its registered blocks`,
     )
   }
-  for (const { start, seeds } of ranges)
+  for (const { start, seeds } of blocks)
     for (let seed = start; seed < start + seeds; seed++)
-      need(seen.has(seed), `${where} is missing seed ${seed} of the registered range`)
+      need(seen.has(seed), `${where} is missing seed ${seed} of its registered blocks`)
 }
 
 // The saved heats must be the ones behind the cell's own report.
@@ -139,8 +161,12 @@ function checkReport({ name, rows, seeds, report }) {
       )
 }
 
-// Reads and checks a folder, then judges it. Throws when the evidence cannot carry a verdict.
-export function readMarks(folder, ledger) {
+const at = ({ rules, fps, course }) => `rules ${rules}, ${pace(fps)}, ${course}`
+const keyOf = ({ rules, fps, course }) => [rules, fps, course].join()
+
+// Reads a folder and checks that it holds every held-out heat of one plan, from one commit. The heats are
+// pooled over the blocks into one cell for each ruleset, pacing and course.
+function readRun(folder, ledger) {
   need(existsSync(folder), folder + ' does not exist')
   const names = readdirSync(folder, { withFileTypes: true })
     .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
@@ -148,8 +174,9 @@ export function readMarks(folder, ledger) {
     .sort()
   need(names.length > 0, folder + ' holds no cells')
   const records = names.map((name) => ({ name, ...load(join(folder, name), 'measure.json') }))
-  const [{ commit, plan }] = records
+  const [{ commit, code, plan }] = records
   need(/^[0-9a-f]{40}$/.test(commit), `${names[0]} does not name its commit`)
+  need(/^[0-9a-f]{64}$/.test(code), `${names[0]} does not have the key of its code`)
   for (const other of records) {
     need(
       other.plan?.id === plan?.id,
@@ -159,6 +186,7 @@ export function readMarks(folder, ledger) {
       other.commit === commit,
       `${names[0]} raced commit ${commit} and ${other.name} raced commit ${other.commit}`,
     )
+    need(other.code === code, `${names[0]} and ${other.name} raced different code`)
     need(isDeepStrictEqual(other.plan, plan), `${names[0]} and ${other.name} hold different plans`)
   }
   checkPlan(plan, ledger)
@@ -174,55 +202,196 @@ export function readMarks(folder, ledger) {
   const missing = held.filter((cell) => !names.includes(cell.name)).map((cell) => cell.name)
   need(!missing.length, 'cells are missing: ' + missing.join(', '))
 
+  const parts = Map.groupBy(
+    held.map((cell) => readCell(folder, cell)),
+    keyOf,
+  )
+  const pooled = [...parts.values()].map((list) => {
+    const [{ rules, fps, course }] = list
+    const rows = list.flatMap((part) => part.rows).sort((a, b) => a.seed - b.seed)
+    checkSeeds(
+      rows,
+      list.map((part) => part.block),
+      at(list[0]),
+    )
+    list.forEach(checkReport)
+    return { rules, fps, course, rows }
+  })
+  const [[{ settings }]] = parts.values()
   const ranges = ledger.filter((entry) => entry.plan === plan.id)
-  const results = []
-  for (const rules of plan.rules) {
-    const controls = plan.courses.map(() => null)
-    for (const fps of plan.fps) {
-      // planCells names a cell by its ruleset, pacing and first seed.
-      const prefix = `${plan.id}-r${rules}-${fps}-`
-      const read = held
-        .filter((cell) => cell.name.startsWith(prefix))
-        .map((cell) => readCell(folder, cell, plan.courses))
-      for (const [i, course] of plan.courses.entries()) {
-        const parts = read.map((cell) => cell[i])
-        const rows = parts.flatMap((part) => part.rows).sort((a, b) => a.seed - b.seed)
-        const where = `rules ${rules}, ${pace(fps)}, ${course}`
-        checkSeeds(rows, ranges, where)
-        parts.forEach(checkReport)
-        // The control does not depend on pacing, so a difference means other code or settings.
-        controls[i] ??= { where, rows }
-        const other = rows.find((row, k) => row.digest !== controls[i].rows[k].digest)
-        need(!other, `the control differs between ${controls[i].where} and ${where} on seed ${other?.seed}`)
-        const marks = Object.fromEntries(
-          MARKS.map((mark) => [
-            mark.name,
-            judge(
-              mark,
-              rows.map((r) => r.control[mark.row]),
-              rows.map((r) => r.mind[mark.row]),
-            ),
-          ]),
-        )
-        results.push({ rules, fps, course, seeds: rows.length, ...marks })
-      }
-    }
-  }
-  const checks = results.flatMap((r) => MARKS.map(({ name }) => r[name].pass))
   const seeds = ranges.reduce((n, r) => n + r.seeds, 0)
-  const gaps = marksGaps(plan, ledger)
+  return { plan, commit, code, settings, ranges: ranges.map(span), seeds, pooled }
+}
+
+// The control does not depend on pacing, so a difference means other code or settings.
+function checkControls(pooled) {
+  const known = new Map()
+  for (const cell of pooled)
+    for (const { seed, digests } of cell.rows) {
+      const key = [cell.rules, cell.course, seed].join()
+      const first = known.get(key) ?? { cell, digest: digests.control }
+      known.set(key, first)
+      need(
+        first.digest === digests.control,
+        `the control differs between ${at(first.cell)} and ${at(cell)} on seed ${seed}`,
+      )
+    }
+}
+
+// Compares each 60 fps cell with the unpaced one, on every seed it was raced and in every field that was
+// saved for the control and the mind.
+function checkSixty(pooled) {
+  const cells = []
+  for (const cell of pooled.filter((c) => c.fps === 60)) {
+    const same = pooled.find((c) => keyOf(c) === keyOf({ ...cell, fps: 'unpaced' }))
+    const unpaced = new Map(same?.rows.map((row) => [row.seed, row.digests]))
+    // Without the unpaced heats of all its seeds a cell cannot be compared.
+    if (!cell.rows.every(({ seed }) => unpaced.has(seed))) continue
+    const other = ({ seed, digests }) =>
+      ['control', 'mind'].find((side) => digests[side] !== unpaced.get(seed)[side])
+    const row = cell.rows.find(other)
+    const { rules, course, rows } = cell
+    cells.push({
+      rules,
+      course,
+      seeds: rows.length,
+      differs: row ? { seed: row.seed, side: other(row) } : null,
+    })
+  }
+  return cells
+}
+
+const judgeAll = (rows) =>
+  Object.fromEntries(
+    MARKS.map((mark) => [
+      mark.name,
+      judge(
+        mark,
+        rows.map((r) => r.control[mark.row]),
+        rows.map((r) => r.mind[mark.row]),
+      ),
+    ]),
+  )
+// A reported cell is never judged, so a control that never fell is no reason to stop.
+const reportAll = (rows) =>
+  Object.fromEntries(
+    MARKS.map((mark) => {
+      const [control, mind] = ['control', 'mind'].map((side) => rows.map((r) => r[side][mark.row]))
+      if (mean(control) > 0) return [mark.name, judge(mark, control, mind)]
+      return [mark.name, { control: 0, mind: mean(mind), ratio: null, interval: null, pass: null }]
+    }),
+  )
+const passes = (cell) => MARKS.every(({ name }) => cell[name].pass)
+// A cell as a second plan lists it.
+const listed = ({ course, rules, fps }) => ({ course, rules, fps })
+
+// Judges the cells that missed on both blocks together. Throws unless the second run is the one that
+// decision 14 allows after the first.
+function judgeSecond(first, result, second) {
+  const { id } = first.plan
+  need(second.plan.second, `plan ${second.plan.id} is not a second block`)
+  need(second.plan.second.of === id, `plan ${second.plan.id} is the second block of another plan than ${id}`)
+  need(!result.gaps.length, `plan ${id} gives no verdict, as it lacks ${result.gaps.join(', ')}`)
+  const { missed } = result
+  need(missed.length > 0, `no cell of plan ${id} missed, so a second block settles nothing`)
+  need(
+    missed.length <= SECOND_CELLS,
+    `${missed.length} cells of plan ${id} missed, which is a miss outright: no second block applies`,
+  )
+  const cells = second.plan.second.cells
+  const extra = cells.find((cell) => !missed.some((m) => keyOf(m) === keyOf(cell)))
+  need(!extra, `plan ${second.plan.id} raced ${extra && at(extra)}, which did not miss in plan ${id}`)
+  const left = missed.find((m) => !cells.some((cell) => keyOf(m) === keyOf(cell)))
+  need(!left, `plan ${second.plan.id} left out ${left && at(left)}, which missed in plan ${id}`)
+  need(
+    first.code === second.code,
+    `the two plans raced different code: ${id} at ${first.commit} has key ${first.code}, ` +
+      `${second.plan.id} at ${second.commit} has key ${second.code}`,
+  )
+  for (const key of new Set([...Object.keys(first.settings), ...Object.keys(second.settings)]))
+    need(
+      first.settings[key] === second.settings[key],
+      `plan ${id} raced --${key} ${first.settings[key]} and plan ${second.plan.id} ${second.settings[key]}`,
+    )
+  // The control may not differ between a course's two pacings here either.
+  checkControls(second.pooled)
+  const judged = missed.map((cell) => {
+    const [one, two] = [first, second].map(({ pooled }) => pooled.find((c) => keyOf(c) === keyOf(cell)).rows)
+    // checkPlan lets no two plans share a seed.
+    const both = [...one, ...two]
+    const [a, b, all] = [one, two, both].map((rows) => ({ seeds: rows.length, ...judgeAll(rows) }))
+    return { ...cell, first: a, second: b, pooled: all, pass: passes(all) }
+  })
+  const { plan, commit, ranges, seeds } = second
   return {
     plan: plan.id,
     commit,
-    flags: plan.flags ?? {},
-    ranges: ranges.map(span),
+    ranges,
     seeds,
-    cells: results,
+    cells: judged,
+    missed: judged.filter((c) => !c.pass).map(listed),
+  }
+}
+
+// Reads and checks a folder, and that of its second block if there is one, then judges them. Throws when
+// the evidence cannot carry a verdict.
+export function readMarks(folder, ledger, secondFolder) {
+  const run = readRun(folder, ledger)
+  const { plan, commit, code, ranges, seeds, pooled } = run
+  need(
+    !plan.second,
+    `plan ${plan.id} is the second block of plan ${plan.second?.of}: give that plan's folder first and this one with --second`,
+  )
+  const judged = ({ course }) => COMPARISON_COURSES.includes(course)
+  const sixty = checkSixty(pooled)
+  const wrong = sixty.find((cell) => judged(cell) && cell.differs)
+  need(
+    !wrong,
+    wrong &&
+      `the 60 fps race is not the unpaced race: the ${wrong.differs.side} differs on rules ${wrong.rules}, ${wrong.course}, seed ${wrong.differs.seed}. ` +
+        'The 60 fps cells must then be raced on all 400 seeds and judged like the others',
+  )
+  checkControls(pooled)
+  // A 60 fps cell that equals the unpaced one is not listed again.
+  const equal = (cell) =>
+    cell.fps === 60 && sixty.some((c) => !c.differs && c.rules === cell.rules && c.course === cell.course)
+  const listing = pooled.filter((cell) => !equal(cell))
+  const table = (cells, by) =>
+    cells.map((cell) => ({ ...listed(cell), seeds: cell.rows.length, ...by(cell.rows) }))
+  const cells = table(listing.filter(judged), judgeAll)
+  const checks = cells.flatMap((cell) => MARKS.map(({ name }) => cell[name].pass))
+  const gaps = marksGaps(plan, ledger)
+  const result = {
+    plan: plan.id,
+    commit,
+    code,
+    flags: plan.flags ?? {},
+    ranges,
+    seeds,
+    cells,
+    reported: table(
+      listing.filter((cell) => !judged(cell)),
+      reportAll,
+    ),
+    sixty,
     checks: checks.length,
     misses: checks.filter((pass) => !pass).length,
-    // Null when there is no verdict, whatever the ratios are.
-    pass: gaps.length ? null : checks.every(Boolean),
+    missed: cells.filter((cell) => !passes(cell)).map(listed),
     gaps,
+  }
+  const second = secondFolder === undefined ? null : judgeSecond(run, result, readRun(secondFolder, ledger))
+  const { missed } = result
+  return {
+    ...result,
+    second,
+    // What the plan of a second block would hold, when decision 14 allows one and it has not been raced.
+    next:
+      !gaps.length && !second && missed.length && missed.length <= SECOND_CELLS
+        ? { of: plan.id, cells: missed }
+        : null,
+    decidedBy: gaps.length ? null : second ? 'decision 14, on both blocks' : 'the first block',
+    // Null when there is no verdict, whatever the ratios are.
+    pass: gaps.length ? null : second ? !second.missed.length : !missed.length,
   }
 }
 
@@ -230,14 +399,53 @@ const pace = (fps) => (fps === 'unpaced' ? fps : fps + ' fps')
 
 // Four decimals, or as many as it takes to show which side of the mark a close ratio is on.
 function shown(mark, { ratio, pass }) {
+  if (ratio === null) return 'n/a'
   let digits = 4
   while (digits < 9 && meets(mark, Number(ratio.toFixed(digits))) !== pass) digits++
   return ratio.toFixed(digits)
 }
+const between = (interval) => (interval ? interval.map((v) => v.toFixed(3)).join(' to ') : 'n/a')
+const outcome = (pass, judged) =>
+  pass === null ? 'no ratio' : judged ? (pass ? 'pass' : 'MISS') : pass ? 'within' : 'outside'
+const limit = (mark) => (mark.most ? `at most ${mark.most}` : `at least ${mark.least}`)
+
+function verdictOf({ checks, misses, missed, cells, pass, gaps, second, next }) {
+  const names = (list) => list.map(at).join('; ')
+  if (pass === null) return `No verdict: the marks also need ${gaps.join(', ')}.`
+  if (second) {
+    const all = `the ${cells.length - missed.length} cells that passed on the first block stand`
+    return pass
+      ? `PASS under decision 14: ${all}, and the ${second.cells.length} that missed meet both marks on both blocks together.`
+      : `MISS under decision 14: on both blocks together ${names(second.missed)} still misses. There is no third block.`
+  }
+  if (pass) return `PASS: all ${checks} checks meet their mark.`
+  const miss = `${misses} of ${checks} checks miss their mark, in ${missed.length} of ${cells.length} cells: ${names(missed)}.`
+  return next
+    ? `MISS: ${miss} Decision 14 allows one second block of 400 fresh seeds for exactly these cells. Its plan has "second": ${JSON.stringify(next)}`
+    : `MISS outright: ${miss} Decision 14 allows a second block for at most ${SECOND_CELLS} cells, so none applies.`
+}
+
+// What the check of the 60 fps cells found, in one paragraph for each kind.
+function sixtyNotes(sixty, judged) {
+  const same = sixty.filter((cell) => !cell.differs)
+  const fewest = Math.min(...same.map((cell) => cell.seeds))
+  const least = same.some((cell) => cell.seeds !== fewest) ? 'at least ' : ''
+  const notes = same.length
+    ? [
+        `The 60 fps cells equal the unpaced cells on ${least}${fewest} seeds, for the control and the mind, ` +
+          `in all ${same.length} pairs of a ruleset and a course compared. ${judged ? 'They carry the verdicts of the unpaced cells.' : 'They are not listed again.'}`,
+      ]
+    : []
+  for (const { rules, course, differs } of sixty.filter((cell) => cell.differs))
+    notes.push(
+      `On ${course}, which is not judged, the 60 fps race under rules ${rules} is not the unpaced race: ` +
+        `the ${differs.side} differs on seed ${differs.seed}.`,
+    )
+  return notes
+}
 
 export function render(result, markdown = false) {
-  const head = ['rules', 'pacing', 'course', 'seeds', 'control', 'mind', 'ratio', '95% interval', 'result']
-  const table = (body) => {
+  const table = (head, body) => {
     if (markdown) return [head, head.map(() => '---'), ...body].map((r) => `| ${r.join(' | ')} |`).join('\n')
     const widths = head.map((h, i) => Math.max(h.length, ...body.map((r) => r[i].length)))
     return [head, ...body]
@@ -249,40 +457,72 @@ export function render(result, markdown = false) {
       )
       .join('\n')
   }
-  const { plan, commit, flags, ranges, checks, misses, pass, gaps } = result
+  const titled = (title, ...rest) => (markdown ? `**${title}**` : title) + '\n\n' + table(...rest)
+  const { plan, commit, code, flags, ranges, pass, cells, reported, sixty, second } = result
   const set = Object.entries(flags).map(([k, v]) => `, ${k} ${v}`)
-  const judged = pass !== null
-  const verdict = !judged
-    ? `No verdict: the marks also need ${gaps.join(', ')}.`
-    : pass
-      ? `PASS: all ${checks} checks meet their mark.`
-      : `MISS: ${misses} of ${checks} checks miss their mark.`
+  const where = ({ rules, fps, course }) => [String(rules), pace(fps), course]
+  const head = ['rules', 'pacing', 'course', 'seeds', 'control', 'mind', 'ratio', '95% interval', 'result']
+  const marks = (list, judged, note = '') =>
+    MARKS.map((mark) =>
+      titled(
+        `${note}${mark.title}, mind over control, ${limit(mark)}`,
+        head,
+        list.map((cell) => {
+          const r = cell[mark.name]
+          return [
+            ...where(cell),
+            String(cell.seeds),
+            r.control.toFixed(3),
+            r.mind.toFixed(3),
+            shown(mark, r),
+            between(r.interval),
+            outcome(r.pass, judged),
+          ]
+        }),
+      ),
+    )
+  const verdict = verdictOf(result)
   const parts = [
-    `Plan ${plan}, commit ${commit}, held-out seeds ${ranges.join(', ')}${set.join('')}.`,
-    ...MARKS.map((mark) => {
-      const limit = mark.most ? `at most ${mark.most}` : `at least ${mark.least}`
-      const title = `${mark.title}, mind over control, ${limit}`
-      const body = result.cells.map((cell) => {
-        const r = cell[mark.name]
-        return [
-          String(cell.rules),
-          pace(cell.fps),
-          cell.course,
-          String(cell.seeds),
-          r.control.toFixed(3),
-          r.mind.toFixed(3),
-          shown(mark, r),
-          r.interval ? r.interval.map((v) => v.toFixed(3)).join(' to ') : 'n/a',
-          judged ? (r.pass ? 'pass' : 'MISS') : r.pass ? 'within' : 'outside',
-        ]
-      })
-      return (markdown ? `**${title}**` : title) + '\n\n' + table(body)
-    }),
-    judged
-      ? 'Judged on the ratio alone. The interval is information only.'
-      : 'These ratios are information only.',
-    markdown ? `**${verdict}**` : verdict,
+    `Plan ${plan}, commit ${commit}, code ${code.slice(0, 12)}, held-out seeds ${ranges.join(', ')}${set.join('')}.`,
+    ...(cells.length ? marks(cells, pass !== null) : []),
+    ...(reported.length ? marks(reported, false, 'Reported, not judged. ') : []),
+    ...sixtyNotes(sixty, pass !== null),
   ]
+  if (second) {
+    const side = (mark, r) => `${shown(mark, r)} (${r.mind.toFixed(3)} / ${r.control.toFixed(3)})`
+    const blocks = ['first', 'second', 'pooled']
+    const [{ first, second: more, pooled }] = second.cells
+    const body = second.cells.flatMap((cell) =>
+      MARKS.map((mark) => [
+        ...where(cell),
+        `${mark.title}, ${limit(mark)}`,
+        ...blocks.map((block) => side(mark, cell[block][mark.name])),
+        between(cell.pooled[mark.name].interval),
+        outcome(cell.pooled[mark.name].pass, true),
+      ]),
+    )
+    parts.push(
+      `Second block: plan ${second.plan}, commit ${second.commit}, the same code, held-out seeds ${second.ranges.join(', ')}.`,
+      titled(
+        'The cells that missed, on each block and on both together: ratio (mind / control)',
+        [
+          ...['rules', 'pacing', 'course', 'mark'],
+          `first ${first.seeds}`,
+          `second ${more.seeds}`,
+          `all ${pooled.seeds}`,
+          `95% interval on all ${pooled.seeds}`,
+          'result',
+        ],
+        body,
+      ),
+    )
+  }
+  parts.push(
+    pass === null
+      ? 'These ratios are information only.'
+      : 'Judged on the ratio alone. The interval is information only.',
+    markdown ? `**${verdict}**` : verdict,
+  )
   return parts.join('\n\n')
 }
 
@@ -293,14 +533,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       options: {
         markdown: { type: 'boolean' },
         json: { type: 'boolean' },
+        second: { type: 'string', multiple: true, default: [] },
         ledger: { type: 'string', default: fileURLToPath(new URL('../../' + LEDGER, import.meta.url)) },
       },
     })
     need(
       positionals.length === 1 && !(values.markdown && values.json),
-      'usage: node scripts/relate/marks.mjs <folder> [--markdown | --json] [--ledger FILE]',
+      'usage: node scripts/relate/marks.mjs <folder> [--second <folder>] [--markdown | --json] [--ledger FILE]',
     )
-    const result = readMarks(positionals[0], JSON.parse(readFileSync(values.ledger, 'utf8')))
+    need(values.second.length < 2, 'there is one second block at most, so --second is given once')
+    const ledger = JSON.parse(readFileSync(values.ledger, 'utf8'))
+    const result = readMarks(positionals[0], ledger, values.second[0])
     console.log(values.json ? JSON.stringify(result, null, 2) : render(result, values.markdown))
     process.exitCode = result.pass === null ? 2 : result.pass ? 0 : 1
   } catch (error) {
