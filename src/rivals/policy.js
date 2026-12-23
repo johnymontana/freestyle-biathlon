@@ -369,7 +369,11 @@ export function rival(persona, lines, { tactical = false, mind = null, graded = 
       gain: 0.6 + 0.6 * p.skill,
       damping: 0.2 + 0.3 * p.skill,
       gates: (item) => noticed(race, item),
-      forks: (g) => tactic?.forks !== false && (takeFork || takesFork(target, g)),
+      forks: (g) => globalThis.SCRATCH?.fork?.(rider, g) ?? (tactic?.forks !== false && (takeFork || takesFork(target, g))),
+      scratch: globalThis.SCRATCH && {
+        avoid: globalThis.SCRATCH.avoid && ((r, want, reach) => globalThis.SCRATCH.avoid(rider, r, want, reach)),
+        centre: () => globalThis.SCRATCH.centre?.(rider),
+      },
       bias: () => noise,
       side: lane,
       // A skilled rider passes well inside a gate; a novice cuts close to the pole.

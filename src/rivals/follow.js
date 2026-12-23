@@ -73,13 +73,18 @@ function gateAhead(race, ahead) {
 // A follower keeps its last steer for slew limiting: build one per rider per race.
 export function follower(
   target,
-  { gain = 1, damping = 0.35, gates = false, forks, bias, side = 0, margin = GATE_INSIDE, toward } = {},
+  { gain = 1, damping = 0.35, gates = false, forks, bias, side = 0, margin = GATE_INSIDE, toward, scratch } = {},
 ) {
   let last = 0
   const noticed = gates === true ? () => true : gates || null
   const takes = forks ?? ((g) => takesFork(target, g))
   return function steer(race, dt) {
-    const out = race.phase !== 'ski' || race.air ? 0 : aim(race)
+    let out = race.phase !== 'ski' || race.air ? 0 : aim(race)
+    // SCRATCH: a trunk ahead is steered round even in the air.
+    if (scratch && race.air && race.phase === 'ski' && !race.line) {
+      const v = scratch.avoid?.(race, race.lateral, lookahead(race.speed))
+      if (v) out = pursue(race, v[0], v[1])
+    }
     const limit = (SLEW * dt) / SUBSTEP
     last = clamp(out, last - limit, last + limit)
     return last
@@ -105,7 +110,9 @@ export function follower(
           : 0
       want = clamp(rel + lined, -FORK_AIM, FORK_AIM)
     } else {
-      const base = over !== null ? over + shift : (at >= race.stop ? 0 : targetAt(target, d, ahead)) + lined
+      // SCRATCH: a rider on the piste whose line runs down a fork it did not take rides the centre.
+      const lost = scratch?.centre?.() && gladeAt(target, at) >= 0
+      const base = over !== null ? over + shift : (at >= race.stop || lost ? 0 : targetAt(target, d, ahead)) + lined
       want = clamp(base, -PISTE_AIM, PISTE_AIM)
       const g = race.course.glades[race.next]
       const before = g ? g.enter - d : -1
@@ -128,6 +135,11 @@ export function follower(
         want = inside + shift
         reach = Math.max(gate.d - d, NEAREST_AIM)
       }
+    }
+    // SCRATCH: the last word on the aim, after line, tactic, fork approach and gate.
+    if (scratch && !line) {
+      const v = scratch.avoid?.(race, want, reach)
+      if (v) [want, reach] = v
     }
     return pursue(race, want, reach)
   }

@@ -34,7 +34,7 @@ M = {
  'ot/km': lambda h: h['overtakes'] / h['km'], 'short': lambda h: sum(r['short'] for r in h['riders']), 'shoves': lambda h: h['shoves'],
  'ice cells': lambda h: sum(r['n']['ice'] for r in h['riders']), 'well cells': lambda h: sum(r['n']['well'] for r in h['riders']),
 }
-arms = [a for a in ['control','ctl-noice','ctl-nowell','ctl-nopowder','ctl-notrees','noroutes','none','public','full','oracle','trees','oracletrees','true','public-path','trees-path','oracle-path','oracletrees-path','true-path','public-blindfold','full-blindfold','oracle-blindfold'] if any(k[0] == a for k in D)]
+arms = [a for a in ['control','ctl-noice','ctl-nowell','ctl-nopowder','ctl-notrees','noroutes','none','public','full','oracle','trees','oracletrees','true','public-path','trees-path','oracle-path','oracletrees-path','true-path','public-blindfold','full-blindfold','oracle-blindfold','ctl-centre','ctl-dodge-known','ctl-dodge-sight','ctl-dodge-heard','ctl-dodge-saw','notrials','noroutes-notrials','full-centre','noroutes-centre','public-notrials','true-notrials','full-dodge'] if any(k[0] == a for k in D)]
 def sec(n): return not want or n in want
 if sec('outcomes'):
     print('\n# Outcomes per heat (mean)')
@@ -61,7 +61,7 @@ def seedmean(a, b, cells, f):
 if sec('pairs'):
     print('\n# Paired differences per heat, 95% intervals (* excludes zero)')
     P = [(a, 'control') for a in arms if a.startswith('ctl')] + [('full','control'),('full','noroutes'),('public','noroutes'),('none','noroutes'),('public','none'),('oracle','none'),('full','public'),('oracle','public'),('trees','public'),('oracletrees','public'),('oracletrees','trees'),('true','public'),('true','trees'),('true-path','public-path'),('true-path','true'),('oracle','full'),
-         ('public-path','public'),('trees-path','public-path'),('oracle-path','public-path'),('oracletrees-path','public-path'),('oracletrees-path','trees-path'),('public-blindfold','public'),('full-blindfold','public-blindfold'),('oracle-blindfold','public-blindfold'),('full','full-blindfold'),('oracle','oracle-blindfold')]
+         ('public-path','public'),('trees-path','public-path'),('oracle-path','public-path'),('oracletrees-path','public-path'),('oracletrees-path','trees-path'),('public-blindfold','public'),('full-blindfold','public-blindfold'),('oracle-blindfold','public-blindfold'),('full','full-blindfold'),('oracle','oracle-blindfold'),('ctl-dodge-heard','ctl-dodge-sight'),('notrials','full'),('noroutes-notrials','noroutes'),('noroutes-notrials','control'),('notrials','noroutes-notrials'),('notrials','control'),('full-centre','full'),('full-centre','control'),('noroutes-centre','noroutes'),('full-centre','noroutes-centre'),('public-notrials','noroutes-notrials'),('notrials','public-notrials'),('true-notrials','public-notrials'),('full-dodge','full')]
     keys = ['falls','tree','knock','balance','mean s','median s','win s','ot/km','short','ice cells','well cells']
     for a, b in P:
         cells = [(c, r) for c in HC for r in '32' if (a, c, r) in D and (b, c, r) in D]
@@ -174,7 +174,7 @@ if sec('follow'):
 if sec('split'):
     print('\n# The same rider with and without the knowledge, in swapped heats')
     K = {'place': lambda r: r['place'], 'time s': lambda r: r['time'], 'falls': lambda r: r['falls'], 'tree falls': lambda r: r['tree'], 'passes net': lambda r: r['made'] - r['lost'], 'shortcuts': lambda r: r['short']}
-    for A, B in [('splitA','splitB'),('treeA','treeB'),('trueA','trueB')]:
+    for A, B in [('splitA','splitB'),('treeA','treeB'),('trueA','trueB'),('ctl-shortA','ctl-shortB'),('ctl-airA','ctl-airB')]:
         for ru in '32':
             by = collections.defaultdict(lambda: collections.defaultdict(list)); n = 0
             for c in HC:

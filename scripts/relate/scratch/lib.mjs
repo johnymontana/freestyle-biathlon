@@ -1,7 +1,7 @@
 // SCRATCH (an-hazards): one heat of one arm, watched for falls, snow crossings and plan following.
 import { makeCourse } from '../../../src/geo.js'
 import { rulesetOf } from '../../../src/race.js'
-import { STEP } from '../../../src/terrain.js'
+import { STEP, clamp } from '../../../src/terrain.js'
 import { corridor, isGroomed } from '../../../src/speed.js'
 import { targetAt } from '../../../src/rivals/follow.js'
 import { LANES, cellId, courseLattice, stationAt } from '../../../src/relate/lattice.js'
@@ -39,6 +39,14 @@ export const ARMS = {
   'public-path': all({ ...PUBLIC, follow: 'path' }),
   'oracle-path': all({ ...oracle, follow: 'path' }),
   'oracletrees-path': all({ ...oracleTrees, follow: 'path' }),
+  // No fork trial, so no refusals; and a refused fork ridden down the piste centre, not its edge.
+  notrials: { trials: false },
+  'noroutes-notrials': { routes: false, trials: false },
+  'public-notrials': { trials: false, ...all(PUBLIC) },
+  'true-notrials': { trials: false, ...all({ map: 'blind', know: 'true' }) },
+  'full-centre': { hook: { centre: true } },
+  'noroutes-centre': { routes: false, hook: { centre: true } },
+  'full-dodge': { hook: { dodge: 'known' } },
   'trees-path': all({ map: 'blind', know: 'trees', follow: 'path' }),
   true: all({ map: 'blind', know: 'true' }), // public prices, trees shut, and every cell at its true time
   'true-path': all({ map: 'blind', know: 'true', follow: 'path' }),
@@ -67,6 +75,56 @@ export const PHYSICS = {
   'ctl-nowell': without('well'),
   'ctl-nopowder': without('powder'),
   'ctl-notrees': (snow) => ({ ...snow, bins: snow.bins.map(() => []) }),
+}
+
+// Hooks on the policy's steering (follow.js), for control and mind arms alike.
+//   dodge   which trunks a rider steers round with the last word: 'known' all, 'sight' those in the
+//           mind's view, 'heard' those anyone has hit in this heat, 'saw' those hit while the rider was
+//           up to 120 m behind
+//   fork    { type, take(rider) } forces that branch type
+//   centre  a rider on the piste whose line runs down a fork rides the centre
+const forced = (type, swap) => ({ centre: true, fork: { type, swap } })
+export const HOOKS = {
+  'ctl-centre': { centre: true },
+  'ctl-dodge-known': { dodge: 'known' },
+  'ctl-dodge-sight': { dodge: 'sight' },
+  'ctl-dodge-heard': { dodge: 'heard' },
+  'ctl-dodge-saw': { dodge: 'saw' },
+  'ctl-shortA': forced('shortcut', false),
+  'ctl-shortB': forced('shortcut', true),
+  'ctl-airA': forced('air', false),
+  'ctl-airB': forced('air', true),
+}
+function hooks(h, seed, ids, trees, struck) {
+  if (!h) return null
+  const chosen = h.fork && half(true, false, h.fork.swap)(seed, { riders: ids.map((id) => ({ id })) })
+  const key = (t) => t.d + ':' + t.x
+  const knows = (rider, t) => {
+    if (h.dodge === 'known') return true
+    if (h.dodge === 'sight') {
+      const r = rider.race, s = sightOf(rider.persona), k = stationAt(t.d), st = stationAt(r.d)
+      return k >= st && k < st + s.span && Math.abs(laneAt(t.x) - laneAt(r.lateral)) <= s.width
+    }
+    const hit = struck.get(key(t))
+    return !!hit && (h.dodge === 'heard' || hit.has(rider.id))
+  }
+  return {
+    chosen,
+    centre: () => !!h.centre,
+    fork: h.fork && ((rider, g) => (g.type === h.fork.type ? chosen(rider) : null)),
+    avoid: h.dodge && ((rider, r, want, reach) => {
+      const span = clamp(1.6 * r.speed, 20, 60)
+      let t = null
+      for (const q of trees) if (q.d > r.d && q.d - r.d < span && (!t || q.d < t.d) && knows(rider, q)) {
+        const p = r.lateral + (want - r.lateral) * Math.min(1, (q.d - r.d) / reach)
+        if (Math.abs(p - q.x) < 1.7) t = q
+      }
+      if (!t) return null
+      const cost = (o) => Math.abs(o) > 9.3 ? 99 : Math.abs(o - r.lateral) + 0.3 * Math.abs(o - want)
+      const a = t.x - 2.2, b = t.x + 2.2
+      return [cost(a) <= cost(b) ? a : b, Math.max(6, Math.min(reach, t.d - r.d))]
+    }),
+  }
 }
 
 let engine
@@ -152,6 +210,9 @@ export async function race(id, rules, seed, arm, { passages = false, probe = fal
   const rule = rulesetOf(rules).range === 2 ? 'v3' : 'v2'
   const setup = heatSetup(real, { seed, riders: 8, rules, difficulty: 'normal', policy: mind ? 'mind' : rule })
   const entries = setup.make()
+  const struck = new Map()
+  const hook = hooks(mind ? ARMS[arm].hook : HOOKS[arm], seed, entries.map((e) => e.id), trees, struck)
+  globalThis.SCRATCH = hook
   const track = new Map()
   const falls = []
   let seen = 0
@@ -228,6 +289,12 @@ export async function race(id, rules, seed, arm, { passages = false, probe = fal
             tree = { d: r2(q.d), x: r2(q.x), seen: s.inView.has(q) ? r2(t - s.inView.get(q)) : s.lastTree?.q === q ? s.lastTree.dt : null,
               line: r2(targetAt(r.target, q.d) + r.side - q.x), plan: plan ? r2(LANES[plan.lane] - q.x) : null }
           }
+        }
+        if (tree) {
+          const k = trees.find((q) => r2(q.d) === tree.d && r2(q.x) === tree.x)
+          const key = k.d + ':' + k.x
+          if (!struck.has(key)) struck.set(key, new Set([r.id]))
+          for (const o of h.riders) if (o === r || (o.race.d < c.d && c.d - o.race.d < 120)) struck.get(key).add(o.id)
         }
         const touch = contacts.get(r.id)
         falls.push({
@@ -354,7 +421,7 @@ export async function race(id, rules, seed, arm, { passages = false, probe = fal
   let heat, stats, probed
   if (!mind) heat = runHeat(course, entries, { seed, rules, start: setup.start, each: watch, ...setup.options }).heat
   else {
-    const { half: split, ...opts } = ARMS[arm]
+    const { half: split, hook: _, ...opts } = ARMS[arm]
     let picked
     const kit = split ? (rider) => (picked ??= split(seed, { riders: entries.map((e) => ({ id: e.id })) }))(rider) : opts.kit
     const run = await runMindHeat(real, entries, {
@@ -374,7 +441,7 @@ export async function race(id, rules, seed, arm, { passages = false, probe = fal
     const mine = falls.filter((f) => f.rider === r.id)
     return {
       id: r.id, skill: r.persona.skill, risk: r.persona.risk, time: r.finishedAt, place: place.get(r.id),
-      know: r.mindState?.mind.kit.know ?? null,
+      know: r.mindState?.mind.kit.know ?? (hook?.chosen?.(r) || null),
       falls: mine.length, tree: mine.filter((f) => f.cause === 'tree').length,
       made: passes.filter((e) => e.rider === r.id).length, lost: passes.filter((e) => e.passed === r.id).length,
       short: heat.events.filter((e) => e.kind === 'fork' && e.branch === 'shortcut' && e.rider === r.id).length,
