@@ -83,6 +83,8 @@ export function comparisonArms({ ablate, learning, map, candidate = 'off', ...re
     if (names.includes(feature) && map !== 'on') throw new Error('--ablate ' + feature + ' requires --map on')
   const same = { ['knows-' + flags.knows]: 'knows', ['teach-' + flags.teach]: 'teach' }
   if (flags.payoffs === 'off') same.payoffs = 'payoffs'
+  // A rider is past every trunk it struck itself, so rows of its own strikes are never ahead of it.
+  if (flags.knows === 'own') same.trunks = same['teach-falls'] = same['teach-strikes'] = 'knows'
   for (const name of names)
     if (candidate === 'on' && Object.hasOwn(same, name))
       throw new Error(

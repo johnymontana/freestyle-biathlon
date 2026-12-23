@@ -94,6 +94,10 @@ test('the candidate’s flags hold for every arm but the one that sets them, and
     ['knows-marks', flags],
     ['teach-strikes', flags],
     ['payoffs', flags],
+    // What a rider struck itself is behind it, so without other knowledge no row is ever read.
+    ['trunks', { knows: 'own' }],
+    ['teach-falls', { knows: 'own', teach: 'strikes' }],
+    ['teach-strikes', { knows: 'own' }],
   ])
     assert.throws(() => comparisonArms({ ...base, ...over, ablate }), /race the same heats twice/, ablate)
   for (const [name, value] of Object.entries(flags)) {
