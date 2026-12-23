@@ -58,7 +58,7 @@ const CHOICES = {
   entry: ['all', 'clear', 'chase', 'off'],
 }
 // A source is a function that opens its rows for one heat. Its name says in a report what it gives.
-// learns, for a source of trunks, is what decides its rows (sameHeat below).
+// learns, for a source of trunks, is what decides its rows (inEffect below).
 const named = (name, source, learns) =>
   Object.assign(Object.defineProperty(source, 'name', { value: name }), learns && { learns })
 const ENTRIES = {
@@ -164,7 +164,6 @@ function refuseOffCandidate(option, names, payoffs) {
 }
 
 // What an arm's switches come to in a heat, as text: two arms with the same text race the same heats.
-const OWN_ONLY = 'a rider is past every tree it struck itself'
 function inEffect({ map, learning, knows, teach, trunks = null, entry = null, ...steers }) {
   const { read = true, ...learns } = trunks?.learns ?? { knows, teach }
   // The two lowest levels never give a rider a tree ahead, and then it makes no difference what teaches.
@@ -180,16 +179,17 @@ function inEffect({ map, learning, knows, teach, trunks = null, entry = null, ..
 // so that no list of such arms has to be kept. arms: every switch of each arm, in the order of the arms'
 // table, and column those of the mind column. repeat races the column again on purpose.
 function refuseEqual(option, column, arms) {
-  const raced = new Map([[inEffect(column), null]])
+  const raced = new Map([[inEffect(column), [null, column]]])
+  const ownOnly = (arm) => (arm.trunks?.learns ?? arm).knows === 'own'
   for (const [name, arm] of Object.entries(arms)) {
     if (name === 'repeat') continue
     const effect = inEffect(arm)
     if (!raced.has(effect)) {
-      raced.set(effect, name)
+      raced.set(effect, [name, arm])
       continue
     }
-    const twin = raced.get(effect)
-    const why = JSON.parse(effect).rows === 'none' ? `: ${OWN_ONLY}` : ''
+    const [twin, other] = raced.get(effect)
+    const why = ownOnly(arm) || ownOnly(other) ? ': a rider is past every tree it struck itself' : ''
     throw new Error(
       twin === null
         ? `--${option} ${name} is the mind column itself as its flags set it, and would race the same heats twice${why}`

@@ -16,8 +16,9 @@
 // and present is the mind before this one, which steered by its map, its snow, its trials of shortcuts and
 // what its tactics earned. An arm equal to the mind column as flagged is refused, and so are trunks and
 // knows-own together: a rider is past every tree it struck itself, so they race the same heats.
-// placebo switches nothing off and gives the minds other random draws: what it changes is chance. repeat
-// reruns the mind and must change nothing.
+// placebo switches nothing off and gives the minds other random draws: what it changes is chance. The built
+// mind draws only what a rider believes of the snow before the start, so there it changes few heats and is no
+// measure of the noise. repeat reruns the mind and must change nothing.
 // --mind present puts that earlier mind in the mind column. Only then does --ablate or --split take
 // map, knowledge (which keeps public prices), payoffs and what-if: each switches off a part that the
 // built mind leaves off already.
@@ -58,6 +59,7 @@
 // and half the arm's, then the halves swap (split-field.mjs). Read both kinds of arm with effects.mjs.
 // --json also gives switches: what the mind column and each arm had on or off, as they were raced. Under
 // splitChanges is only what a split arm changes for half the field.
+// A heat that fails ends the job with an error that names it, and then there is no report and no baseline.
 // --senses off races the minds without the course's world relate, so they see no snow.
 // --map off keeps sightings and learned tactics but omits the private routes.
 // --rules 3 races the graded range, where both sides shoot as policy v3 and the first races v3 (#328).
