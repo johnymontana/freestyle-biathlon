@@ -2,10 +2,19 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildDb, loadEngine, rows } from '../../scripts/relate/engine.mjs'
 import { sampleStats } from '../../scripts/relate/measure.mjs'
+import { grid, linesFor } from '../../scripts/relate/heat-runner.mjs'
 import { calibrate } from '../../src/frame-trial-heat.js'
+import { makeCourse } from '../../src/geo.js'
+import { Heat } from '../../src/heat.js'
+import { doorsOf } from '../../src/relate/entrance.js'
+import { courseLattice } from '../../src/relate/lattice.js'
+import { doorTrial, shortcuts } from '../../src/relate/map.js'
+import { createMind, freeMind } from '../../src/relate/mind.js'
 import { whatIf } from '../../src/relate/shortcut.js'
+import { tryFork } from '../../src/relate/trial.js'
 import { trialRoute } from '../../src/relate/statements/map.js'
 import { conditions, tryLine } from '../../src/relate/statements/shortcut.js'
+import { cast } from '../../src/rivals/personas.js'
 import { engine, persona, proposal, trialMind } from '../shortcut.js'
 
 // Two limits on the median trial and one on slow trials. The first is against a fixed Relate
@@ -163,4 +172,69 @@ test('a shortcut trial takes under 1.5 reference transactions and a 40th of the 
   assert.ok(ratio < REFERENCE_RATIO, message)
   assert.ok(share < TRIAL_SHARE, message)
   assert.ok(excess < SLOW_EXCESS, message)
+})
+
+// The trial before a heat (src/relate/trial.js) plans twice, over the 46 stations of Numa Woods from the
+// range to the merge on a map with every lane. No frame waits for it, only the loading screen, so its
+// limits are its own and set by the same three measures.
+//
+// Measured 2026-12-23 on one host of four cores with Node 22, one process a run, 35 runs, 14 of them with
+// four CPU burners: 1.56 to 1.60 reference transactions, 0.0141 to 0.0194 of the calibration unit, and
+// a slow share 0.057 below to 0.010 above the reference's, while the median read 1.71 to 1.78 ms. Each
+// limit leaves a fifth or more. Since the reference often has the more slow ones here, a slowdown of
+// fewer than about one trial in ten may pass the third.
+const OPENING_RATIO = 1.9
+const OPENING_SHARE = 1 / 40
+const OPENING_EXCESS = 0.03
+
+test('a trial before the heat takes under 1.9 reference transactions and a 40th of the calibration unit, with few slow ones', async (t) => {
+  const course = makeCourse(grid, 'numa-woods')
+  const lattice = courseLattice(course)
+  const rider = cast[0]
+  const entry = { id: rider.id, name: rider.name, persona: rider, drive() {} }
+  const heat = new Heat(course, [entry], { seed: 1, rules: '2' })
+  const doors = doorsOf(heat)
+  const mind = await createMind(engine, rider, {
+    ...{ lattice, lines: linesFor(course), map: true, seed: 1, doors },
+  })
+  t.after(() => freeMind(engine, mind))
+  const refer = await referenceTrial(t)
+  const fork = shortcuts(lattice).get(doors[0].i)
+  const it = doorTrial(lattice, rider, fork, doors[0], { d: 0, lateral: 0 })
+  const clean = await tryFork(engine, mind.handle, it)
+  assert.ok(clean.saves > 0)
+  const TRIALS = 400
+  let times, references, cpu, units
+  for (const timed of [false, true]) {
+    ;[times, references, units] = [[], [], []]
+    cpu = { trial: [], reference: [] }
+    for (let i = 0; i < TRIALS; i++) {
+      if (timed && i % (TRIALS / BLOCKS) === 0) {
+        const t0 = performance.now()
+        calibrate()
+        units.push(performance.now() - t0)
+      }
+      const c0 = cpuNow()
+      const t0 = performance.now()
+      const way = await tryFork(engine, mind.handle, it)
+      times.push(performance.now() - t0)
+      const c1 = cpuNow()
+      const t1 = performance.now()
+      refer()
+      references.push(performance.now() - t1)
+      cpu.reference.push(cpuNow() - c1)
+      cpu.trial.push(c1 - c0)
+      assert.deepEqual(way, clean)
+    }
+  }
+  const unit = sampleStats(units).median
+  const median = sampleStats(times).median
+  const ratio = median / sampleStats(references).median
+  const share = median / unit
+  const excess = slowShare(cpu.trial) - slowShare(cpu.reference)
+  const message = `median trial ${median.toFixed(3)} ms, ${ratio.toFixed(3)} reference transactions, ${share.toFixed(4)} of a ${unit.toFixed(1)} ms unit, slow trials ${excess.toFixed(3)} above the reference`
+  t.diagnostic(message)
+  assert.ok(ratio < OPENING_RATIO, message)
+  assert.ok(share < OPENING_SHARE, message)
+  assert.ok(excess < OPENING_EXCESS, message)
 })

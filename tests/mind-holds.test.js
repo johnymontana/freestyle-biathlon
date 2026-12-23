@@ -504,6 +504,8 @@ test('the wider read agrees with mind.turn on every decision of a heat', async (
   const { heat, field } = await mindHeat({
     engine: both,
     knows: 'none',
+    // A rider with a way sends the wider read itself, and its answer has one.
+    trials: false,
     async onOpen(field) {
       const trees = [saw(1, { d: 300 }), saw(2, { d: 900 }), saw(3, { d: 1500 })]
       for (const { mind } of field.minds()) {

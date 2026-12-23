@@ -366,13 +366,21 @@ test('real scouting at Spruce Hollow changes a fork entry to a piste veto', asyn
   assert.deepEqual(await race(true), { took: false, veto: true })
 })
 
-test('by default a rider sends no trial of a fork and never refuses one, whatever ice it believes in', async () => {
+for (const [who, options] of [
+  ['with trials off', { trials: false }],
+  ['by default', {}],
+])
+  test(`${who} a rider sends no trial of a fork in the race and never refuses one, whatever ice it believes in`, () =>
+    neverRefuses(options))
+
+async function neverRefuses(options) {
   for (let seed = 1; seed <= 4; seed++) {
     const rides = []
     for (const snow of [false, true]) {
       const heat = start(seed)
-      const field = await openMinds(engine, heat, { lines, lattice, budgetMs: Infinity })
+      const field = await openMinds(engine, heat, { ...options, lines, lattice, budgetMs: Infinity })
       try {
+        assert.equal(field.stats.ways.tried, options.trials === false ? 0 : 1)
         if (snow) await icy(field.minds()[0].mind)
         while (heat.riders[0].race.d < fork.enter + 10 && heat.clock < 25) {
           field.frame()
@@ -391,7 +399,7 @@ test('by default a rider sends no trial of a fork and never refuses one, whateve
     }
     assert.deepEqual(rides[1], rides[0])
   }
-})
+}
 
 test('a busy turn skips the trial, then the next turn tries that fork exactly once', async (t) => {
   const heat = start(1)
