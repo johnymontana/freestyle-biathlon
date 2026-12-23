@@ -1,10 +1,11 @@
 {
-  "id": "exp-selftest-4",
-  "purpose": "Shows that a plan still starts now that compare.mjs must be an ordinary file.",
+  "id": "exp-selftest-5",
+  "purpose": "Asks for seed 931001 in hexadecimal, which must be refused.",
   "blocks": [{ "label": "tuning", "start": 1 }],
   "seeds": 2,
   "rules": [3],
   "fps": [60],
   "courses": ["logan-pass"],
-  "ablate": ["map"]
+  "ablate": ["map"],
+  "flags": { "first-block": "0xE34B9" }
 }
