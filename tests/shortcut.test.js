@@ -18,6 +18,7 @@ import { loadBeliefs } from '../src/relate/statements/mind.js'
 import { minded } from '../src/rivals/minded.js'
 import { cast } from '../src/rivals/personas.js'
 import { grid } from './grid.js'
+import { PRESENT } from './present-mind.js'
 import { engine, course, lattice, lines, fork, persona, options, proposal, trialMind } from './shortcut.js'
 
 const checksum = async (mind) => {
@@ -278,7 +279,7 @@ function start(seed, persona = cast[4]) {
 async function ride(seed, snow) {
   const heat = start(seed)
   const moves = watchMoves(brainsOf(heat))
-  const field = await openMinds(engine, heat, { lines, lattice, budgetMs: Infinity })
+  const field = await openMinds(engine, heat, { ...PRESENT, lines, lattice, budgetMs: Infinity })
   try {
     if (snow) await icy(field.minds()[0].mind)
     while (heat.riders[0].race.d < fork.enter + 10 && heat.clock < 25) {
@@ -334,6 +335,7 @@ test('real scouting at Spruce Hollow changes a fork entry to a piste veto', asyn
   async function race(trials) {
     const heat = start(seed, rider)
     const field = await openMinds(engine, heat, {
+      ...PRESENT,
       lines,
       lattice,
       world: () => world,
@@ -364,6 +366,33 @@ test('real scouting at Spruce Hollow changes a fork entry to a piste veto', asyn
   assert.deepEqual(await race(true), { took: false, veto: true })
 })
 
+test('by default a rider sends no trial of a fork and never refuses one, whatever ice it believes in', async () => {
+  for (let seed = 1; seed <= 4; seed++) {
+    const rides = []
+    for (const snow of [false, true]) {
+      const heat = start(seed)
+      const field = await openMinds(engine, heat, { lines, lattice, budgetMs: Infinity })
+      try {
+        if (snow) await icy(field.minds()[0].mind)
+        while (heat.riders[0].race.d < fork.enter + 10 && heat.clock < 25) {
+          field.frame()
+          await field.settle()
+          heat.update(1 / 60, new Set(), 0)
+        }
+        assert.ok(heat.riders[0].race.d >= fork.enter + 10)
+        assert.equal(field.stats.errors, 0)
+        for (const { name } of [tryLine, conditions, trialRoute, shortest])
+          assert.equal(field.stats.calls[name], undefined, name)
+      } finally {
+        await field.close()
+      }
+      assert.ok(!heat.intents.some((it) => it.reason === 'piste'))
+      rides.push(heat.events)
+    }
+    assert.deepEqual(rides[1], rides[0])
+  }
+})
+
 test('a busy turn skips the trial, then the next turn tries that fork exactly once', async (t) => {
   const heat = start(1)
   const rider = heat.riders[0]
@@ -378,7 +407,7 @@ test('a busy turn skips the trial, then the next turn tries that fork exactly on
       return engine.call(handle, statement, ...args)
     },
   }
-  const field = await openMinds(slow, heat, { lattice, lines, callMs: 1 })
+  const field = await openMinds(slow, heat, { ...PRESENT, lattice, lines, callMs: 1 })
   t.after(() => field.close())
   for (const d of [110, 115, 120, 125, 130]) {
     rider.race.d = d
@@ -421,7 +450,7 @@ async function suspendedTrial(t, finish) {
       )
     },
   }
-  const field = await openMinds(slow, heat, { lattice, lines, callMs: 1 })
+  const field = await openMinds(slow, heat, { ...PRESENT, lattice, lines, callMs: 1 })
   field.frame()
   await new Promise((resolve) => setImmediate(resolve))
   assert.ok(field.busy)

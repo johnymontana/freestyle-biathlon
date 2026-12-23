@@ -2,6 +2,7 @@
 import { availableParallelism } from 'node:os'
 import { Worker, isMainThread, parentPort } from 'node:worker_threads'
 import { comparisonArms, splitArms } from '../scripts/relate/comparison-plan.mjs'
+import { PRESENT } from './present-mind.js'
 import { gridHalves, passObserver, splitHeat, splitSwitches } from '../scripts/relate/split-field.mjs'
 
 export const NAMES = 'map,knowledge,payoffs,what-if,placebo,repeat'
@@ -46,6 +47,8 @@ async function race({ seed, rules, arm = 'mind', every, split, swap = 0, logan }
     brains: entries.brains,
     each: (h) => (quality.each(h), passes.each(h)),
     ...setup.options,
+    // The arms switch parts of this mind off.
+    ...PRESENT,
     ...arms[arm],
     ...(every && { perRider: () => every }),
     ...(split && { perRider: splitSwitches(off[split], swap) }),
