@@ -489,10 +489,8 @@ export function marksGaps(plan, ledger) {
   if (missing.length) gaps.push(`the reported courses at all three pacings ${on}: ${missing.join(' and ')}`)
   if (covered((block) => block.ablate.includes(REPORTED_ARM)) < CHECK_SEEDS)
     gaps.push(`the arm ${REPORTED_ARM} ${on}`)
-  // The marks hold for a plan with learning on or off, as it says.
   for (const [name, value] of Object.entries(plan.flags ?? {}))
-    if (name !== 'learning' && value !== DEFAULTS[name])
-      gaps.push(`${name} ${DEFAULTS[name]} (this plan sets ${value})`)
+    if (value !== DEFAULTS[name]) gaps.push(`${name} ${DEFAULTS[name]} (this plan sets ${value})`)
   return gaps
 }
 
@@ -635,6 +633,17 @@ export function pushedPlan({ before, head, base, others, repo }) {
       plans.find(({ id }) => id === of),
       Boolean(follow),
       ledger,
+    )
+  }
+  // More seeds than the arms ever need are a look at the marks. In any other form they would give no verdict,
+  // and the first block after them would not be told of them.
+  const held = heldOutBlocks(plan).reduce((n, block) => n + block.seeds, 0)
+  if (!plan.second && !plan.sixty && held > SEEDS) {
+    const gaps = marksGaps(plan, ledger)
+    need(
+      !gaps.length,
+      `plan ${plan.id} holds ${held} held-out seeds. With more than ${SEEDS} it must have the whole shape that ` +
+        `marks.mjs judges, and it lacks ${gaps.join(', ')}`,
     )
   }
   // The keys in the ledger are worked out before this commit, so no code may slip in with it.

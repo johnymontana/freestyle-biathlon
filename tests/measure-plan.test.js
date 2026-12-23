@@ -414,7 +414,8 @@ test('a plan is told what the outcome marks would lack', () => {
     blocks: final().blocks.map((block, k) => (k === i ? { ...block, ...changes } : block)),
   })
   assert.equal(gaps({}), '')
-  assert.equal(gaps({ flags: { ...DEFAULTS, learning: 'on' } }), '')
+  assert.equal(gaps({ flags: DEFAULTS }), '')
+  assert.equal(gaps({ flags: { ...DEFAULTS, learning: 'on' } }), 'learning off (this plan sets on)')
   assert.match(gaps({ seeds: 99 }), /^400 held-out seeds \(this plan has 396\)/)
   const five = { blocks: [...final().blocks, { label: 'held-out-5', start: 940401 }] }
   assert.equal(gaps(five), '400 held-out seeds (this plan has 500)')
@@ -929,14 +930,14 @@ test('a second block starts once, after a push that registered the first', (t) =
 })
 
 // A repository in which the first plan was pushed on branch `pr`, with the plan and ledger of a later push.
-function afterFirst(t, changes) {
+function afterFirst(t, changes, starts = true) {
   const repo = history(t)
   repo.commit({ 'src/a.js': '1', 'docs/b.md': 'b' })
   const before = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
   repo.branch('pr')
   const keys = repo.keys()
   const first = repo.commit({ [PLAN]: final(changes), [LEDGER]: wide(keys) })
-  assert.equal(push(repo, before, first).run, true)
+  if (starts) assert.equal(push(repo, before, first).run, true)
   return {
     repo,
     keys,
@@ -1033,6 +1034,40 @@ test('a commit that changes more than the plan and the ledger starts nothing', (
   assert.equal(push(repo, before, repo.commit(both)).run, true)
 })
 
+test('more than a hundred held-out seeds are raced in the whole registered shape or not at all', (t) => {
+  const repo = history(t)
+  const before = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
+  const at = (p, ...entries) => {
+    repo.branch('pr', before)
+    return push(repo, before, repo.commit({ [PLAN]: p, [LEDGER]: [...spent, ...entries] }))
+  }
+  const range = (start, seeds) => entry(start, 'p1-first', seeds, repo.keys())
+  const no = (lacks, p, ...entries) =>
+    assert.throws(
+      () => at(p, ...entries),
+      new RegExp(`must have the whole shape that marks\\.mjs judges, and it lacks ${lacks}`),
+    )
+  const { blocks } = final()
+  const with4 = (changes) => final({ blocks: blocks.with(3, { ...blocks[3], ...changes }) })
+  no('one registered range', final(), range(940001, 200), range(940201, 200))
+  no('400 held-out seeds \\(this plan has 399\\)', with4({ seeds: 99 }), range(940001, 399))
+  no('unpaced in held-out-4', with4({ fps: [30] }), range(940001, 400))
+  no('the arm trunks', final({ blocks: blocks.with(0, { ...blocks[0], ablate: [] }) }), range(940001, 400))
+  no(
+    'the reported courses',
+    final({ blocks: blocks.with(0, { ...blocks[0], courses: COMPARISON_COURSES }) }),
+    range(940001, 400),
+  )
+  // One seed more than a hundred, over two blocks.
+  const small = (seeds) =>
+    plan({ blocks: [tuning, { label: 'a', start: 940001 }, { label: 'b', start: 940101, seeds }] })
+  no('400 held-out seeds \\(this plan has 101\\)', small(1), range(940001, 101))
+  // A hundred may have any shape, as the arms always had, and the whole shape starts.
+  assert.equal(at(plan(held(940001)), range(940001, 100)).run, true)
+  assert.equal(at(final(), range(940001, 400)).run, true)
+})
+
 test('a second plan that could never be judged does not start', (t) => {
   const { repo, keys, first, next } = afterFirst(t)
   const files = (changes, cells, k = keys) => ({
@@ -1061,7 +1096,12 @@ test('a second plan that could never be judged does not start', (t) => {
   const head = bare.commit(files({}, undefined, bare.keys()))
   assert.throws(() => push(bare, only, head), /does not hold plan p1-first, so its settings are not known/)
   // A first plan that lacks part of the shape has no verdict to settle.
-  const short = afterFirst(t, { rules: [2] })
+  // The gate starts no such plan now, but an older history may hold one.
+  assert.throws(
+    () => afterFirst(t, { rules: [2] }),
+    /with more than 100 it must have the whole shape.* lacks rules 3$/i,
+  )
+  const short = afterFirst(t, { rules: [2] }, false)
   assert.throws(
     () => short.next(files({}, undefined, short.keys)),
     /p1-first gives no verdict, as it lacks rules 3/,
