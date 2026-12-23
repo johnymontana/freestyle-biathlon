@@ -25,7 +25,13 @@ test('every file that the runners and the verdict load is in the race key', () =
     assert.ok(files.includes(file), file)
   assert.ok(files.length > 80)
   // The pars and lines are read by a folder, and the packages by the lockfile.
-  for (const file of ['src/assets/lines/rising-wolf.json', ...RACE.files]) assert.ok(isRaced(file), file)
+  for (const file of [
+    'src/assets/lines/rising-wolf.json',
+    'package.json',
+    'pnpm-lock.yaml',
+    '.github/workflows/mind-frames.yml',
+  ])
+    assert.ok(isRaced(file), file)
   for (const file of RACE.files) assert.ok(statSync(resolve(root, file)).isFile(), file)
 })
 

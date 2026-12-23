@@ -32,7 +32,14 @@ import {
 
 const root = new URL('../', import.meta.url)
 const load = (path) => JSON.parse(readFileSync(new URL(path, root), 'utf8'))
-const spent = load(LEDGER)
+// A ledger of its own. The live one grows with every block that is registered, and no test may fail for
+// that: mending it would change the code key, and bar the second block of the plan that was registered.
+const spent = [
+  [500001, 10],
+  [700001, 100],
+  [910001, 100],
+  [931001, 100],
+].map(([start, seeds]) => ({ start, seeds, date: '2026-12-22', plan: null, measured: 'An earlier block' }))
 const tuning = { label: 'tuning', start: 1 }
 const plan = (changes) => ({
   id: 'p1-first',
@@ -59,8 +66,10 @@ const single = (changes) => plan({ courses: ['logan-pass'], ...changes })
 const held = (start) => ({ blocks: [tuning, { label: 'held-out', start }] })
 
 test('the committed plan and list of spent blocks are valid', () => {
-  checkPlan(load(PLAN), spent)
-  for (const start of [500001, 700001, 931001]) assert.ok(spent.some((b) => b.start === start))
+  checkPlan(load(PLAN), load(LEDGER))
+  // Blocks that were raced before plans had ids stay listed.
+  for (const { start, seeds } of spent)
+    assert.ok(load(LEDGER).some((b) => b.start === start && b.seeds === seeds))
 })
 
 test('a plan expands to one cell for each ruleset, block, frame rate and course', () => {
@@ -452,6 +461,26 @@ test('a plan is told what the outcome marks would lack', () => {
       { ...final().blocks[0], label: 'b', start: 940051, seeds: 50, fps: paced },
     )
   assert.equal(gaps({ blocks: halves(...sixty) }), '')
+  // The hundred ends at the hundredth seed: seeds 2 to 101 are 99 of them.
+  const [one, two, ...others] = final().blocks
+  const shifted = [
+    { ...one, label: 'a', seeds: 1, fps: ['unpaced', 30] },
+    { ...one, label: 'b', start: 940002 },
+    { ...two, start: 940102, seeds: 99 },
+    ...others,
+  ]
+  assert.match(
+    gaps({ blocks: shifted }),
+    /^60 fps on the first 100 held-out seeds of logan-pass \(this plan has 99 of them\)/,
+  )
+  // The arm without tree learning is asked for on every one of them.
+  const partly = final().blocks.toSpliced(
+    0,
+    1,
+    { ...one, label: 'a', seeds: 99 },
+    { ...one, label: 'b', start: 940100, seeds: 1, ablate: [] },
+  )
+  assert.equal(gaps({ blocks: partly }), 'the arm trunks on the first 100 held-out seeds')
   // So are the courses that are only reported, at every pacing, and the arm without tree learning.
   const reported = /^the reported courses at all three pacings on the first 100 held-out seeds: iceberg-lake$/
   const most = ALL.filter((c) => c !== 'iceberg-lake')
@@ -845,10 +874,15 @@ test('a held-out block runs once, in the push that records it', (t) => {
   assert.throws(() => at(deleted, back), /overlap the spent block 931001-931100/)
   assert.throws(() => at(renamed, back), /overlap the spent block 931001-931100/)
 
+  // Listed for this very plan, but in an earlier push: what became of it since is not known.
+  const early = repo.commit({ [LEDGER]: [...spent, entry(980001, 'ten')] })
+  const ten = repo.commit({ [PLAN]: plan({ id: 'ten', ...held(980001) }) })
+  assert.throws(() => at(early, ten), /overlap the spent block 980001-980100/)
+
   // The block may be recorded in an earlier commit of the push, but only for this plan.
   repo.commit({ [LEDGER]: [...spent, entry(960001, 'eight')] })
   const eight = repo.commit({ [PLAN]: plan({ id: 'eight', ...held(960001) }) })
-  assert.equal(at(back, eight).run, true)
+  assert.equal(at(ten, eight).run, true)
   repo.commit({ [LEDGER]: [...spent, entry(970001, 'other')] })
   const nine = repo.commit({
     [PLAN]: plan({ id: 'nine', ...held(970001) }),
@@ -1100,7 +1134,12 @@ test('the same racing code gets no new first block, unless the ledger says why',
   )
   // The keys must be those of the code that the push holds.
   assert.throws(() => at({ 'src/a.js': '2' }, () => retry({}, { code, race })), /is for other code than this/)
-  assert.throws(() => at(null, () => retry({ code: 'd'.repeat(64) })), /is for other code than this commit/)
+  // Each key counts. A wrong race key would make this code pass for other racing code.
+  for (const key of ['code', 'race'])
+    assert.throws(
+      () => at(null, () => retry({ [key]: 'd'.repeat(64) })),
+      /is for other code than this commit/,
+    )
   for (const key of ['code', 'race'])
     assert.throws(() => at(null, () => retry({ [key]: undefined })), /needs the "code" and "race" that/)
 

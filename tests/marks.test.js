@@ -485,6 +485,12 @@ test('the 60 fps cells must equal the unpaced ones on every seed, in every saved
     one(at(name, (cell) => (cell.baseline[0][41].v2.winner = 'rider-09'))),
     /control differs between rules 3, unpaced, garden-wall and rules 3, 60 fps, garden-wall on seed 940042/,
   )
+  // The first seed and the hundredth are compared like the others.
+  for (const i of [0, 99])
+    refused(
+      one(at(name, (cell) => (cell.baseline[0][i].mind.late = 1))),
+      new RegExp(`the mind differs on rules 3, garden-wall, seed ${940001 + i}\\.`),
+    )
   // Its place in the plan is checked too.
   const late = { ...full, blocks: full.blocks.map(({ fps, ...block }) => block) }
   const { status, stdout } = run(one({ plan: late }))
