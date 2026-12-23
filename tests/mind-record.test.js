@@ -303,7 +303,7 @@ async function faulty(t, failing, { failRead } = {}) {
     },
     async record(handle, message, samples) {
       messages.push(structuredClone(message))
-      if (failing(messages.length)) throw new Error('mind.sawSnow: test failure')
+      if (await failing(messages.length)) throw new Error('mind.sawSnow: test failure')
       return db.record(handle, message, samples)
     },
   }
@@ -361,6 +361,22 @@ test('a record that can never be written is dropped after three turns, and what 
   const { dropped } = records
   await field.close()
   assert.ok(records.dropped > dropped)
+})
+
+test('a turn that outlives the close counts what it could not write', async (t) => {
+  let fail
+  const { field, messages, step } = await faulty(t, () => new Promise((resolve) => (fail = resolve)))
+  for (let i = 0; i < 300 && !fail; i++) await step()
+  assert.ok(field.busy)
+  const made = messages[0].records[0].saw.length
+  assert.ok(made > 0)
+  await field.close()
+  assert.ok(field.busy)
+  assert.equal(field.stats.records.dropped, 0)
+  fail(true)
+  await field.settle()
+  assert.equal(field.stats.records.failed, 1)
+  assert.ok(field.stats.records.dropped >= made)
 })
 
 test('every finished turn is counted once, also one whose decision read throws', async (t) => {

@@ -208,7 +208,8 @@ test('grudge and respect count executed changes once, including standing down fo
     for (let i = 0; i < 3; i++) b.inputs(rider, { balance: 1, ...view }, heat, rule)
     heat.ticks++
   }
-  const stats = { turns: 8, skipped: 0, late: 0, errors: 0 }
+  const records = { committed: 3, failed: 1, empty: 2, unread: 1, dropped: 4 }
+  const stats = { turns: 8, skipped: 0, late: 0, errors: 0, finished: 7, records }
   const sample = moves(heat, stats)
   assert.equal(sample.grudgeTacticChanges, 1)
   assert.equal(sample.respectTacticChanges, 2)
@@ -220,6 +221,11 @@ test('grudge and respect count executed changes once, including standing down fo
   assert.equal(out.grudgeTacticChangesShare, 1 / 16)
   assert.equal(out.respectTacticChangesShare, 2 / 16)
   assert.equal(out.moves, 3)
+  // Every finished turn is in one of the four counts, so a reader can check the commit share.
+  assert.equal(out.recordsCommitted + out.recordsFailed + out.recordsEmpty + out.recordsUnread, out.finished)
+  assert.equal(out.recordsUnread, 2)
+  assert.equal(out.observationsDropped, 8)
+  assert.equal(out.commitShare, 0.75)
 })
 
 test('tape replay drops a shortcut veto that reaches the rider too late', () => {
