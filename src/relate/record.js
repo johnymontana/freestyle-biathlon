@@ -5,10 +5,12 @@
 // call holds up a frame. Shared by the page and the worker: import nothing of the game here.
 import { reactToSeen } from './feelings.js'
 import { revise } from './history.js'
+import { LANES } from './lanes.js'
 import { learn } from './learn.js'
 import { priceOf, repriceMany } from './pricing.js'
 import { isOpen } from './seed.js'
 import { absent } from './statements/history.js'
+import { recordStrike } from './statements/holds.js'
 import { recordSnow } from './statements/record.js'
 import * as catalog from './statements/mind.js'
 
@@ -16,6 +18,13 @@ import * as catalog from './statements/mind.js'
 export const BELIEF_KINDS = Object.freeze(['ice', 'powder', 'well', 'crossing', 'goodLine', 'shortcut'])
 // How the rider came to believe it.
 export const BELIEF_SOURCES = Object.freeze(['saw', 'told', 'scouted', 'crashed'])
+
+// How a rider can know of a struck tree, the surest first. Nothing writes 'told' yet.
+export const STRIKE_SOURCES = Object.freeze(['crashed', 'saw', 'mark', 'told'])
+// Strikes nearer to each other than this, in metres along and across, are at one trunk. A strike is
+// logged at the edge the rider slid off, so one trunk struck on both sides gives two places 1.6 m
+// apart. The next trunk on any piste stands much further off.
+export const SAME_TRUNK = Object.freeze({ along: 3, across: 2 })
 
 // A belief's key: one belief of each kind per spot.
 export const beliefKey = (kind, spot) => kind + '@' + spot
@@ -101,7 +110,7 @@ export async function perceive(engine, mind, { situation, near, seen }, saw, t, 
   }
   if (saw.length) {
     const rows = saw.map((b) => ({ ...b, key: beliefKey(b.kind, b.spot), run: mind.run, t }))
-    const placed = mind.whole && mind.map && pricedAtOnce(mind.map, rows)
+    const placed = mind.whole && mind.map && mind.reprices !== false && pricedAtOnce(mind.map, rows)
     const changes = await engine.call(mind.handle, placed ? recordSnow : catalog.sawSnow, {
       saw: placed || rows,
     })
@@ -161,20 +170,73 @@ export async function crashed(engine, mind, { kind, spot, station, lane, t, even
   return recordChange(engine, mind, rows[0], station, lane, kind, 'crashed', t, null, event)
 }
 
+// Metres between stations: STEP in src/terrain.js, which the worker must not load.
+const STEP = 10
+
+// The lattice cell of a place on the piste, by the names courseLattice gives it.
+function pisteCell({ run, stations }, { d, x }) {
+  const station = Math.min(stations - 1, Math.round(d / STEP))
+  const lane = LANES.reduce((best, at, i) => (Math.abs(at - x) < Math.abs(LANES[best] - x) ? i : best), 0)
+  return { station, lane, spot: `r${run}:s${station}:l${lane}` }
+}
+
+// One strike the rider learned of at heat clock `now`, as perceive() in src/rivals/perceive.js
+// reports it: { seq, how, mine, rider, line, d, x, t, fall }. What was written goes on mind.struck,
+// for the caller to take: { seq, how, fall } as reported, and `d`, where its trunk is.
+export async function strike(engine, mind, { seq, how, mine, rider, line, d, x, t, fall }, now) {
+  const sure = STRIKE_SOURCES.indexOf(how)
+  if (sure < 0) throw new Error(`unknown strike source ${how}`)
+  if (line !== -1) throw new Error('only trunks on the piste are remembered')
+  if (!isOpen(mind)) return null
+  const mm = (v) => Math.round(v * 1000)
+  const rows = await engine.call(mind.handle, recordStrike, {
+    // Event numbers repeat every heat.
+    heat: mind.social?.heat ?? 1,
+    seq,
+    run: mind.run,
+    line,
+    d,
+    x,
+    key: [mind.run, line, mm(d), mm(x)].join(':'),
+    ...pisteCell(mind, { d, x }),
+    ...SAME_TRUNK,
+    how,
+    sure,
+    mine,
+    rider,
+    t,
+    fall,
+    now,
+  })
+  if (!rows?.length) return null
+  ;(mind.struck ??= []).push({ seq, how, fall, d: rows[0].d })
+  return true
+}
+
 // A record: what one turn has to write. `t` is the heat clock of its snapshot. An intent taken over
 // from a dropped record carries its own.
 export const hasWork = (r) =>
   !!(r.traffic || r.seen.length || r.felt.length || r.crashes.length || r.saw.length) ||
-  !!(r.absent.length || r.report || r.intent)
+  !!(r.absent.length || r.report || r.intent || r.strikes?.length)
 
 // The observations in a record, for the count of those a turn finally drops. The intent is no
 // observation, and the traffic is superseded by the next turn's.
 export const observations = (r) =>
-  r.seen.length + r.felt.length + r.crashes.length + r.saw.length + r.absent.length + (r.report ? 1 : 0)
+  r.seen.length +
+  r.felt.length +
+  r.crashes.length +
+  r.saw.length +
+  r.absent.length +
+  (r.strikes?.length ?? 0) +
+  (r.report ? 1 : 0)
 
 // Writes a record in order, taking each part out of it once that part is in the graph. After a
 // failure the record holds just what is still to write. `stale` as perceive's progress takes it.
 export async function applyRecord(engine, mind, r, stale) {
+  while (r.strikes?.length) {
+    if ((await strike(engine, mind, r.strikes[0], r.t)) === null) return null
+    r.strikes.shift()
+  }
   if (r.felt.length && !(await reactToSeen(engine, mind, [...r.felt], () => r.felt.shift()))) return null
   const { situation, near } = r.traffic ?? {}
   const done = await perceive(engine, mind, { situation, near, seen: r.seen }, r.saw, r.t, [...r.crashes], {
@@ -198,10 +260,12 @@ export async function applyRecord(engine, mind, r, stale) {
 }
 
 // What a transaction needs to know of a mind beside its graph, small enough for a message.
-export const mindView = ({ id, run, map, history, revisionSeq, social }) => ({
+export const mindView = ({ id, run, stations, map, reprices, history, revisionSeq, social }) => ({
   id,
   run,
+  stations,
   map,
+  reprices,
   history,
   revisionSeq,
   social: social && { team: social.team, heat: social.heat },
@@ -209,11 +273,19 @@ export const mindView = ({ id, run, map, history, revisionSeq, social }) => ({
 
 // Writes `records`, oldest first, in one transaction on `handle`. The caller gives a copy of both, so
 // nothing it holds has moved if this throws. -> what the page takes over after the commit: the
-// revision count, the causes felt, and [name, ms] of each statement. Null once the engine has failed.
+// revision count, the causes felt, the strikes written (as strike() lists them) and [name, ms] of
+// each statement. Null once the engine has failed.
 export async function recordTurn(engine, handle, { mind, records }) {
   const calls = []
   const fresh = []
-  const view = { ...mind, handle, whole: true, social: mind.social && { ...mind.social, fresh } }
+  const strikes = []
+  const view = {
+    ...mind,
+    handle,
+    whole: true,
+    struck: strikes,
+    social: mind.social && { ...mind.social, fresh },
+  }
   const written = await engine.transaction(handle, async (tx) => {
     const one = {
       async call(_, statement, params) {
@@ -227,5 +299,5 @@ export async function recordTurn(engine, handle, { mind, records }) {
       if (!(await applyRecord(one, view, r))) throw new Error('mind.record: a statement wrote too little')
     return true
   })
-  return written && { revisionSeq: view.revisionSeq, fresh, calls }
+  return written && { revisionSeq: view.revisionSeq, fresh, strikes, calls }
 }

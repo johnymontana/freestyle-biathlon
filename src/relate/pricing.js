@@ -34,8 +34,12 @@ export function prices(grid, beliefs) {
   return byId
 }
 
+// With mind.reprices off no decision reads a price, so there is nothing to write. That is a success:
+// callers take null for a failed write.
 export async function repriceMany(engine, mind, beliefs) {
-  if (!isOpen(mind) || !mind.map) return null
+  if (!isOpen(mind)) return null
+  if (mind.reprices === false) return true
+  if (!mind.map) return null
   const changes = [...prices(mind.map, beliefs).values()]
   if (!changes.length) return true
   return (await engine.call(mind.handle, changeCost, { changes })) && true

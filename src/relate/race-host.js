@@ -9,6 +9,7 @@ import * as map from './statements/map.js'
 import * as learn from './statements/learn.js'
 import * as feelings from './statements/feelings.js'
 import * as history from './statements/history.js'
+import { holdsSchema, turnAhead } from './statements/holds.js'
 import * as senses from './statements/senses.js'
 import * as paddock from './statements/paddock.js'
 import { conditions, tryLine } from './statements/shortcut.js'
@@ -43,6 +44,8 @@ for (const catalog of [
   senses,
   paddock,
   { conditions, tryLine },
+  // mind.recordStrike is left out, as mind.recordSnow is: only a record writes it.
+  { holdsSchema, turnAhead },
 ]) {
   for (const item of Object.values(catalog).flat()) if (item?.text) statements.set(item.name, item)
 }
