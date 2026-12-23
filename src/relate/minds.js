@@ -480,6 +480,12 @@ export async function openMinds(
     if (record.intent) next.intent ??= { t: record.t, ...record.intent }
   }
 
+  // Once the field is closed no later turn is left to write what a failed one kept.
+  function dropBacklog(state) {
+    for (const { record } of state.backlog) stats.records.dropped += observations(record)
+    state.backlog = []
+  }
+
   // The rider's bookkeeping catches up with its graph once a record is in it, and not before.
   function settled(state, { next, looked, sig, witnessed }) {
     trunks?.observe?.(state.rider, witnessed)
@@ -676,6 +682,7 @@ export async function openMinds(
         }
         pending.done = true
         state.recording = null
+        if (closed) dropBacklog(state)
         stats.finished++
         countRecord(pending)
         stats.turnMs.push(clock.work() - before - state.suspendedMs)
@@ -800,9 +807,8 @@ export async function openMinds(
       stopTurns()
       unsubscribe()
       await gate.close()
-      // No later turn is left to write what a failed one kept.
-      for (const { recording, backlog } of states)
-        if (!recording) for (const { record } of backlog) stats.records.dropped += observations(record)
+      // A turn still recording may yet commit, so it counts what it leaves when it ends.
+      for (const state of states) if (!state.recording) dropBacklog(state)
       await Promise.allSettled(minds.map((m) => freeMind(engine, m)))
     },
     remember: () => {

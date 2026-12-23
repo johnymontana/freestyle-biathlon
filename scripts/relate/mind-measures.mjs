@@ -41,13 +41,15 @@ export function watchMoves(brains) {
       late,
       skipped,
       errors,
-      // Each finished turn's record: committed whole, failed, or empty for want of anything to say.
+      // Each finished turn's record: committed whole, failed, empty for want of anything to say, or
+      // unread because its decision read failed. The four add up to the finished turns.
       finished,
       onTime,
       missed,
       recordsCommitted: records?.committed,
       recordsFailed: records?.failed,
       recordsEmpty: records?.empty,
+      recordsUnread: records?.unread,
       observationsDropped: records?.dropped,
       intents: heat.intents.length,
       reasons,
@@ -104,6 +106,7 @@ export function moveSummary(heats) {
     'recordsCommitted',
     'recordsFailed',
     'recordsEmpty',
+    'recordsUnread',
     'observationsDropped',
   ])
     out[key] = sum((h) => h[key] ?? 0)
