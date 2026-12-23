@@ -1,15 +1,14 @@
 {
-  "id": "exp-arms-1",
-  "purpose": "Which features change outcomes once every turn is recorded: map, learned prices, payoffs and the trial, on against off, on tuning seeds 1 to 100, plus the frame checks, for the writes branch merged with the package branch.",
+  "id": "exp-census-2",
+  "purpose": "Census, part 2 of 2: on which courses riders strike trees on the piste, and what a mind that learns them does there. The mind learns from strikes it saw; arms: no trunk reading, marks, told at once. Four courses never compared before, 30 frames a second, tuning seeds 1 to 100. Stand-in rows.",
   "blocks": [
     { "label": "tuning-a", "start": 1 },
     { "label": "tuning-b", "start": 51 }
   ],
   "seeds": 50,
   "rules": [2, 3],
-  "fps": ["unpaced", 60, 30],
-  "courses": ["logan-pass", "rising-wolf", "lake-mcdonald"],
-  "ablate": ["map", "knowledge", "payoffs", "what-if", "repeat"],
-  "flags": { "learning": "off" },
-  "frames": [1, 4, 6]
+  "fps": [30],
+  "courses": ["mount-brown", "piegan-shoulder", "reynolds-creek", "two-medicine"],
+  "ablate": ["trunks", "knows-marks", "knows-heard"],
+  "flags": { "learning": "off", "candidate": "on", "payoffs": "off", "entry": "off", "teach": "strikes" }
 }
