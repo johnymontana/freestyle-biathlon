@@ -70,7 +70,9 @@ try {
     assert.equal(revisions > 0, history)
     const restored = riders.reduce((n, { mind }) => n + mind.social.causes.length, 0)
     assert.equal(restored > 0, seed > 1)
-    const work = { seed, turns, revisions, restored }
+    // Struck trees written to the riders' graphs: a Strike each, its Trunk where that is new, and their edges.
+    const strikes = field.stats.calls['mind.recordStrike']?.length ?? 0
+    const work = { seed, turns, revisions, restored, strikes }
     if (i >= 12) assert.deepEqual(work, heats[i % 12].work)
     heats.push({ work, opened, end: mib(), ...inUse() })
   }

@@ -38,6 +38,8 @@ test('Rising Wolf frees what twelve seven-mind heats used each time they repeat'
   // Report every figure before the first assertion can stop the test.
   const left = runs.map(([mode, run]) => {
     const { heats, closed } = run
+    const strikes = heats.slice(0, 12).map((h) => h.work.strikes)
+    t.diagnostic(`Struck trees the riders wrote down in each heat, history ${mode}: ${strikes.join(', ')}`)
     t.diagnostic(`WASM MiB after each heat with history ${mode}: ${heats.map((h) => h.end).join(', ')}`)
     const passes = [growth(run, 12), heats[23].end - heats[11].end, heats[35].end - heats[23].end]
     t.diagnostic(`Growth in MiB per pass with history ${mode}: ${passes.join(', ')}`)
@@ -49,6 +51,12 @@ test('Rising Wolf frees what twelve seven-mind heats used each time they repeat'
     t.diagnostic(`In use with the course closed too, history ${mode}: ${JSON.stringify(closed)}`)
     return more
   })
+  // Or the figures leave out what a rider remembers of struck trees.
+  for (const [mode, { heats }] of runs)
+    assert.ok(
+      heats.some((h) => h.work.strikes > 0),
+      `No rider learned of a struck tree with history ${mode}`,
+    )
   assert.ok(first < HEAT_MIB, `First heat grew by ${first} MiB`)
   assert.ok(withHistory <= 1.25 * withoutHistory, 'History added over 25% across three heats')
   for (const [i, [mode, run]] of runs.entries()) {
