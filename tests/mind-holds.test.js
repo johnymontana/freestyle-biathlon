@@ -367,7 +367,7 @@ test('a record writes its strikes by either path and says which, and a failed on
     recordTurn(engine, whole.handle, structuredClone({ mind: mindView(whole), records }))
   await assert.rejects(send([{ ...first, intent }]), /mind\.intends/)
   assert.deepEqual(contents(whole), before)
-  assert.deepEqual(whole.struck, [])
+  assert.equal(whole.struck, undefined)
 
   // The next turn writes it whole, ahead of its own.
   const second = { ...blank(51), strikes: [mark(40, { d: 660 })] }

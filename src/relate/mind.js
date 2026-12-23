@@ -131,7 +131,7 @@ export function seedSteps(
 // -> { handle, id, run, line }, or null when the engine has failed. `persona` carries the
 // rider's id and name beside its traits; persona.line overrides the chosen baked line. reprices:
 // false keeps what the rider learns of the snow out of its map's prices, for a mind that plans no
-// route. struck collects the strikes written to the graph until the caller takes them.
+// route.
 export async function createMind(engine, persona, options) {
   const handle = await openSeeded(engine, seedSteps(persona, options))
   return (
@@ -140,8 +140,6 @@ export async function createMind(engine, persona, options) {
       id: persona.id,
       run: options.lattice.meta.run,
       stations: options.lattice.meta.stations,
-      step: STEP,
-      struck: [],
       shortcutSpots: shortcutSpots(options.lattice),
       line: profileOf(persona),
       ...(options.social && { social: options.social }),

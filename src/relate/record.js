@@ -170,9 +170,12 @@ export async function crashed(engine, mind, { kind, spot, station, lane, t, even
   return recordChange(engine, mind, rows[0], station, lane, kind, 'crashed', t, null, event)
 }
 
+// Metres between stations: STEP in src/terrain.js, which the worker must not load.
+const STEP = 10
+
 // The lattice cell of a place on the piste, by the names courseLattice gives it.
-function pisteCell({ run, step, stations }, { d, x }) {
-  const station = Math.min(stations - 1, Math.round(d / step))
+function pisteCell({ run, stations }, { d, x }) {
+  const station = Math.min(stations - 1, Math.round(d / STEP))
   const lane = LANES.reduce((best, at, i) => (Math.abs(at - x) < Math.abs(LANES[best] - x) ? i : best), 0)
   return { station, lane, spot: `r${run}:s${station}:l${lane}` }
 }
@@ -206,7 +209,7 @@ export async function strike(engine, mind, { seq, how, mine, rider, line, d, x, 
     now,
   })
   if (!rows?.length) return null
-  mind.struck?.push({ seq, how, fall, d: rows[0].d })
+  ;(mind.struck ??= []).push({ seq, how, fall, d: rows[0].d })
   return true
 }
 
@@ -257,10 +260,9 @@ export async function applyRecord(engine, mind, r, stale) {
 }
 
 // What a transaction needs to know of a mind beside its graph, small enough for a message.
-export const mindView = ({ id, run, step, stations, map, reprices, history, revisionSeq, social }) => ({
+export const mindView = ({ id, run, stations, map, reprices, history, revisionSeq, social }) => ({
   id,
   run,
-  step,
   stations,
   map,
   reprices,
