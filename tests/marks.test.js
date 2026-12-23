@@ -20,23 +20,29 @@ const plan = {
   ],
   seeds: 2,
   rules: [2, 3],
-  fps: ['unpaced', 60],
+  fps: ['unpaced', 30],
   courses,
   ablate: [],
 }
 const ledger = [{ start: 940001, seeds: 4, date: '2026-12-22', plan: 'demo', measured: 'A test' }]
-// The smallest plan that carries a verdict.
+// The smallest plan that carries a verdict, beside a tuning block. Its first held-out block has the check
+// of the 60 fps race.
+const paced = { fps: ['unpaced', 60, 30] }
 const full = {
   ...plan,
   blocks: [
     { label: 'tuning', start: 1, seeds: 2 },
-    ...[0, 1, 2, 3].map((i) => ({ label: 'held-out-' + i, start: 940001 + 100 * i })),
+    ...[1, 2, 3, 4].map((i) => ({
+      label: 'held-out-' + i,
+      start: 939901 + 100 * i,
+      ...(i === 1 && paced),
+    })),
   ],
   seeds: 100,
-  fps: ['unpaced', 60, 30],
   courses: COMPARISON_COURSES,
 }
 const fullLedger = [{ ...ledger[0], seeds: 400 }]
+const CODE = 'c'.repeat(64)
 const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length
 const round = (v) => Math.round(v * 1000) / 1000
 
@@ -45,7 +51,6 @@ const round = (v) => Math.round(v * 1000) / 1000
 function results(t, { change = () => {}, plan: p = plan, ledger: l = ledger } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'marks-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const { courses } = p
   for (const cell of planCells(p)) {
     // compare.mjs records its defaults beside what it was given.
     const settings = {
@@ -63,22 +68,22 @@ function results(t, { change = () => {}, plan: p = plan, ledger: l = ledger } = 
     const saved = {
       name: cell.name,
       settings,
-      measure: { commit: 'a'.repeat(40), plan: structuredClone(p), cell },
-      baseline: courses.map(() =>
+      measure: { commit: 'a'.repeat(40), code: CODE, plan: structuredClone(p), cell },
+      baseline: [
         seeds.map((seed) => ({
           seed,
           v2: { falls: 20, overtakesPerKm: 10, winner: 'rider-0' + (seed % 8) },
-          mind: { falls: 21, overtakesPerKm: 9.5 },
+          mind: { falls: 21, overtakesPerKm: 9.5, quality: { closePasses: seed % 5 }, late: 0 },
         })),
-      ),
+      ],
     }
-    change(saved)
+    change(saved, settings)
     const side = (rows, key) => ({
       fallsPerHeat: round(mean(rows.map((r) => r[key].falls))),
       overtakesPerKm: round(mean(rows.map((r) => r[key].overtakesPerKm))),
     })
-    const report = saved.baseline.map((rows, i) => ({
-      course: courses[i],
+    const report = saved.baseline.map((rows) => ({
+      course: settings.courses,
       v2: side(rows, 'v2'),
       mind: side(rows, 'mind'),
     }))
@@ -96,15 +101,27 @@ const run = (dir, ...args) =>
   spawnSync(process.execPath, [script, dir, '--ledger', join(dir, 'ledger.json'), ...args], {
     encoding: 'utf8',
   })
-const refused = (dir, message) => {
-  const { status, stdout, stderr } = run(dir)
+const refused = (dir, message, ...args) => {
+  const { status, stdout, stderr } = run(dir, ...args)
   assert.equal(status, 2, stdout + stderr)
   assert.match(stderr, /^No verdict: /)
   assert.match(stderr, message)
   assert.equal(stdout, '')
 }
+// The last --ledger given counts.
+const ledgerOf = (dir) => ['--ledger', join(dir, 'ledger.json')]
 // Edits one cell by name.
 const at = (name, edit) => ({ change: (cell) => cell.name === name && edit(cell) })
+// Gives the mind other values on every seed of the held-out cells named "rules fps course".
+const minds = (values) => (cell, settings) => {
+  const value = values[`${settings.rules} ${settings.fps} ${settings.courses}`]
+  if (value && settings['seed-start'] !== '1')
+    for (const row of cell.baseline[0]) Object.assign(row.mind, value)
+}
+// The same for the unpaced race and the 60 fps race, which is the same race.
+const unpaced = (rules, course, value) =>
+  Object.fromEntries(['unpaced', 60].map((fps) => [`${rules} ${fps} ${course}`, value]))
+const fell = { falls: 21.2 }
 
 test('a mind exactly at both marks passes every cell, over the held-out blocks alone', (t) => {
   // The tuning block would fail both marks if it were counted.
@@ -118,20 +135,22 @@ test('a mind exactly at both marks passes every cell, over the held-out blocks a
   })
   const text = run(dir)
   assert.equal(text.status, 0, text.stderr)
-  assert.match(text.stdout, /PASS: all 36 checks/)
+  assert.match(text.stdout, /^PASS: all 40 checks/m)
   assert.match(text.stdout, /held-out seeds 940001-940400/)
   const result = JSON.parse(run(dir, '--json').stdout)
   assert.equal(result.pass, true)
   assert.deepEqual(result.gaps, [])
-  assert.equal(result.cells.length, 18)
+  assert.deepEqual([result.missed, result.next, result.second], [[], null, null])
+  assert.equal(result.decidedBy, 'the first block')
+  assert.equal(result.cells.length, 20)
   for (const cell of result.cells) {
     assert.equal(cell.seeds, 400)
     assert.equal(cell.falls.ratio, 1.05)
     assert.equal(cell.overtakes.ratio, 0.95)
   }
   const markdown = run(dir, '--markdown').stdout
-  assert.match(markdown, /\| 3 \| 60 fps \| rising-wolf \| 400 \| 20\.000 \| 21\.000 \| 1\.0500 \|/)
-  assert.match(markdown, /\*\*PASS: all 36 checks meet their mark\.\*\*$/m)
+  assert.match(markdown, /\| 3 \| 30 fps \| rising-wolf \| 400 \| 20\.000 \| 21\.000 \| 1\.0500 \|/)
+  assert.match(markdown, /\*\*PASS: all 40 checks meet their mark\.\*\*$/m)
 })
 
 test('split arms and what they saved change nothing in the verdict', (t) => {
@@ -159,16 +178,16 @@ test('one cell a hair past either mark fails the verdict and shows why', (t) => 
     const dir = results(t, {
       plan: full,
       ledger: fullLedger,
-      ...at('demo-r3-60-940101-off', (cell) => (cell.baseline[1][0].mind[field] = value)),
+      ...at('demo-r3-30-rising-wolf-940101-off', (cell) => (cell.baseline[0][0].mind[field] = value)),
     })
     const text = run(dir)
     assert.equal(text.status, 1, text.stderr)
-    assert.match(text.stdout, /MISS: 1 of 36 checks/)
+    assert.match(text.stdout, /^MISS: 1 of 40 checks/m)
     assert.ok(text.stdout.includes(shown), text.stdout)
     const missed = JSON.parse(run(dir, '--json').stdout).cells.filter((cell) => !cell[mark].pass)
     assert.deepEqual(
       missed.map(({ rules, fps, course }) => [rules, fps, course]),
-      [[3, 60, 'rising-wolf']],
+      [[3, 30, 'rising-wolf']],
     )
   }
 })
@@ -190,8 +209,9 @@ test('a plan short of the full shape gives its ratios and no verdict', (t) => {
     assert.equal(run(dir, '--markdown').status, 2)
   }
   short({ rules: [3] }, 'rules 2.')
-  short({ fps: ['unpaced', 60] }, '30 fps.')
-  short({ courses: COMPARISON_COURSES.slice(0, 2) }, COMPARISON_COURSES[2] + '.')
+  short({ fps: ['unpaced'], blocks: full.blocks.map(({ fps, ...block }) => block) }, '30 fps, 60 fps on 100')
+  for (const course of COMPARISON_COURSES)
+    short({ courses: COMPARISON_COURSES.filter((c) => c !== course) }, `need ${course}.`)
   short({ flags: { riders: 4 } }, 'riders 8 (this plan sets 4)')
   short({ flags: { map: 'off' } }, 'map on (this plan sets off)')
   short({ flags: { senses: 'off' } }, 'senses on (this plan sets off)')
@@ -205,8 +225,14 @@ test('a plan short of the full shape gives its ratios and no verdict', (t) => {
   ])
   // Everything it lacks is named at once.
   short(
-    { rules: [2], fps: [60], courses: ['logan-pass'], flags: { map: 'off', riders: 2 } },
-    'rules 3, unpaced',
+    {
+      rules: [2],
+      fps: [60],
+      blocks: full.blocks.map(({ fps, ...block }) => block),
+      courses: ['logan-pass'],
+      flags: { map: 'off', riders: 2 },
+    },
+    'rules 3, unpaced, 30 fps, rising-wolf',
   )
 })
 
@@ -225,7 +251,7 @@ test('a setting the plan leaves out must have raced at its default', (t) => {
     refused(
       results(
         t,
-        at('demo-r2-60-940001-off', (cell) => (cell.settings[key] = value)),
+        at('demo-r2-30-logan-pass-940001-off', (cell) => (cell.settings[key] = value)),
       ),
       new RegExp(`raced --${key} `),
     )
@@ -243,26 +269,30 @@ test('the ratio is of the means over seeds, not the mean of the ratios', () => {
 
 test('incomplete results carry no verdict', (t) => {
   const missing = results(t)
-  rmSync(join(missing, 'demo-r2-60-940003-off'), { recursive: true })
-  refused(missing, /cells are missing: demo-r2-60-940003-off/)
+  rmSync(join(missing, 'demo-r2-30-logan-pass-940003-off'), { recursive: true })
+  refused(missing, /cells are missing: demo-r2-30-logan-pass-940003-off/)
 
   const short = results(
     t,
-    at('demo-r2-60-940003-off', (cell) => cell.baseline.forEach((rows) => rows.pop())),
+    at('demo-r2-30-logan-pass-940003-off', (cell) => cell.baseline.forEach((rows) => rows.pop())),
   )
-  refused(short, /rules 2, 60 fps, logan-pass is missing seed 940004/)
+  refused(short, /rules 2, 30 fps, logan-pass is missing seed 940004/)
   // The plan itself covers less than the range it registered.
   const blocks = [plan.blocks[0], plan.blocks[1], { ...plan.blocks[2], seeds: 1 }]
   refused(results(t, { plan: { ...plan, blocks } }), /no block covers seeds 940004-940004/)
 
   const twice = results(
     t,
-    at('demo-r3-unpaced-940003-off', (cell) => cell.baseline.forEach((rows) => (rows[1].seed = 940003))),
+    at('demo-r3-unpaced-logan-pass-940003-off', (cell) =>
+      cell.baseline.forEach((rows) => (rows[1].seed = 940003)),
+    ),
   )
   refused(twice, /has seed 940003 twice/)
   const outside = results(
     t,
-    at('demo-r3-unpaced-940003-off', (cell) => cell.baseline.forEach((rows) => (rows[1].seed = 940005))),
+    at('demo-r3-unpaced-logan-pass-940003-off', (cell) =>
+      cell.baseline.forEach((rows) => (rows[1].seed = 940005)),
+    ),
   )
   refused(outside, /seed 940005, which is outside/)
   refused(results(t, { ledger: [] }), /record block 940001-940002/)
@@ -270,12 +300,17 @@ test('incomplete results carry no verdict', (t) => {
 })
 
 test('results that do not belong together carry no verdict', (t) => {
-  const name = 'demo-r2-60-940001-off'
+  const name = 'demo-r2-30-rising-wolf-940001-off'
   const changed = (edit) => results(t, at(name, edit))
   refused(
     changed((cell) => (cell.measure.commit = 'b'.repeat(40))),
     /raced commit b+/,
   )
+  refused(
+    changed((cell) => (cell.measure.code = 'd'.repeat(64))),
+    /raced different code/,
+  )
+  refused(results(t, { change: (cell) => delete cell.measure.code }), /does not have the key of its code/)
   refused(
     changed((cell) => (cell.measure.plan.id = 'other')),
     /plan other/,
@@ -285,29 +320,254 @@ test('results that do not belong together carry no verdict', (t) => {
     /different plans/,
   )
   refused(
-    changed((cell) => (cell.baseline[1][0].v2.winner = 'rider-09')),
-    /control differs between rules 2, unpaced, rising-wolf and rules 2, 60 fps, rising-wolf on seed 940001/,
+    changed((cell) => (cell.baseline[0][0].v2.winner = 'rider-09')),
+    /control differs between rules 2, unpaced, rising-wolf and rules 2, 30 fps, rising-wolf on seed 940001/,
   )
   refused(
-    changed((cell) => cell.baseline.pop()),
-    /did not report the plan's courses/,
+    changed((cell) => cell.baseline.push(cell.baseline[0])),
+    /did not report rising-wolf and it alone/,
   )
 
   const renamed = results(t)
-  renameSync(join(renamed, 'demo-r2-60-1-off'), join(renamed, 'copy'))
+  renameSync(join(renamed, 'demo-r2-30-logan-pass-1-off'), join(renamed, 'copy'))
   refused(renamed, /folder copy is not the cell/)
   const mixed = results(t)
   writeFileSync(
     join(mixed, name, 'baseline.json'),
     JSON.stringify({
-      baseline: courses.map(() =>
+      baseline: [
         [940001, 940002].map((seed) => ({
           seed,
           v2: { falls: 20, overtakesPerKm: 10, winner: 'rider-0' + (seed % 8) },
           mind: { falls: 1, overtakesPerKm: 30 },
         })),
-      ),
+      ],
     }),
   )
   refused(mixed, /reports another fallsPerHeat for the mind/)
+})
+
+test('the 60 fps cells must equal the unpaced ones on every seed, in every saved field', (t) => {
+  const one = (options) => results(t, { plan: full, ledger: fullLedger, ...options })
+  const text = run(one({})).stdout
+  assert.match(text, /60 fps cells equal the unpaced cells on 100 seeds.* all 10 pairs/)
+  assert.equal(text.match(/60 fps/g).length, 1)
+
+  // A field no mark reads, a nested one, and one of the control, each on one seed.
+  const name = 'demo-r3-60-garden-wall-940001-off'
+  for (const [side, edit] of [
+    ['mind', (row) => (row.mind.late = 1)],
+    ['mind', (row) => (row.mind.quality.closePasses = 9)],
+    ['control', (row) => (row.v2.winner = 'rider-09')],
+  ])
+    refused(
+      one(at(name, (cell) => edit(cell.baseline[0][41]))),
+      new RegExp(
+        `the 60 fps race is not the unpaced race: the ${side} differs on rules 3, garden-wall, seed 940042\\. ` +
+          'The 60 fps cells must then be raced on all 400 seeds and judged like the others',
+      ),
+    )
+  // Its place in the plan is checked too.
+  const late = { ...full, blocks: full.blocks.map(({ fps, ...block }) => block) }
+  const { status, stdout } = run(one({ plan: late }))
+  assert.equal(status, 2)
+  assert.match(stdout, /60 fps on 100 held-out seeds of logan-pass \(this plan has 0\)/)
+})
+
+test('a course outside the comparison set is reported and never judged', (t) => {
+  const [first, ...rest] = full.blocks.slice(1)
+  const wide = {
+    ...full,
+    blocks: [{ ...first, courses: [...COMPARISON_COURSES, 'iceberg-lake', 'bowman-lake'] }, ...rest],
+  }
+  const one = (values, more = () => {}) =>
+    results(t, {
+      plan: wide,
+      ledger: fullLedger,
+      change: (cell, settings) => (minds(values)(cell, settings), more(cell, settings)),
+    })
+  const bad = { falls: 40, overtakesPerKm: 1 }
+  const missing = one({ ...unpaced(2, 'iceberg-lake', bad), '3 30 iceberg-lake': bad })
+  const { status, stdout } = run(missing)
+  assert.equal(status, 0, stdout)
+  assert.match(stdout, /^PASS: all 40 checks/m)
+  const [judged, reported] = stdout.split('Reported, not judged. Falls per heat')
+  assert.doesNotMatch(judged, /iceberg-lake/)
+  assert.match(reported, /2 +unpaced +iceberg-lake +100 +20\.000 +40\.000 +2\.0000 .* outside/)
+  assert.match(reported, /all 14 pairs/)
+  const json = JSON.parse(run(missing, '--json').stdout)
+  assert.deepEqual([json.cells.length, json.reported.length, json.missed], [20, 8, []])
+  assert.match(run(missing, '--markdown').stdout, /\*\*Reported, not judged\. Overtakes per kilometre/)
+
+  // Nor does its 60 fps race, or a control that never fell. Both are said.
+  const odd = run(
+    one({}, (cell, { fps, courses }) => {
+      if (courses === 'iceberg-lake' && fps === '60') cell.baseline[0][3].mind.late = 1
+      if (courses === 'bowman-lake') for (const row of cell.baseline[0]) row.v2.falls = 0
+    }),
+  )
+  assert.equal(odd.status, 0, odd.stderr)
+  assert.match(odd.stdout, /On iceberg-lake, which is not judged, the 60 fps race under rules 2 is not/)
+  assert.match(odd.stdout, /60 fps +iceberg-lake/)
+  assert.match(odd.stdout, /bowman-lake +100 +0\.000 +21\.000 +n\/a +n\/a +no ratio/)
+
+  // A comparison course stays judged, on however few seeds.
+  const demo = { ...plan, courses: ['garden-wall', 'iceberg-lake'] }
+  const small = JSON.parse(run(results(t, { plan: demo }), '--json').stdout)
+  assert.deepEqual(new Set(small.cells.map((c) => c.course)), new Set(['garden-wall']))
+  assert.deepEqual(new Set(small.reported.map((c) => c.course)), new Set(['iceberg-lake']))
+})
+
+const wolf = { course: 'rising-wolf', rules: 2, fps: 'unpaced' }
+const wall = { course: 'garden-wall', rules: 3, fps: 30 }
+const woods = { course: 'numa-woods', rules: 3, fps: 30 }
+const misses = {
+  ...unpaced(2, 'rising-wolf', fell),
+  '3 30 garden-wall': { overtakesPerKm: 9.4 },
+}
+
+test('one or two missed cells may have a second block, and three are a miss outright', (t) => {
+  const one = (values) => results(t, { plan: full, ledger: fullLedger, change: minds(values) })
+  const verdict = (dir) => {
+    const { status, stdout } = run(dir)
+    assert.equal(status, 1, stdout)
+    return stdout.trimEnd().split('\n').at(-1)
+  }
+  const single = one(unpaced(2, 'rising-wolf', { ...fell, overtakesPerKm: 9 }))
+  // Both marks of one cell are one missed cell.
+  assert.equal(
+    verdict(single),
+    'MISS: 2 of 40 checks miss their mark, in 1 of 20 cells: rules 2, unpaced, rising-wolf. Decision 14 ' +
+      'allows one second block of 400 fresh seeds for exactly these cells. Its plan has "second": ' +
+      JSON.stringify({ of: 'demo', cells: [wolf] }),
+  )
+  const two = one(misses)
+  assert.match(verdict(two), /in 2 of 20 cells: .* Decision 14 allows one second block/)
+  assert.deepEqual(JSON.parse(run(two, '--json').stdout).next, { of: 'demo', cells: [wolf, wall] })
+  const three = one({ ...misses, '3 30 numa-woods': fell })
+  assert.match(verdict(three), /^MISS outright: 3 of 40 checks .* in 3 of 20 cells: .* so none applies\.$/)
+  assert.equal(JSON.parse(run(three, '--json').stdout).next, null)
+})
+
+const secondPlan = (cells, changes) => ({
+  id: 'demo-second',
+  second: { of: 'demo', cells },
+  blocks: [1, 2, 3, 4].map((i) => ({ label: 'second-' + i, start: 949901 + 100 * i })),
+  seeds: 100,
+  ...changes,
+})
+const bothRanges = [...fullLedger, { ...fullLedger[0], start: 950001, plan: 'demo-second', secondOf: 'demo' }]
+// The first run and its second block, judged together.
+function pair(t, { values = misses, cells = [wolf, wall], again = {}, change, ...changes } = {}) {
+  const first = results(t, { plan: full, ledger: bothRanges, change: minds(values) })
+  const second = results(t, {
+    plan: secondPlan(cells, changes),
+    ledger: bothRanges,
+    change: (cell, settings) => {
+      cell.measure.commit = 'b'.repeat(40)
+      minds(again)(cell, settings)
+      change?.(cell, settings)
+    },
+  })
+  return [first, '--second', second]
+}
+
+test('a second block settles the missed cells on all 800 seeds', (t) => {
+  // The first 400 seeds have 21.2 falls and 9.4 overtakes, so these bring both exactly to their mark.
+  const level = { '2 unpaced rising-wolf': { falls: 20.8 }, '3 30 garden-wall': { overtakesPerKm: 9.6 } }
+  const good = pair(t, { again: level })
+  const { status, stdout, stderr } = run(...good)
+  assert.equal(status, 0, stdout + stderr)
+  assert.match(stdout, /^PASS under decision 14: the 18 cells that passed on the first block stand/m)
+  assert.match(stdout, /Second block: plan demo-second, commit b{40}, the same code, .*950001-950400/)
+  assert.match(
+    stdout,
+    /rising-wolf +Falls per heat, at most 1\.05 +1\.0600 \(21\.200 \/ 20\.000\) +1\.0400 \(20\.800 \/ 20\.000\) +1\.0500 \(21\.000 \/ 20\.000\) .* pass/,
+  )
+  assert.match(run(...good, '--markdown').stdout, /\| first 400 \| second 400 \| all 800 \|/)
+  const json = JSON.parse(run(...good, '--json').stdout)
+  assert.deepEqual([json.pass, json.next, json.second.missed], [true, null, []])
+  assert.match(json.decidedBy, /decision 14/)
+  for (const cell of json.second.cells)
+    assert.deepEqual([cell.first.seeds, cell.second.seeds, cell.pooled.seeds], [400, 400, 800])
+
+  // A hair either way, for each mark. The other mark of a cell counts on the 800 as well.
+  for (const [cell, value, pass] of [
+    ['2 unpaced rising-wolf', { falls: 20.79999 }, true],
+    ['2 unpaced rising-wolf', { falls: 20.80001 }, false],
+    ['3 30 garden-wall', { overtakesPerKm: 9.60001 }, true],
+    ['3 30 garden-wall', { overtakesPerKm: 9.59999 }, false],
+    ['2 unpaced rising-wolf', { falls: 20, overtakesPerKm: 9.49999 }, false],
+  ]) {
+    const { status, stdout } = run(...pair(t, { again: { ...level, [cell]: value } }))
+    assert.equal(status, pass ? 0 : 1, stdout)
+    const verdict = stdout.trimEnd().split('\n').at(-1)
+    if (pass) assert.match(verdict, /^PASS under decision 14/)
+    else {
+      const [rules, , course] = cell.split(' ')
+      assert.match(verdict, new RegExp(`^MISS under decision 14: .*rules ${rules}, .*${course} still misses`))
+      assert.match(verdict, /There is no third block/)
+    }
+  }
+})
+
+test('a second block counts only as the one decision 14 allows', (t) => {
+  const no = (options, message) => {
+    const [first, ...rest] = pair(t, options)
+    refused(first, message, ...rest)
+  }
+  no({ values: {} }, /no cell of plan demo missed/)
+  no({ values: { ...misses, '3 30 numa-woods': fell } }, /3 cells of plan demo missed, .* miss outright/)
+  no({ cells: [wolf, woods] }, /raced rules 3, 30 fps, numa-woods, which did not miss in plan demo/)
+  no({ cells: [wolf] }, /left out rules 3, 30 fps, garden-wall, which missed/)
+  no({ cells: [wolf, wall, woods] }, /second\.cells must list 1 to 2 cells/)
+  no(
+    { change: (cell) => (cell.measure.code = 'd'.repeat(64)) },
+    /raced different code: demo at a+ has key c+/,
+  )
+  no({ flags: { learning: 'on' } }, /plan demo raced --learning off and plan demo-second on/)
+  no({ flags: { difficulty: 'none' } }, /raced --difficulty normal and plan demo-second none/)
+
+  const name = 'demo-second-r2-unpaced-rising-wolf-950101-off'
+  no(
+    at(name, (cell) => cell.baseline[0].pop()),
+    /rules 2, unpaced, rising-wolf is missing seed 950200/,
+  )
+  no(
+    at(name, (cell) => (cell.baseline[0][5].seed = 950101)),
+    /has seed 950101 twice/,
+  )
+  const [first, , second] = pair(t)
+  const refusedPair = (message, ...args) => refused(args[0], message, ...args.slice(1))
+  refusedPair(/--second is given once/, first, '--second', second, '--second', second)
+  refusedPair(/plan demo-second is the second block of plan demo: give that/, second)
+  refusedPair(/plan demo-second is the second block of plan demo: give that/, second, '--second', second)
+  refusedPair(/plan demo is not a second block/, first, '--second', first)
+  rmSync(join(second, name), { recursive: true })
+  refusedPair(new RegExp('cells are missing: ' + name), first, '--second', second)
+
+  // The control may not depend on the pacing in the second block either.
+  no(
+    {
+      values: { ...unpaced(3, 'garden-wall', fell), '3 30 garden-wall': fell },
+      cells: [wall, { ...wall, fps: 'unpaced' }],
+      ...at('demo-second-r3-30-garden-wall-950001-off', (cell) => (cell.baseline[0][0].v2.winner = 'x')),
+    },
+    /control differs between rules 3, .* garden-wall on seed 950001/,
+  )
+
+  // A second block of another plan, and of a plan without the full shape.
+  const other = [{ ...fullLedger[0], start: 960001, plan: 'other' }]
+  const strange = results(t, {
+    plan: secondPlan([wolf], { second: { of: 'other', cells: [wolf] } }),
+    ledger: [...fullLedger, ...other, { ...bothRanges[1], secondOf: 'other' }],
+  })
+  refusedPair(/second block of another plan than demo/, first, '--second', strange, ...ledgerOf(strange))
+  const short = results(t, {
+    plan: { ...full, rules: [2] },
+    ledger: bothRanges,
+    change: minds(misses),
+  })
+  const [, , again] = pair(t, { cells: [wolf] })
+  refusedPair(/plan demo gives no verdict, as it lacks rules 3/, short, '--second', again)
 })
