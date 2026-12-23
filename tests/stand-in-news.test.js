@@ -1,6 +1,10 @@
 // News of struck trees told from rider to rider (#430, work 4): the audience rules, the delay and the
 // chain over the stand-in's store, and that a heat under a rule repeats and changes nothing without news.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import test from 'node:test'
 import { comparisonArms } from '../scripts/relate/comparison-plan.mjs'
 import { heatSetup } from '../scripts/relate/heat-runner.mjs'
@@ -370,4 +374,62 @@ test('without a strike on the piste every rule races the same heat', async () =>
   assert.equal(sight.news.strikes, 0)
   for (const name of ['news-now', 'news-mixed-chain'])
     assert.deepEqual(await race('logan-pass', 1, name), sight)
+})
+
+test('the report reads saved cells, pools the rulesets and joins cells raced apart', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'news-report-'))
+  t.after(() => rmSync(dir, { recursive: true }))
+  const none = {
+    turns: 0,
+    rows: 0,
+    links: 0,
+    delivered: 0,
+    wasted: 0,
+    chains: {},
+    lateStarts: 0,
+    lateRecords: 0,
+  }
+  const costs = { ...none, most: { rows: 0, links: 0, delivered: 0 } }
+  const heat = (falls) => ({
+    ...{
+      falls,
+      treeFalls: falls,
+      repeatTreeFalls: 0,
+      overtakesPerKm: 40,
+      finishTime: 90,
+      winnerTime: 85,
+      turns: 9,
+    },
+    news: {
+      strikes: 1,
+      repeats: [],
+      shortcutRepeats: 0,
+      passages: [],
+      costs,
+      fourPasses: 0,
+      fourPassesNeutral: 0,
+    },
+  })
+  const cell = (rules, first, arms) => {
+    const at = join(dir, `${rules}-${first}-${Object.keys(arms)[0]}`)
+    mkdirSync(at)
+    const settings = { rules, fps: '30' }
+    writeFileSync(join(at, 'report.json'), JSON.stringify({ settings, report: [{ course: 'rising-wolf' }] }))
+    const rows = [0, 1].map((i) => ({
+      seed: first + i,
+      v2: { ...heat(10), news: undefined },
+      ...Object.fromEntries(Object.entries(arms).map(([name, falls]) => [name, heat(falls + i)])),
+    }))
+    writeFileSync(join(at, 'baseline.json'), JSON.stringify({ baseline: [rows] }))
+  }
+  for (const first of [1, 51]) {
+    cell('2', first, { 'news-sight': 8, 'news-all': 5 })
+    cell('3', first, { 'news-sight': 8, 'news-all': 7 })
+    for (const rules of ['2', '3']) cell(rules, first, { 'news-all-d0': 4 })
+  }
+  const said = execFileSync(process.execPath, ['scripts/relate/news-report.mjs', dir], { encoding: 'utf8' })
+  const pooled = said.slice(said.indexOf('rulesets pooled'), said.indexOf('Against news-sight, rules 2'))
+  assert.match(pooled, /\| news-all \| -2\.00 \[-2\.00, -2\.00\]/)
+  assert.match(pooled, /news-all-d0 minus news-all \| the variant \| -2\.00/)
+  assert.match(said, /rules 2: 4 seeds, rules 3: 4 seeds/)
 })
