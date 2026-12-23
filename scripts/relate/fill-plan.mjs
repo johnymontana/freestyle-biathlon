@@ -1,6 +1,8 @@
 // Writes the plan of a held-out run and its ledger entry, in the shape that is registered in #430.
 //   node scripts/relate/fill-plan.mjs first <plan id> --start SEED --date YYYY-MM-DD
 //     [--after <plan id> --reason "why that first block has no verdict"]
+//   node scripts/relate/fill-plan.mjs rehearsal <plan id> --start SEED --date YYYY-MM-DD
+//     the same shape on ten seeds, which judges nothing
 //   node scripts/relate/fill-plan.mjs second <plan id> --of <plan id> --start SEED --date YYYY-MM-DD
 //     --cell course:rules:fps [--cell course:rules:fps]
 //   node scripts/relate/fill-plan.mjs sixty <plan id> --of <plan id>
@@ -13,7 +15,7 @@ import { parseArgs } from 'node:util'
 import { format, resolveConfig } from 'prettier'
 import { lines } from '../../src/geo.js'
 import { LEDGER, PLAN, codeKeys } from './code-key.mjs'
-import { COMPARISON_COURSES, REPORTED_ARM, checkPlan } from './measure-plan.mjs'
+import { COMPARISON_COURSES, REHEARSAL, REPORTED_ARM, checkPlan } from './measure-plan.mjs'
 
 const four = (label, start) =>
   [0, 1, 2, 3].map((i) => ({ label: `${label}-${i + 1}`, start: start + 100 * i }))
@@ -54,6 +56,31 @@ export function fillPlan(kind, { id, of, start, date, cells, after, reason, keys
       },
     }
   }
+  if (kind === 'rehearsal') {
+    const { plan } = fillPlan('first', { id, start, date, keys })
+    let next = start
+    // As many blocks as the real run has, so that the matrix is as large.
+    const blocks = [REHEARSAL.check, 3, 2, 2].map((seeds, i) => {
+      const block = { ...plan.blocks[i], label: 'rehearsal-' + (i + 1), start: next, seeds }
+      next += seeds
+      return block
+    })
+    return {
+      plan: {
+        ...plan,
+        rehearsal: true,
+        purpose: 'Rehearses the run of the marks on ten seeds. Judges nothing.',
+        blocks,
+      },
+      entry: {
+        ...entry,
+        seeds: REHEARSAL.marks,
+        measured: 'A rehearsal of the run of the marks on ten seeds, which judges nothing',
+        rehearsal: true,
+        ...keys,
+      },
+    }
+  }
   if (kind === 'second')
     return {
       plan: {
@@ -70,7 +97,7 @@ export function fillPlan(kind, { id, of, start, date, cells, after, reason, keys
         secondOf: of,
       },
     }
-  if (kind !== 'sixty') throw new Error('the kind of plan is first, second or sixty')
+  if (kind !== 'sixty') throw new Error('the kind of plan is first, rehearsal, second or sixty')
   const first = ledger.find((e) => e.plan === of)
   if (!first) throw new Error(`${LEDGER} has no entry for plan ${of}`)
   return {
@@ -102,7 +129,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       },
     })
     const [kind, id, ...rest] = positionals
-    if (!id || rest.length) throw new Error('give the kind of plan, first, second or sixty, and its id')
+    if (!id || rest.length)
+      throw new Error('give the kind of plan, first, rehearsal, second or sixty, and its id')
     const keys = codeKeys(process.cwd())
     const ledger = JSON.parse(readFileSync(LEDGER, 'utf8'))
     const { cell, start, ...given } = values

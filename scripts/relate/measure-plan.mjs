@@ -41,6 +41,9 @@ export const MARK_SEEDS = 400
 // for it. The same seeds race every course and the arm without tree learning, which are reported.
 const JUDGED_FPS = ['unpaced', 30]
 const CHECK_SEEDS = 100
+// A rehearsal races the whole registered shape on this many seeds, the first few of them in place of the
+// first hundred. It tries the chain from the gate to marks.mjs and judges nothing.
+export const REHEARSAL = { marks: 10, check: 3 }
 // The mind without tree learning. marks.mjs never judges it.
 export const REPORTED_ARM = 'trunks'
 // A cell that misses may be raced on one more registered block and judged on both together, for at most
@@ -66,7 +69,10 @@ const FLAGS = {
   riders: [2, 3, 4, 5, 6, 7, 8],
   senses: ['on', 'off'],
 }
-const KEYS = ['id', 'purpose', 'blocks', 'seeds', 'rules', 'fps', 'courses', 'ablate', 'split', 'flags']
+const KEYS = [
+  ...['id', 'purpose', 'blocks', 'seeds', 'rules', 'fps', 'courses', 'ablate', 'split', 'flags'],
+  'rehearsal',
+]
 // A plan for a second block races the cells it lists, so it has no rulesets, pacings, courses or arms.
 const SECOND_KEYS = ['id', 'purpose', 'blocks', 'seeds', 'flags', 'second']
 // Nor has the plan that races 60 fps on every seed of a block, once a heat of it was not the unpaced one.
@@ -107,7 +113,10 @@ export const planBlocks = ({ blocks, seeds, ablate = [], fps, courses }) =>
   blocks.map((block) => ({ seeds, ablate, fps, courses, ...block }))
 export const heldOutBlocks = (plan) => planBlocks(plan).filter((block) => block.label !== 'tuning')
 
-const ENTRY = ['start', 'seeds', 'date', 'plan', 'measured', 'secondOf', 'code', 'race', 'after', 'reason']
+const ENTRY = [
+  ...['start', 'seeds', 'date', 'plan', 'measured', 'secondOf', 'code', 'race', 'after', 'reason'],
+  'rehearsal',
+]
 // The least there must be to say about why a first block was raced again.
 const REASON = 20
 
@@ -126,6 +135,11 @@ export function checkLedger(ledger) {
     need(
       entry.secondOf === undefined || isName(entry.secondOf),
       `held-out block ${span(entry)}: secondOf must be the id of the first plan`,
+    )
+    need(
+      entry.rehearsal === undefined ||
+        (entry.rehearsal === true && entry.seeds === REHEARSAL.marks && entry.secondOf === undefined),
+      `held-out block ${span(entry)}: a rehearsal has "rehearsal": true and ${REHEARSAL.marks} seeds, and settles no other plan`,
     )
     // Which code a block that can carry a verdict was registered for.
     const { code, race, after, reason } = entry
@@ -194,6 +208,16 @@ export function otherFirsts(own, entries, { starting = false, precedes = () => f
     )
   }
   return blocks
+}
+
+// The rehearsals on the racing code of a first block, one line each. They judge nothing and bar nothing, but
+// their seeds were raced before it. Without a key in its entry, a rehearsal counts as one on this code.
+export function tellRehearsals(own, entries) {
+  const known = entries.filter((e) => e.rehearsal === true && (!isKey(e.race) || e.race === own.race))
+  return [...Map.groupBy(known, span).values()].map(([{ plan, start, seeds, race }]) => {
+    const line = `Rehearsal: plan ${plan}, seeds ${start} to ${start + seeds - 1}`
+    return isKey(race) ? line : line + ', its code not recorded'
+  })
 }
 
 // Those blocks in words, the ones on the same racing code first. The reasons are quoted word for word.
@@ -363,6 +387,7 @@ export function checkPlan(plan, ledger) {
     // after the block is spent.
     if (ablate.length) comparisonArms({ ablate: ablate.join(','), learning, map, mind: RACED.mind })
   }
+  need(plan.rehearsal === undefined || plan.rehearsal === true, 'rehearsal must be true or left out')
   if (!follows) {
     choices(plan.rules, RULES, 'rules')
     checkRace(plan)
@@ -398,6 +423,10 @@ export function checkPlan(plan, ledger) {
     const of = ledger.find((entry) => entry.plan === plan.id && entry.secondOf !== undefined)?.secondOf
     need(of === undefined, `${LEDGER} has plan ${plan.id} as the second block of ${of}, so it needs "second"`)
   }
+  need(
+    Boolean(plan.rehearsal) === ledger.some((entry) => entry.plan === plan.id && entry.rehearsal === true),
+    `plan ${plan.id} and its entry in ${LEDGER} must both say "rehearsal": true, or neither`,
+  )
   checkRanges(ownerOf(plan), heldOutBlocks(plan), ledger)
   const cells = planCells(plan).length
   need(cells <= CELLS, `the plan has ${cells} cells, and GitHub starts at most ${CELLS} jobs from one matrix`)
@@ -451,12 +480,13 @@ export function planCells(plan) {
 
 // What a plan lacks of the shape the outcome marks are judged on. marks.mjs gives a verdict only when
 // this is empty.
-export function marksGaps(plan, ledger) {
+// `marks` and `check` are smaller for a rehearsal, whose plan must have the same shape on fewer seeds.
+export function marksGaps(plan, ledger, { marks = MARK_SEEDS, check = CHECK_SEEDS } = {}) {
   const gaps = []
   const blocks = heldOutBlocks(plan)
   const count = (list) => list.reduce((n, block) => n + block.seeds, 0)
   const seeds = count(blocks)
-  if (seeds !== MARK_SEEDS) gaps.push(`${MARK_SEEDS} held-out seeds (this plan has ${seeds})`)
+  if (seeds !== marks) gaps.push(`${marks} held-out seeds (this plan has ${seeds})`)
   const ranges = ledger.filter((entry) => entry.plan === plan.id)
   if (ranges.length !== 1) gaps.push(`one registered range (this plan has ${ranges.length})`)
   for (const rules of RULES) if (!plan.rules.includes(rules)) gaps.push('rules ' + rules)
@@ -472,28 +502,28 @@ export function marksGaps(plan, ledger) {
   // The rest of the registered shape is raced on the first seeds of the range, and on no others in their
   // place: which seeds these are was said before any was raced.
   const start = Math.min(...(ranges.length ? ranges : blocks).map((r) => r.start))
-  const first = { start, seeds: CHECK_SEEDS }
+  const first = { start, seeds: check }
   const early = blocks.filter((block) => overlap(block, first))
   // How many of the first seeds are in blocks that `has` holds for.
   const covered = (has) =>
     early
       .filter(has)
-      .reduce((n, b) => n + Math.min(b.start + b.seeds, start + CHECK_SEEDS) - Math.max(b.start, start), 0)
-  const on = `on the first ${CHECK_SEEDS} held-out seeds`
+      .reduce((n, b) => n + Math.min(b.start + b.seeds, start + check) - Math.max(b.start, start), 0)
+  const on = `on the first ${check} held-out seeds`
   for (const course of COMPARISON_COURSES) {
     // A course that no block races is named above.
     if (!blocks.some((block) => block.courses.includes(course))) continue
     const checked = covered((block) => block.courses.includes(course) && block.fps.includes(60))
-    if (checked < CHECK_SEEDS) gaps.push(`60 fps ${on} of ${course} (this plan has ${checked} of them)`)
+    if (checked < check) gaps.push(`60 fps ${on} of ${course} (this plan has ${checked} of them)`)
   }
   const others = COURSES.filter((course) => !COMPARISON_COURSES.includes(course))
   const missing = others.filter(
     (course) =>
       covered((block) => block.courses.includes(course) && FPS.every((fps) => block.fps.includes(fps))) <
-      CHECK_SEEDS,
+      check,
   )
   if (missing.length) gaps.push(`the reported courses at all three pacings ${on}: ${missing.join(' and ')}`)
-  if (covered((block) => block.ablate.includes(REPORTED_ARM)) < CHECK_SEEDS)
+  if (covered((block) => block.ablate.includes(REPORTED_ARM)) < check)
     gaps.push(`the arm ${REPORTED_ARM} ${on}`)
   for (const [name, value] of Object.entries(plan.flags ?? {}))
     if (value !== DEFAULTS[name]) gaps.push(`${name} ${DEFAULTS[name]} (this plan sets ${value})`)
@@ -652,6 +682,13 @@ export function pushedPlan({ before, head, base, others, repo }) {
         `marks.mjs judges, and it lacks ${gaps.join(', ')}`,
     )
   }
+  if (plan.rehearsal) {
+    const gaps = marksGaps(plan, ledger, REHEARSAL)
+    need(
+      !gaps.length,
+      `plan ${plan.id} rehearses another shape than the registered one: it lacks ${gaps.join(', ')}`,
+    )
+  }
   // The keys in the ledger are worked out before this commit, so no code may slip in with it.
   const also = repo.changed(head).filter((path) => ![PLAN, LEDGER].includes(path))
   need(
@@ -660,8 +697,10 @@ export function pushedPlan({ before, head, base, others, repo }) {
   )
   const keys = repo.keys(head)
   const range = entryOf(plan, ledger)
+  // A rehearsal needs no keys. When it names them, a later first block is told what code it was on.
+  const named = range ?? ledger.find((entry) => entry.plan === plan.id && entry.rehearsal && entry.code)
   need(
-    !range || (range.code === keys.code && range.race === keys.race),
+    !named || (named.code === keys.code && named.race === keys.race),
     `the ledger entry of plan ${plan.id} is for other code than this commit holds. Its keys are ` +
       `"code": "${keys.code}", "race": "${keys.race}"`,
   )
@@ -673,8 +712,9 @@ export function pushedPlan({ before, head, base, others, repo }) {
   // Those of this push too, as marks.mjs will find them in the ledger.
   const entries = [...used, ...now, ...ledger]
   const firsts = range && !of && !plan.sixty ? otherFirsts(range, entries, { starting: true }) : []
+  const rehearsals = range && !of && !plan.sixty ? tellRehearsals(range, entries) : []
   const why = 'the plan changed in the last commit of this push'
-  return { run: true, why, plan, ledger, entries, keys, firsts }
+  return { run: true, why, plan, ledger, entries, keys, firsts, rehearsals }
 }
 
 // What history says of the ledger, for marks.mjs, which judges from a checkout: every entry that any version
@@ -932,8 +972,10 @@ export const github =
     }
   }
 
-function show({ run, why, plan, ledger, keys, firsts = [] }, commit) {
-  if (run) for (const line of tellFirsts(entryOf(plan, ledger) ?? {}, firsts)) console.log(plain(line))
+function show({ run, why, plan, ledger, keys, firsts = [], rehearsals = [] }, commit) {
+  if (run)
+    for (const line of [...tellFirsts(entryOf(plan, ledger) ?? {}, firsts), ...rehearsals])
+      console.log(plain(line))
   console.log(plain(`${run ? 'Comparison' : 'No comparison'}: ${why}.`))
   if (!run) return
   console.log('commit ' + commit)
@@ -948,6 +990,7 @@ function show({ run, why, plan, ledger, keys, firsts = [] }, commit) {
       return
     }
   const gaps = heldOutBlocks(plan).length ? marksGaps(plan, ledger) : []
+  if (plan.rehearsal) console.log('This is a rehearsal, which judges nothing.')
   if (gaps.length) console.log('marks.mjs will give no verdict on this plan. It lacks: ' + gaps.join(', '))
 }
 

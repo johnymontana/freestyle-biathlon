@@ -2,7 +2,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fillPlan } from '../scripts/relate/fill-plan.mjs'
-import { COMPARISON_COURSES, checkPlan, marksGaps, planCells } from '../scripts/relate/measure-plan.mjs'
+import {
+  COMPARISON_COURSES,
+  REHEARSAL,
+  checkPlan,
+  marksGaps,
+  planCells,
+} from '../scripts/relate/measure-plan.mjs'
 
 const keys = { code: 'c'.repeat(64), race: 'e'.repeat(64) }
 const date = '2026-12-23'
@@ -23,6 +29,27 @@ test('the first plan has the registered shape', () => {
   assert.throws(() => checkPlan(plan, [first({ after: 'old' }).entry]), /after and reason stand together/)
 })
 
+test('a rehearsal has the shape of the first plan on ten seeds', () => {
+  const { plan, entry } = fillPlan('rehearsal', { id: 'try', start: 999000001, date, keys })
+  assert.deepEqual(checkPlan(plan, [entry]), plan)
+  assert.deepEqual(marksGaps(plan, [entry], REHEARSAL), [])
+  const shape = (p) => planCells(p).map(({ name }) => name.split('-').slice(1, -2).join('-'))
+  assert.deepEqual(shape(plan), shape(first().plan))
+  assert.deepEqual(
+    [entry.seeds, entry.rehearsal, plan.rehearsal, plan.flags],
+    [10, true, true, { learning: 'off' }],
+  )
+  assert.deepEqual(
+    plan.blocks.map((b) => [b.start, b.seeds]),
+    [
+      [999000001, 3],
+      [999000004, 3],
+      [999000007, 2],
+      [999000009, 2],
+    ],
+  )
+})
+
 test('the second plan and the 60 fps follow-up fit the first', () => {
   const { entry } = first()
   const cells = [
@@ -39,5 +66,5 @@ test('the second plan and the 60 fps follow-up fit the first', () => {
   assert.deepEqual(sixty.plan.flags, { learning: 'off' })
   assert.equal(planCells(checkPlan(sixty.plan, [entry])).length, 8 * COMPARISON_COURSES.length)
   assert.throws(() => fillPlan('sixty', { id: 'x', of: 'none', ledger: [entry] }), /no entry for plan none/)
-  assert.throws(() => fillPlan('third', {}), /first, second or sixty/)
+  assert.throws(() => fillPlan('third', {}), /first, rehearsal, second or sixty/)
 })

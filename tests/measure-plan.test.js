@@ -12,6 +12,7 @@ import { parse } from 'yaml'
 import { lines } from '../src/geo.js'
 import { codeKeys } from '../scripts/relate/code-key.mjs'
 import { selectCells } from '../scripts/relate/fetch-measure.mjs'
+import { fillPlan } from '../scripts/relate/fill-plan.mjs'
 import {
   COMPARISON_COURSES,
   DEFAULTS,
@@ -1068,6 +1069,100 @@ test('more than a hundred held-out seeds are raced in the whole registered shape
   // A hundred may have any shape, as the arms always had, and the whole shape starts.
   assert.equal(at(plan(held(940001)), range(940001, 100)).run, true)
   assert.equal(at(final(), range(940001, 400)).run, true)
+})
+
+test('a rehearsal starts, bars no first block and stands in for none', (t) => {
+  const repo = history(t)
+  repo.commit({ 'src/a.js': '1' })
+  const before = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
+  const date = '2026-12-23'
+  const fill = (kind, more) => fillPlan(kind, { date, keys: repo.keys(), ...more })
+  const rehearse = (more) => fill('rehearsal', { id: 'try', start: 940001, ...more })
+  // A push on top of `from`, with the ledger before it.
+  const at = (from, { plan: p, entry: e }, ledger = spent, code) => {
+    repo.branch('pr', from)
+    if (code) repo.commit(code)
+    return push(repo, from, repo.commit({ [PLAN]: p, [LEDGER]: [...ledger, e] }))
+  }
+  const tried = rehearse()
+  const started = at(before, tried)
+  assert.deepEqual([started.run, started.firsts, started.rehearsals], [true, [], []])
+  assert.equal(planCells(started.plan).length, 144)
+  const after = repo.git('rev-parse', 'HEAD')
+
+  // A first block on the same code, with a line about it, and one on other code without.
+  const first = () => fill('first', { id: 'p1-first', start: 950001 })
+  const same = at(after, first(), [...spent, tried.entry])
+  assert.deepEqual(
+    [same.run, same.firsts, same.rehearsals],
+    [true, [], ['Rehearsal: plan try, seeds 940001 to 940010']],
+  )
+  const block = repo.git('rev-parse', 'HEAD')
+  const both = [...spent, tried.entry, first().entry]
+  repo.branch('pr', after)
+  repo.commit({ 'src/a.js': '2' })
+  assert.deepEqual(at(after, first(), [...spent, tried.entry], { 'src/a.js': '2' }).rehearsals ?? [], [])
+  // A rehearsal after a first block, on its code too.
+  repo.branch('pr', block)
+  assert.equal(at(block, rehearse({ id: 'try-2', start: 960001 }), both).run, true)
+  // It needs no keys, and then its code is not known. Keys that it names must be right.
+  const { code, race, ...bare } = tried.entry
+  assert.equal(at(before, { ...tried, entry: bare }).run, true)
+  const unkeyed = repo.git('rev-parse', 'HEAD')
+  assert.deepEqual(at(unkeyed, first(), [...spent, bare]).rehearsals, [
+    'Rehearsal: plan try, seeds 940001 to 940010, its code not recorded',
+  ])
+  const no = (message, ...args) => assert.throws(() => at(...args), message)
+  no(/is for other code than this commit/, before, {
+    ...tried,
+    entry: { ...tried.entry, race: 'd'.repeat(64) },
+  })
+
+  // Its seeds are spent, and none of a registered block are free for it.
+  no(/overlap the spent block 940001-940010/, after, fill('first', { id: 'p1-x', start: 940010 }), [
+    ...spent,
+    tried.entry,
+  ])
+  for (const start of [949992, 950001, 950400])
+    no(/overlap the spent block 950001-950400/, block, rehearse({ id: 'try-3', start }), both)
+  // Nothing is judged with it.
+  const settles = {
+    [PLAN]: second({ second: { of: 'try', cells: [cellA] } }),
+    [LEDGER]: [...spent, tried.entry, secondEntry({ secondOf: 'try' })],
+  }
+  repo.branch('pr', after)
+  const head = repo.commit(settles)
+  assert.throws(() => push(repo, after, head), /second\.of must name a plan with one range of 400 seeds/)
+  no(
+    /registered after plan try, which has no first block/,
+    after,
+    fill('first', { id: 'p1-y', start: 950001, after: 'try', reason: 'The rehearsal was no first block.' }),
+    [...spent, tried.entry],
+  )
+
+  // It has the whole shape, and its plan and entry say what it is.
+  const { blocks } = tried.plan
+  const changed = (changes) => ({ ...tried, plan: { ...tried.plan, ...changes } })
+  no(
+    /rehearses another shape .* it lacks the arm trunks on the first 3/,
+    before,
+    changed({ blocks: blocks.with(0, { ...blocks[0], ablate: [] }) }),
+  )
+  no(
+    /it lacks the reported courses at all three pacings on the first 3/,
+    before,
+    changed({ blocks: blocks.with(0, { ...blocks[0], courses: ALL.slice(0, -1) }) }),
+  )
+  no(/must both say "rehearsal": true, or neither/, before, changed({ rehearsal: undefined }))
+  no(/rehearsal must be true or left out/, before, changed({ rehearsal: 'yes' }))
+  const { rehearsal, ...plainEntry } = bare
+  no(/must both say "rehearsal": true, or neither/, before, { ...tried, entry: plainEntry })
+  for (const wrong of [{ seeds: 11 }, { rehearsal: false }, { secondOf: 'p1-first' }])
+    no(/a rehearsal has "rehearsal": true and 10 seeds, and settles no other plan/, before, {
+      ...tried,
+      entry: { ...bare, ...wrong },
+    })
 })
 
 test('a second plan that could never be judged does not start', (t) => {

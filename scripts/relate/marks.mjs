@@ -50,6 +50,7 @@ import {
   planCells,
   span,
   tellFirsts,
+  tellRehearsals,
 } from './measure-plan.mjs'
 
 export const MARKS = [
@@ -486,7 +487,10 @@ export function readMarks(
   const checks = cells.flatMap((cell) => MARKS.map(({ name }) => cell[name].pass))
   const result = {
     // First, so that nobody reads a verdict without them.
-    notes: tellFirsts(entry ?? {}, firsts),
+    notes: [
+      ...tellFirsts(entry ?? {}, firsts),
+      ...(entry ? tellRehearsals(entry, [...ledger, ...(history?.entries ?? [])]) : []),
+    ],
     firsts,
     after: entry?.after ?? null,
     reason: entry?.reason ?? null,

@@ -27,6 +27,7 @@ import {
 } from '../scripts/relate/measure-plan.mjs'
 import { codeKeys } from '../scripts/relate/code-key.mjs'
 import { judge, MARKS } from '../scripts/relate/marks.mjs'
+import { fillPlan } from '../scripts/relate/fill-plan.mjs'
 import { loaded, root } from './loaded.js'
 
 const script = fileURLToPath(new URL('../scripts/relate/marks.mjs', import.meta.url))
@@ -625,6 +626,32 @@ test('a second first block on the same racing code gets no verdict, unless the l
     { ...old, start: 920001, plan: 'x', secondOf: 'p1-older' },
   ]
   assert.deepEqual(JSON.parse(run(one(...beside, fullLedger[0]), '--json').stdout).firsts, [])
+})
+
+// What the guide says a rehearsal prints. Any other message there is a fault in the chain.
+const REHEARSED =
+  'No verdict: the marks also need 400 held-out seeds (this plan has 10), ' +
+  COMPARISON_COURSES.map(
+    (course) => `60 fps on the first 100 held-out seeds of ${course} (this plan has 3 of them), `,
+  ).join('') +
+  'the reported courses at all three pacings on the first 100 held-out seeds: hidden-lake and reynolds-creek and ' +
+  'many-glacier and two-medicine and bowman-lake and piegan-shoulder and josephine-bowl and mount-brown and ' +
+  'iceberg-lake, the arm trunks on the first 100 held-out seeds.'
+
+test('a rehearsal judges nothing and lacks only seeds, and a later first block names it', (t) => {
+  const keys = { code: CODE, race: RACE }
+  const { plan: tried, entry } = fillPlan('rehearsal', { id: 'try', start: 930001, date: '2026-12-23', keys })
+  const { status, stdout, stderr } = run(results(t, { plan: tried, ledger: [entry, ...fullLedger] }))
+  assert.equal(status, 2, stderr)
+  assert.equal(stdout.trimEnd().split('\n').at(-1), REHEARSED)
+  assert.ok(readFileSync(join(root, 'CONTRIBUTING.md'), 'utf8').includes(REHEARSED))
+
+  const one = (...entries) => run(results(t, { plan: full, ledger: [...entries, ...fullLedger] }))
+  const line = 'Rehearsal: plan try, seeds 930001 to 930010'
+  const told = one(entry)
+  assert.equal(told.status, 0, told.stderr)
+  assert.ok(told.stdout.startsWith(line + '\n'), told.stdout)
+  assert.doesNotMatch(one({ ...entry, race: 'f'.repeat(64) }).stdout, /Rehearsal/)
 })
 
 test('results must be of the code that their ledger entry names', (t) => {
