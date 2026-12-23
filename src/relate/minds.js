@@ -59,6 +59,24 @@ export const KNOWS = Object.freeze(['none', 'own', 'saw', 'down', 'marks'])
 // Which strikes teach: those that brought the rider down, or all of them.
 export const TEACH = Object.freeze(['falls', 'strikes'])
 
+// What steers a rider of the mind the game races, for openMinds below, which says what each option does.
+// This is the only place that sets them: the game names none of them and the comparisons race these, so
+// that what is measured is what ships (tests/mind-defaults.test.js).
+export const MIND = Object.freeze({
+  map: true,
+  knows: 'saw',
+  teach: 'strikes',
+  routes: false,
+  payoffs: false,
+  trials: false,
+  hazards: false,
+  veto: false,
+  trunks: null,
+  entry: null,
+  history: true,
+  luck: 0,
+})
+
 // The strikes a turn perceived (perceive() in src/rivals/perceive.js) that the level lets a rider learn.
 const LOOKS = {
   none: { learns: () => false },
@@ -257,20 +275,20 @@ export async function openMinds(
     lattice = courseLattice(heat.course),
     world = () => null,
     rate = 5,
-    map = true,
+    map = MIND.map,
     // What a rider steers by: the trees it learned of in this heat (KNOWS and TEACH above). A turn
     // records what it perceived, and the rider's next turn is the first to read it back and act.
-    knows = 'saw',
-    teach = 'strikes',
+    knows = MIND.knows,
+    teach = MIND.teach,
     // What steered a rider before, off unless a comparison asks for it: lanes along its map's cheapest
     // route, tactics ranked by what they earned, a trial of each shortcut in its graph, lanes round ice
     // and wells it believes in, and the trial's refusal of a fork. What a tactic earned is recorded
     // either way.
-    routes = false,
-    payoffs = false,
-    trials = false,
-    hazards = false,
-    veto = false,
+    routes = MIND.routes,
+    payoffs = MIND.payoffs,
+    trials = MIND.trials,
+    hazards = MIND.hazards,
+    veto = MIND.veto,
     // Tooling only: sources outside the graph of a rider's rows of known trunks and of fork entrances
     // (holdsFor in ./think.js), or null. A source of trunks takes the graph's place: no strike is
     // recorded and none is read back. A turn that perceived a strike which knows and teach let its rider
@@ -285,11 +303,11 @@ export async function openMinds(
     // perceive() reported (seen), where the rider was (at) and the riders in its view. The trunks'
     // observe gets it once that turn's record is written, so the rider's next turn is the first to
     // read what observe learns.
-    trunks = null,
-    entry = null,
-    history = true,
+    trunks = MIND.trunks,
+    entry = MIND.entry,
+    history = MIND.history,
     // Tooling only: another stream of the minds' own random draws. The rest of the heat keeps its seed.
-    luck = 0,
+    luck = MIND.luck,
     // Tooling only: (rider, heat) => what this rider has in place of map, routes, payoffs, trials, knows,
     // teach or luck.
     perRider,
@@ -862,6 +880,8 @@ export async function openMinds(
 
   const field = {
     stats,
+    // What steers this field, by the names of MIND.
+    steers: Object.freeze({ ...usual, hazards, veto, trunks, entry, history }),
     // A debug view that shows what the riders last saw attaches with true. From its next turn on
     // each rider also records the traffic in view and every event it witnessed.
     watch: (on = true) => (watched = on),

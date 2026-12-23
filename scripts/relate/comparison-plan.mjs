@@ -2,7 +2,7 @@
 // is on it determines which heats each rider remembers.
 import { BLIND_MAP } from '../../src/relate/map.js'
 import { KNOWS, TEACH, entrances, trunkMemory } from './stand-in.mjs'
-import { KNOWS as MINDS_KNOW } from '../../src/relate/minds.js'
+import { KNOWS as MINDS_KNOW, MIND } from '../../src/relate/minds.js'
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 
@@ -25,8 +25,9 @@ export function seedList({ seeds, 'seed-start': first, 'seed-list': list }) {
 
 // The minds a comparison can put in its mind column. built is the one openMinds opens by default: a rider
 // goes round a tree its own graph says was struck, and nothing else on its map steers it. present is the
-// one before it, which steered by everything the built one leaves off. Every option an arm depends on is
-// named, so a change of a default cannot change what an arm races.
+// one before it, which steered by everything the built one leaves off. An arm around the built mind takes
+// every option it depends on from openMinds' own MIND, so what is measured is what the game races. PRESENT
+// and LEFT_OFF name theirs here, so that a change of MIND cannot change what the past experiments raced.
 export const PRESENT = Object.freeze({
   knows: 'none',
   routes: true,
@@ -36,7 +37,9 @@ export const PRESENT = Object.freeze({
   veto: true,
 })
 const LEFT_OFF = Object.freeze({ routes: false, payoffs: false, trials: false, hazards: false, veto: false })
-export const BUILT_FLAGS = Object.freeze({ knows: 'saw', teach: 'strikes' })
+export const BUILT_FLAGS = Object.freeze({ knows: MIND.knows, teach: MIND.teach })
+// --map sets map, and no arm of the built mind but placebo names history or luck.
+const { map: _map, history: _history, luck: _luck, ...BUILT_STEERS } = MIND
 const BUILT = { knows: MINDS_KNOW, teach: TEACH }
 
 // The candidate mind stands in for the built one with rows from ./stand-in.mjs in place of the graph's.
@@ -199,16 +202,15 @@ function aroundBuilt(mind, given) {
   for (const name of ['payoffs', 'late', 'entry'])
     if (given[name] !== undefined) throw new Error(`--${name} requires --candidate on`)
   const flags = builtFlags(mind, given)
-  const sources = { trunks: null, entry: null }
   return {
     arms: mind === 'present' ? {} : AROUND_BUILT,
     only: mind === 'present' ? 'requires --mind built' : 'requires --candidate on',
     needsMap: true,
     steers:
       mind === 'built'
-        ? { ...LEFT_OFF, ...flags, ...sources }
+        ? { ...BUILT_STEERS, ...flags }
         : mind === 'present'
-          ? { ...PRESENT, ...sources }
+          ? { ...PRESENT, trunks: null, entry: null }
           : {},
     refuse: (names) => mind === 'built' && refuseSame('ablate', names, flags),
   }
