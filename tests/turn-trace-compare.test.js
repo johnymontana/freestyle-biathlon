@@ -6,7 +6,7 @@ import { makeCourse } from '../src/geo.js'
 import { Heat } from '../src/heat.js'
 import { fieldLoop, ticksIn } from '../scripts/relate/field-loop.mjs'
 import { heatSetup } from '../scripts/relate/heat-runner.mjs'
-import { firstDifference, traceWriter } from '../scripts/relate/turn-trace.mjs'
+import { compareTraces, firstDifference, traceWriter } from '../scripts/relate/turn-trace.mjs'
 import { grid } from './grid.js'
 
 const course = makeCourse(grid, 'rising-wolf')
@@ -199,4 +199,150 @@ test('a trace of format 1 knows no transaction or pair, and its graphs still com
   const other = edited(then, 'messages', 2, (m) => ({ ...m, graph: 0 }))
   const found = firstDifference(other, now)
   assert.deepEqual([found.index, found.field, found.expected, found.actual], [2, 'graph', 0, 2])
+})
+
+// Four draws of a second, each with a tick to spare, and one or a few of everything: small enough to read.
+// With `old` it is a trace of format 1, where each entry's clock gives the same draw as its lengths.
+function small() {
+  const lengths = (events, intents, splits, finishes) => ({ events, intents, splits, finishes })
+  const message = (draw, gap, place, graph) => ({
+    ...{ op: 'call', name: 'mind.turn', digest: '0123456789abcdef', graph, tx: 0, pair: 1, draw },
+    ...{ send: 1, receive: 1, reached: 1, began: 2, ended: 3, took: 1, gap, place, error: null },
+  })
+  return {
+    format: 2,
+    heat: { course: 'c', seed: 1, rules: '2', options: { fps: 30 }, commit: 'a', engine: '1' },
+    draws: [
+      { dt: 1, ticks: 3, tick: 2, clock: 1, lengths: lengths(0, 0, 0, 0) },
+      { dt: 1, ticks: 3, tick: 4, clock: 2, lengths: lengths(1, 0, 0, 0) },
+      { dt: 1, ticks: 3, tick: 6, clock: 3, lengths: lengths(1, 1, 0, 0) },
+      { dt: 1, ticks: 3, tick: 8, clock: 4, lengths: lengths(1, 1, 1, 1) },
+    ],
+    messages: [message(0, 1, 0, 0), message(1, 1, 1, 1), message(2, 3, 0, 0)],
+    events: [{ seq: 0, t: 2, rider: 'r1', kind: 'gate', x: 0 }],
+    intents: [{ tick: 6, t: 3, rider: 'r1', tactic: 'block', lane: 0 }],
+    splits: [{ t: 4, rider: 'r1', d: 50 }],
+    finishes: [{ rider: 'r1', time: 4 }],
+    counts: { turns: 3, records: { committed: 2 } },
+  }
+}
+const answers = true
+const not = (keys) => keys.split(' ').map((k) => 'messages.' + k)
+
+test('a change of any field is a difference, or the field is named as not compared', () => {
+  // [list, entry, field, another value it can have, the draw to name]
+  const read = [
+    ...[
+      ['heat', null, 'course', 'd', null],
+      ['heat', null, 'seed', 2, null],
+      ['heat', null, 'rules', '3', null],
+      ['heat', null, 'options', { fps: 60 }, null],
+      ['draws', 2, 'dt', 2, 2],
+      ['draws', 2, 'ticks', 4, 2],
+      ['draws', 2, 'tick', 5, 2],
+      ['draws', 2, 'clock', 3.5, 2],
+      ['draws', 2, 'lengths', { events: 1, intents: 1, splits: 1, finishes: 0 }, 2],
+    ],
+    ...[
+      ['messages', 1, 'op', 'free', 1],
+      ['messages', 1, 'name', 'mind.turnAhead', 1],
+      ['messages', 1, 'digest', 'f'.repeat(16), 1],
+      ['messages', 1, 'graph', 0, 1],
+      ['messages', 1, 'tx', 1, 1],
+      ['messages', 1, 'pair', 0, 1],
+      ['messages', 2, 'draw', 1, 1],
+      ['messages', 2, 'draw', 3, 2],
+    ],
+    ...[
+      ['events', 0, 'x', 1, 1],
+      ['intents', 0, 'lane', 1, 2],
+      ['splits', 0, 'd', 100, 3],
+      ['finishes', 0, 'rider', 'r2', 3],
+      ['counts', null, 'turns', 4, null],
+      ['counts', null, 'records', { committed: 1 }, null],
+    ],
+  ]
+  const asked = [
+    ['messages', 2, 'gap', 2, 2],
+    ['messages', 2, 'error', 'too slow', 2],
+  ]
+  const unread = [...Object.entries({ send: 2, receive: 2, reached: 0, began: 1, ended: 4, took: 2 })].map(
+    ([field, value]) => ['messages', 1, field, value],
+  )
+  unread.push(['heat', null, 'commit', 'b'], ['heat', null, 'engine', '2'])
+
+  const PARTS = { draws: 'draw', messages: 'message', events: 'event', intents: 'intent', splits: 'split' }
+  const change = ([list, i, field, value]) => {
+    const trace = small()
+    ;(i === null ? trace[list] : trace[list][i])[field] = value
+    return trace
+  }
+  const names = ([list, , field]) =>
+    ['events', 'intents', 'splits', 'finishes'].includes(list) ? list : `${list}.${field}`
+  const seen = (it, options) => {
+    const [list, i, field, , draw] = it
+    const result = compareTraces(small(), change(it), options)
+    const { first } = result
+    assert.ok(first, `${names(it)} was not compared`)
+    const clock = ['tick', 'clock', 'lengths'].includes(field)
+    const part = clock ? 'clock' : { ...PARTS, finishes: 'finish', heat: 'heat', counts: 'count' }[list]
+    assert.deepEqual([first.part, first.index, first.field.split('.')[0], first.draw], [part, i, field, draw])
+    assert.ok(result.compared.includes(names(it)), names(it))
+    assert.ok(!result.notCompared.includes(names(it)), names(it))
+  }
+  const missed = (it, options) => {
+    const result = compareTraces(small(), change(it), options)
+    assert.equal(result.first, null, names(it))
+    assert.ok(result.notCompared.includes(names(it)), names(it))
+    assert.ok(!result.compared.includes(names(it)), names(it))
+  }
+  for (const options of [undefined, { answers }]) {
+    for (const it of read) seen(it, options)
+    for (const it of unread) missed(it, options)
+    for (const it of asked) (options ? seen : missed)(it, options)
+  }
+
+  // No field of a trace is left without its line above, so a new one cannot go unread in silence.
+  const known = new Set([...read, ...asked, ...unread].map(names))
+  const { draws, messages, heat, counts } = small()
+  const fields = Object.entries({ draws: draws[0], messages: messages[0], heat, counts })
+  const all = fields.flatMap(([list, entry]) => Object.keys(entry).map((k) => `${list}.${k}`))
+  assert.deepEqual(
+    all.filter((f) => !known.has(f)),
+    ['messages.place'],
+  )
+  const { compared, notCompared } = compareTraces(small(), small())
+  assert.deepEqual(new Set([...compared, ...notCompared]), new Set([...known, 'messages.place']))
+})
+
+test('no difference says what was compared and what was not', () => {
+  const failed = small()
+  failed.messages[2].error = 'too slow'
+  const costs = not('send receive reached began ended took')
+  const result = compareTraces(small(), failed)
+  assert.equal(result.first, null)
+  assert.deepEqual(result.notCompared, [...not('gap place error'), ...costs, 'heat.commit', 'heat.engine'])
+  assert.match(
+    result.text,
+    /^no difference\. Compared: heat\.course, .*, messages\.digest, .*counts\.records\. /,
+  )
+  assert.match(
+    result.text,
+    / Not compared: messages\.gap, messages\.place, messages\.error, .*heat\.engine\.$/,
+  )
+  const asked = compareTraces(small(), failed, { answers })
+  assert.deepEqual(asked.notCompared, [...costs, 'heat.commit', 'heat.engine'])
+  assert.ok(asked.text.startsWith(asked.first.text + '. Compared: '))
+  // The difference on its own says it too.
+  const { text, ...found } = firstDifference(small(), failed, { answers })
+  const { compared, notCompared, inferred } = asked
+  assert.deepEqual({ ...found, text }, { ...asked.first, compared, notCompared, inferred })
+  // An old trace lacks fields, and a heat without minds has no counts: neither is claimed.
+  const bare = { ...old(small()), counts: {} }
+  const poor = compareTraces(bare, bare)
+  assert.match(poor.text, /^no difference \(draws of events inferred from the clock: format 1\)\. /)
+  assert.ok(poor.inferred && !result.inferred)
+  for (const field of ['draws.lengths', 'messages.tx', 'messages.pair'])
+    assert.ok(poor.notCompared.includes(field) && !poor.compared.includes(field), field)
+  assert.ok(!poor.compared.some((f) => f.startsWith('counts')))
 })
