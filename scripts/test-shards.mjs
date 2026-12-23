@@ -9,6 +9,11 @@ import { pathToFileURL } from 'node:url'
 // 10 s. From the logs of six CI runs of 22 and 23 December 2026. A slow runner takes half as long
 // again, or more. When CI warns that a shard passed half its limit, time the new or grown file and
 // set it here.
+// The times of experiment-plan, holds, intent, marks, measure-plan, mind-holds, mind-record,
+// mind-trees, perceive and timing/shortcut are from CI run 51356130572. Coverage logs give no time per
+// file, so the coverage times of the first nine are estimates: 1.15 times plain for those that race
+// minds, and 2.2 times, as quality-gate, for the three that test a tool (experiment-plan, marks and
+// measure-plan). Replace them when they can be measured.
 export const SECONDS = {
   'autopilot.test.js': [6, 28],
   'calls.test.js': [3, 15],
@@ -17,6 +22,7 @@ export const SECONDS = {
   'course-graph.test.js': [11, 12],
   'course-lint.test.js': [9, 16],
   'distribution.test.js': [15, 2],
+  'experiment-plan.test.js': [5, 11],
   'feelings.test.js': [2, 12],
   'flight-audio.test.js': [3, 16],
   'flight-motion.test.js': [4, 16],
@@ -31,15 +37,22 @@ export const SECONDS = {
   'heat-graph.test.js': [11, 14],
   'heat.test.js': [26, 56],
   'heli-ski-tour.test.js': [12, 69],
-  'intent.test.js': [21, 38],
+  'holds.test.js': [33, 38],
+  'intent.test.js': [39, 45],
   'map-cache.test.js': [46, 267],
   'map-golden.test.js': [3, 15],
+  'marks.test.js': [8, 18],
+  'measure-plan.test.js': [12, 26],
   'mind-history.test.js': [7, 8],
+  'mind-holds.test.js': [12, 14],
   'mind-loop.test.js': [57, 74],
+  'mind-record.test.js': [55, 63],
+  'mind-trees.test.js': [64, 74],
   'mind-turn.test.js': [6, 9],
   'mind.test.js': [16, 16],
   'packs.test.js': [12, 6],
   'payoff-choice.test.js': [13, 15],
+  'perceive.test.js': [8, 9],
   'poses.test.js': [36, 84],
   'quality-gate.test.js': [5, 11],
   'race.test.js': [6, 20],
@@ -56,6 +69,7 @@ export const SECONDS = {
   'shortcut.test.js': [7, 8],
   'split-field.test.js': [70, 85],
   'timing/payoff.test.js': [5, 0],
+  'timing/shortcut.test.js': [7, 0],
   'wildlife.test.js': [8, 38],
 }
 // The other files average 0.8 s and 1.5 s.

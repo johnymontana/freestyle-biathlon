@@ -26,7 +26,7 @@ export const EXAMPLE = 'exp-example'
 
 const TUNING = { first: 1, last: 100 }
 // For checking a finished choice once, on a branch that says so.
-const VERIFY = { first: 20001, last: 20999 }
+const VERIFY = { first: 20001, last: 29999 }
 const SEEDS = 100
 const CELLS = 24
 const RULES = [2, 3]
