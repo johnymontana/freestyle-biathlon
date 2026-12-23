@@ -87,6 +87,8 @@ test('a rider witnesses events in its view since its last turn, not a shove 200 
   log('fall', 975)
   log('gate', 1005)
   log('miss', 1001)
+  // A strike in view is told in `strikes` alone.
+  log('tree', 1003)
   const got = perceive(me, heat)
   assert.deepEqual(
     got.seen.map((e) => [e.kind, e.other]),
@@ -97,6 +99,7 @@ test('a rider witnesses events in its view since its last turn, not a shove 200 
     ],
   )
   assert.ok(got.seen.every((e) => WITNESSED.includes(e.kind)))
+  assert.deepEqual(WITNESSED, ['shove', 'knockdown', 'fall', 'overtake', 'miss'])
   // The next turn sees only what is new.
   assert.equal(got.next, heat.events.length)
   // A knockdown is logged on the rider knocked down; the other rider is the one who shoved.
@@ -295,36 +298,43 @@ test('a mark is seen ahead on the rider’s own snow, and says neither who nor w
 })
 
 test('a rider down at a tree in view ahead tells of its strike, until it is up', () => {
-  const { heat, me, other, tree, fall, look } = struck()
-  tree(other, 1070)
+  const { heat, me, other, third, tree, fall, look } = struck()
+  // An older fall of its own, a later one of another rider, and a trunk it slid into since are not what
+  // it lies there from. All of them are in view.
+  tree(other, 1060)
+  fall(other, 1062)
+  const strike = tree(other, 1070)
   fall(other, 1075)
-  // An older strike of its own, and one it slid into since, are not what it lies there from.
-  tree(other, 1078)
+  const theirs = tree(third, 1072)
+  fall(third, 1076)
+  const later = tree(other, 1078)
   const since = heat.events.length
   const lie = (over = {}) => {
     Object.assign(other.race, { d: 1079, line: null, down: { cause: 'tree', t: 1 } }, over)
     return look({ since, down: true })
   }
   const saw = {
-    seq: 0,
+    seq: strike,
     how: 'saw',
     mine: false,
     rider: other.id,
     line: -1,
     d: 1070,
     x: 1.235,
-    t: 0.123,
-    fall: 1,
+    t: 2.123,
+    fall: strike + 1,
   }
   assert.deepEqual(lie(), [saw])
   assert.deepEqual(look({ since }), [])
   assert.deepEqual(look({ since, down: true, ...strikes }), [saw])
-  // Surer than the mark at the same place, which is all that is left of the later strike.
+  // Surer than the mark at the same place, which is all that is left of the other strikes.
   assert.deepEqual(
     look({ since, down: true, marks: true, ...strikes }).map((s) => [s.seq, s.how]),
     [
-      [0, 'saw'],
-      [2, 'mark'],
+      [0, 'mark'],
+      [strike, 'saw'],
+      [theirs, 'mark'],
+      [later, 'mark'],
     ],
   )
   assert.equal(lie({ d: 1000 }).length, 1)
