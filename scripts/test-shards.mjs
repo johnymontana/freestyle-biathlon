@@ -1,5 +1,5 @@
-// Shares the Node test files out among CI's runners: `node scripts/test-shards.mjs coverage 3/8`
-// prints the files of the third of eight. Every file goes to exactly one runner, the longest first
+// Shares the Node test files out among CI's runners: `node scripts/test-shards.mjs coverage 3/10`
+// prints the files of the third of ten. Every file goes to exactly one runner, the longest first
 // and each to the runner with the least to do so far, so a new file needs no entry here.
 // tests/test-shards.test.js runs the workflow's own steps to check that.
 import { readdirSync } from 'node:fs'
@@ -13,7 +13,9 @@ import { pathToFileURL } from 'node:url'
 // mind-trees, perceive and timing/shortcut are from CI run 51356130572. Coverage logs give no time per
 // file, so the coverage times of the first nine are estimates: 1.15 times plain for those that race
 // minds, and 2.2 times, as quality-gate, for the three that test a tool (experiment-plan, marks and
-// measure-plan). Replace them when they can be measured.
+// measure-plan). Replace them when they can be measured. The runner of marks, measure-plan and
+// timing/shortcut was slow, so their times are those of the log divided by 0.72. minds-equal was timed
+// alone on a machine with four cores, all of which it uses, and its coverage time is an estimate too.
 export const SECONDS = {
   'autopilot.test.js': [6, 28],
   'calls.test.js': [3, 15],
@@ -50,6 +52,7 @@ export const SECONDS = {
   'mind-trees.test.js': [64, 74],
   'mind-turn.test.js': [6, 9],
   'mind.test.js': [16, 16],
+  'minds-equal.test.js': [105, 135],
   'packs.test.js': [12, 6],
   'payoff-choice.test.js': [13, 15],
   'perceive.test.js': [8, 9],
