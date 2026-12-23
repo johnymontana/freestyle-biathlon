@@ -66,6 +66,7 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0057](ADR/0057.md) | Simulation   | Compose a field’s published knowledge during the countdown                          |
 | [0058](ADR/0058.md) | Simulation   | Inspect race graphs through fixed reads and replay snapshots                        |
 | [0059](ADR/0059.md) | Wildlife     | Let a jump that clears a crossing animal pass over it                               |
+| [0060](ADR/0060.md) | Simulation   | Steer riders round trees they learned of and hold the choice until past them        |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). A record stays a proposal until a maintainer reviews it. Use current source and tests to establish behavior.
 
