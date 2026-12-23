@@ -28,18 +28,20 @@ const bare = { ice: 0, powder: 0, moguls: 0, well: 0 }
 // A rider follows a line from its own lane, up to this many metres either side of it: LANE_SPREAD
 // in src/rivals/policy.js.
 export const laneSpread = 1.6
-// Seconds a second that riding a line `off` metres from the middle of a fork of this type costs. Past
-// the narrow half width of a shortcut balance drains, and each full balance lost is a fall and its
-// recovery. The price is the mean over the lanes a rider may take, spread evenly to laneSpread either
-// side, so a line near the edge pays for the riders it carries over it (#430).
+// Seconds a second that riding a line `off` metres (0 or more) from the middle of a fork of this type
+// costs. Past the narrow half width of a shortcut balance drains, and each full balance lost is priced
+// at the branch's full recovery time. That is an upper bound for rivals, who reset and stand up sooner:
+// it is taken from the branch table, not fitted, and any value from 3 to 9 s bakes the same lines. The
+// price is the mean over the lanes a rider may take, spread evenly to laneSpread either side, so a line
+// near the edge pays for the riders it carries over it (#430).
 export function edgePrice(type, off) {
   const { narrow, drain, recovery } = branchOf(type)
   if (narrow === Infinity) return 0
-  // The mean of max(0, x - narrow) for x spread evenly from lo to hi.
-  const past = (lo, hi) =>
-    (square(Math.max(0, hi - narrow)) - square(Math.max(0, lo - narrow))) / (2 * (hi - lo))
+  // The mean of max(0, x - narrow) for x spread evenly from lo to hi. Only the line's own side counts:
+  // with laneSpread under narrow no lane reaches the far edge.
   const [lo, hi] = [off - laneSpread, off + laneSpread]
-  return drain * recovery * (past(lo, hi) + past(-hi, -lo))
+  const past = (square(Math.max(0, hi - narrow)) - square(Math.max(0, lo - narrow))) / (2 * (hi - lo))
+  return drain * recovery * past
 }
 
 export function courseLattice(course) {
