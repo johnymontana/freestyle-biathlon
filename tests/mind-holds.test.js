@@ -448,21 +448,20 @@ test('the seed runs the wider read once, so the first in a race is not the first
 test('the wider read agrees with mind.turn on every decision of a heat', async () => {
   let compared = 0
   let withTrunks = 0
-  const both = Object.create(engine, {
-    call: {
-      async value(handle, statement, params, samples) {
-        const out = await engine.call(handle, statement, params, samples)
-        if (statement !== turn) return out
-        const d = params.s * 10
-        const [{ trunks, ...same }] = rows(handle, turnAhead, { ...params, line: -1, d, to: d + 200 })
-        assert.deepEqual(same, out[0])
-        compared++
-        if (trunks.length) withTrunks++
-        return out
-      },
+  const both = {
+    ...engine,
+    async call(handle, statement, params, samples) {
+      const out = await engine.call(handle, statement, params, samples)
+      if (statement !== turn) return out
+      const d = params.s * 10
+      const [{ trunks, ...same }] = rows(handle, turnAhead, { ...params, line: -1, d, to: d + 200 })
+      assert.deepEqual(same, out[0])
+      compared++
+      if (trunks.length) withTrunks++
+      return out
     },
-  })
-  const { heat } = await mindHeat({
+  }
+  const { heat, field } = await mindHeat({
     engine: both,
     async onOpen(field) {
       const trees = [saw(1, { d: 300 }), saw(2, { d: 900 }), saw(3, { d: 1500 })]
@@ -470,6 +469,7 @@ test('the wider read agrees with mind.turn on every decision of a heat', async (
     },
   })
   assert.ok(heat.done)
+  assert.equal(field.stats.errors, 0)
   assert.ok(compared > 1000 && withTrunks > 100, `${compared} compared, ${withTrunks} with trunks`)
 })
 
