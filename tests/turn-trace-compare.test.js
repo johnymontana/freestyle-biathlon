@@ -128,16 +128,14 @@ test('a trace of format 1 is still read, and says that its draws were inferred',
 
 test('a trace whose draws do not count its entries is refused', () => {
   const { trace } = drawn({ start: 'mass', riders: 8 }, 1 / 30, away)
+  const extra = { ...trace.events.at(-1), seq: trace.events.length }
   const lengths = (k, change) => edited(trace, 'draws', k, (d) => ({ ...d, lengths: change(d.lengths) }))
   for (const [bad, says] of [
     [{ ...old(trace), format: trace.format }, /draw 0 has no index/],
     [lengths(0, () => undefined), /draw 0 counts its events wrongly/],
     [lengths(95, (l) => ({ ...l, events: 0 })), /draw 95 counts its events wrongly/],
     [lengths(95, (l) => ({ ...l, finishes: 0.5 })), /draw 95 counts its finishes wrongly/],
-    [
-      { ...trace, events: [...trace.events, trace.events.at(-1)] },
-      /it holds \d+ events, but draw \d+ counts \d+/,
-    ],
+    [{ ...trace, events: [...trace.events, extra] }, /it holds \d+ events, but draw \d+ counts \d+/],
   ])
     assert.throws(() => firstDifference(trace, bad), says)
   // Two heats that logged the same in other draws are not the same.
