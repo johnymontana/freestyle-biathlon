@@ -2,6 +2,7 @@
 // is on it determines which heats each rider remembers.
 import { BLIND_MAP } from '../../src/relate/map.js'
 import { KNOWS, TEACH, entrances, trunkMemory } from './stand-in.mjs'
+import { newsArms } from './news.mjs'
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 
@@ -108,7 +109,7 @@ export function comparisonArms({ ablate, learning, map, candidate = 'off', ...re
     flags[name] = rest[name]
   }
   const arounds = around(flags)
-  const switches = { ...SWITCHES, ...arounds }
+  const switches = { ...SWITCHES, ...arounds, ...newsArms(ablate, candidate) }
   const names = armNames('ablate', ablate, Object.keys(switches), map)
   if (names.includes('learning') && learning !== 'on')
     throw new Error('--ablate learning requires --learning on')

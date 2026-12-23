@@ -36,7 +36,12 @@ const inView = (at, d, behind = VIEW.behind) => !at.line && d - at.d <= VIEW.ahe
 // readable on the turn that perceives it, to show what the wait costs. What is told is always there to
 // be read on the turn itself.
 // read: false keeps the store and returns nothing from it.
-export function trunkMemory(heat, { read = true, knows = 'saw', teach = 'falls', late = true } = {}) {
+// news: riders tell each other (./news.mjs). It is given the store and returns what rows() and observe()
+// call, and has(row), which says whether a row that was only told is there to be read yet.
+export function trunkMemory(
+  heat,
+  { read = true, knows = 'saw', teach = 'falls', late = true, news = null } = {},
+) {
   if (!KNOWS.includes(knows)) throw new Error('a rider knows trunks by one of ' + KNOWS)
   if (!TEACH.includes(teach)) throw new Error('trunks are taught by one of ' + TEACH)
   const reaches = (level) => KNOWS.indexOf(knows) >= KNOWS.indexOf(level)
@@ -62,12 +67,13 @@ export function trunkMemory(heat, { read = true, knows = 'saw', teach = 'falls',
       const row = { d: strike.d, x: strike.ax, hits: 1, source, rider: who, t }
       of(rider).push(row)
       about.set(row, { strikes: new Set([strike.seq]), since: heat.events.length, read: null })
-      return
+      return row
     }
     const { strikes } = about.get(known)
     if (!strikes.has(strike.seq)) known.hits++
     strikes.add(strike.seq)
     if (SOURCES.indexOf(source) < SOURCES.indexOf(known.source)) known.source = source
+    return known
   }
 
   // Every lesson of the heat so far, in order, for the marks and for what is told.
@@ -118,16 +124,21 @@ export function trunkMemory(heat, { read = true, knows = 'saw', teach = 'falls',
     if (knows === 'marks') lookAround(rider, at, to)
   }
 
+  const told = news?.({ of, about, learn }) ?? null
   return {
     observe(rider, witnessed) {
       if (late) perceived(rider, witnessed)
+      told?.observe(rider, witnessed)
     },
     // at: the turn's place, { d, line }, and next, the number of events the heat had when it began.
     // witnessed: what the turn perceived, as observe gets it once the turn's record is written.
     rows(rider, at, witnessed) {
       if (knows === 'heard') lookAround(rider, at, at.next ?? heat.events.length)
       if (!late) perceived(rider, witnessed)
-      const ahead = of(rider).filter((r) => r.d > at.d && r.d - at.d <= HORIZON)
+      told?.rows(rider, at, witnessed)
+      const ahead = of(rider)
+        .filter((r) => r.d > at.d && r.d - at.d <= HORIZON)
+        .filter((r) => !told || told.has(r))
       for (const r of ahead) about.get(r).read ??= { d: at.d, tick: heat.ticks }
       return read ? ahead : []
     },

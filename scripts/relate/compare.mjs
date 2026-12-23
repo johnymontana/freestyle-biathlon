@@ -33,6 +33,8 @@
 // asked, how many pairs of rider and entrance had a turn inside its row. finishes there is every rider's
 // finish time. knownTreeFalls counts knowledge that came too late to use: read it with
 // knownInTimeTreeFalls and knownNoticeMean.
+// --ablate news-<rule> races riders that tell each other of struck trees (./news.mjs, which lists the
+// rules). It needs --candidate off. Read them with news-report.mjs, against news-sight and not the mind.
 // --learning on requires cross-heat recall. Each arm has its own serial session
 // across courses and seeds in the order requested. Add learning to --ablate to
 // compare it with fresh minds in every heat.
@@ -153,6 +155,7 @@ function measure(course, heat, lines, quality, lattice, { memory, entry } = {}) 
     linedUpAt: entry?.linedUpAt() ?? null,
     asked: entry?.asked() ?? null,
     finishes: finishTimes(heat.riders),
+    ...(memory?.news && { news: memory.news() }),
   }
 }
 
@@ -237,12 +240,12 @@ async function raceField(course, seed, engine, world, lattice, arm, also = () =>
     seed,
     rules: values.rules,
     start: setup.start,
-    each: (h) => (watch.each(h), lines.each(h), also(h)),
+    each: (h) => (watch.each(h), lines.each(h), sources.memory?.each?.(h), also(h)),
     engine,
     world,
     lattice,
     ...arm,
-    trunks: arm.trunks && ((heat) => (sources.memory = arm.trunks(heat))),
+    trunks: arm.trunks && ((heat) => (sources.memory = arm.trunks(heat, entries.brains))),
     entry: arm.entry && ((heat) => (sources.entry = arm.entry(heat))),
     fps: values.fps,
     lines: setup.lines,
