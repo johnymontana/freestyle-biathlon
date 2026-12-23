@@ -59,10 +59,34 @@ export const recordStrike = statement(
   null,
 )
 
-// mind.turn and one column more, so a turn still sends one read: the trunks beyond $d and no
+// A fork the rider must line up for before a jump, at the door of its chain of cells ($entry, see
+// map.loadCut): where to be across, on which side and how far. All of it is on the public map.
+export const loadFork = statement(
+  'mind.loadFork',
+  `MATCH (c:CutCell) WHERE c.entry = $entry
+   WITH c ORDER BY c.station LIMIT 1
+   CREATE (c)-[:OPENS]->(:Fork {i: $i, run: $run, side: $side, enter: $enter, from: $from, across: $across})`,
+  'write',
+  null,
+)
+
+// What a trial said yes to (../trial.js), which alone may send it: this rider can take fork $fork and
+// saves $saves seconds by it, found at $t.
+export const meansTo = statement(
+  'mind.meansTo',
+  `MATCH (me:Self) MATCH (f:Fork) WHERE f.i = $fork
+   MERGE (me)-[m:MEANS_TO]->(f)
+   SET m.saves = $saves, m.t = $t
+   RETURN f.i AS fork`,
+  'write',
+  null,
+)
+
+// mind.turn and two columns more, so a turn still sends one read. trunks: those beyond $d and no
 // further than $to on the rider's run and $line. Each is a place to go round with its reason from
 // the same walk: the surest way the rider knows it, then the earliest strike. rider and t are null
-// where all it has seen is a mark. The first three columns must stay those of mind.turn.
+// where all it has seen is a mark. ways: the forks in that stretch that the rider means to take, each
+// with where to be across for it and what it saves. The first three columns must stay those of mind.turn.
 export const turnAhead = statement(
   'mind.turnAhead',
   `MATCH (me:Self)
@@ -77,7 +101,11 @@ export const turnAhead = statement(
                OPTIONAL MATCH (s)-[:BY]->(who)
                WITH p, k, s, who ORDER BY k.sure, s.heat, s.seq
                WITH p, head(collect({how: k.how, rider: who.id, t: s.t, seq: s.seq, heat: s.heat, trunk: p.key})) AS why
-               RETURN {d: p.d, x: p.x, why: why} } AS trunks`,
+               RETURN {d: p.d, x: p.x, why: why} } AS trunks,
+     COLLECT { MATCH (me)-[m:MEANS_TO]->(f:Fork)
+               WHERE f.run IN $runs AND f.enter > $d AND f.enter <= $to
+               RETURN {from: f.from, to: f.enter, side: f.side, across: f.across,
+                       fork: f.i, saves: m.saves, t: m.t} } AS ways`,
   'read',
   1,
 )

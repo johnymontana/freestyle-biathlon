@@ -6,6 +6,7 @@ import { cellId, LANES, CENTRE_LANE, GLADE_LANES, PISTE, round } from './lattice
 import { branch, branchLength, branchSpeed, lineSpeed, steadySpeed } from '../speed.js'
 import { THINK } from './think.js'
 import { conditions } from './statements/shortcut.js'
+import { loadFork } from './statements/holds.js'
 import { batches } from './execute.js'
 import { isOpen } from './seed.js'
 import { nearest, prices } from './pricing.js'
@@ -119,9 +120,45 @@ function pistePrices({ meta, cells, features }, { risk, flair }) {
   }
 }
 
+// The mapped cell a rider takes off from to enter `fork` through a door (doorsOf in ./entrance.js).
+const doorCell = ({ takeoff }, side, stride) => cellId(Math.floor(takeoff / STEP / stride) * stride, side)
+
+// The facts of a trial (./trial.js) of `fork`, one of shortcuts(), through its door. at: { d, lateral },
+// where the rider is when it asks for the first fork of the course. For a later one it starts at the
+// range before it, on the centre lane.
+export function doorTrial(lattice, persona, fork, door, at) {
+  const { stride, lanes } = mapGrid(lattice, persona)
+  const { gate, end, side, first, unit } = crossing(fork, stride)
+  const mapped = (d) => Math.floor(d / STEP / stride) * stride
+  const off = (lane) => Math.abs(LANES[lane] - at.lateral)
+  const from = fork.i
+    ? cellId(mapped(lattice.meta.ranges[fork.i - 1]), CENTRE_LANE)
+    : cellId(
+        mapped(at.d),
+        lanes.reduce((a, b) => (off(b) < off(a) ? b : a)),
+      )
+  // From the take-off to the gate the rider is in the air. It touches no snow of the side lane, so the
+  // flight costs the dry time straight down the centre. This choice decides the answer on Logan Pass,
+  // where the side lane's price would send nobody. The crossing's own share, unit, still counts from
+  // the gate: from the take-off it would pay for the flight twice.
+  const glide = pistePrices(lattice, persona)
+  const entry = doorCell(door, side, stride)
+  let flight = 0
+  for (let station = mapped(door.takeoff); station < gate; station++)
+    flight += glide(cellId(station, CENTRE_LANE), cellId(station + 1, CENTRE_LANE))
+  return {
+    fork: fork.i,
+    from,
+    to: cellId(end, CENTRE_LANE),
+    key: entry + ':' + (first - 1),
+    price: unit + flight,
+  }
+}
+
 // A coarse glide is two real glides in the same direction, so changing
-// lanes never crosses an unreachable gap.
-export function mapSteps(lattice, persona, beliefs = []) {
+// lanes never crosses an unreachable gap. doors: the forks to enter from the jump before them
+// (doorsOf in ./entrance.js). Every other fork is entered from the last station before it.
+export function mapSteps(lattice, persona, beliefs = [], doors = []) {
   const grid = mapGrid(lattice, persona)
   const { lanes, stride, last } = grid
   const glide = pistePrices(lattice, persona)
@@ -167,13 +204,19 @@ export function mapSteps(lattice, persona, beliefs = []) {
     }
     steps.push([statement, params])
   }
-  let warmed = false
+  // With doors no race sends the two reads warmed below.
+  let warmed = doors.length > 0
   for (const fork of shortcuts(lattice).values()) {
     const { gate, end, side, ...window } = crossing(fork, stride)
-    const entry = cellId(gate, side)
+    const door = doors.find((d) => d.i === fork.i)
+    const entry = door ? doorCell(door, side, stride) : cellId(gate, side)
     const to = cellId(end, CENTRE_LANE)
     const { first, last, unit } = window
     steps.push([catalog.loadCut, { entry, to, first, last, unit }])
+    if (door) {
+      const { i, run, enter, from, across } = door
+      steps.push([loadFork, { entry, i, run, side: door.side, enter, from, across }])
+    }
     // Prepare both reads before the race timeout applies. No price is
     // staged here, so the route read cannot choose a shortcut at load time.
     if (!warmed) {

@@ -36,7 +36,9 @@ export const HORIZON = 200
 // { how, rider, t, seq, heat, trunk }: how it knows, whose strike it was and when. All of that goes on
 // the hold as its cause. A source outside the graph gives { d, x, rider?, t? } instead.
 // entries: rows { from, to, side, across }, to ride at least `across` metres to the fork's side
-// from one distance to the other. Where the rows come from is the caller's affair.
+// from one distance to the other. A row of the rider's own graph has { fork, saves, t } as well, the
+// fork it means to take, the seconds that saves and when it found out, and they go on as the cause.
+// Where the rows come from is the caller's affair.
 export function holdsFor({ trunks = [], entries = [] }, d, kept = []) {
   const near = (at) => at > d && at - d <= HORIZON
   const known = ({ rider, t }) => ({ ...(rider != null && { rider }), ...(t != null && { t }) })
@@ -46,13 +48,13 @@ export function holdsFor({ trunks = [], entries = [] }, d, kept = []) {
       .map((r) => hold({ kind: 'avoid', d: r.d, x: r.x, cause: { kind: 'trunk', ...(r.why ?? known(r)) } })),
     ...entries
       .filter((r) => near(r.to))
-      .map(({ from, to, side, across }) =>
+      .map(({ from, to, side, across, fork, saves, t }) =>
         hold({
           kind: 'band',
           from,
           to,
           ...(side > 0 ? { lo: across } : { hi: -across }),
-          cause: { kind: 'entry' },
+          cause: { kind: 'entry', ...(fork != null && { fork, saves, t }) },
         }),
       ),
   ]

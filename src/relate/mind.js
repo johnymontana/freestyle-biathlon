@@ -82,10 +82,11 @@ export function scoutBeliefs(lattice, steps, { persona, scouting, seed }) {
 // The seeding statements as [statement, params] pairs, run in this order by openSeeded. The
 // first decision on a handle is cold, so warm it here, outside the race timeout.
 // `lattice` is courseLattice(course), shared by every mind in a heat; `lines` is the course's
-// baked lines from loadLines; `rivals` is [{id, name, respect?, grudge?}].
+// baked lines from loadLines; `rivals` is [{id, name, respect?, grudge?}]; `doors` the forks its map
+// enters from a jump (doorsOf in ./entrance.js).
 export function seedSteps(
   persona,
-  { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed, map = false, social },
+  { lattice, lines, rivals = [], scouting = scoutingFor(persona), seed, map = false, doors = [], social },
 ) {
   if (!Number.isInteger(seed)) throw new Error("a mind needs the rider's integer seed")
   // The hash itself is async, so the lines are checked against what seeding reads from the lattice.
@@ -118,7 +119,7 @@ export function seedSteps(
     ],
     ...(social ? crewSteps(social) : []),
     [catalog.loadBeliefs, { beliefs }],
-    ...(map ? mapSteps(lattice, persona, map === BLIND_MAP ? [] : beliefs) : []),
+    ...(map ? mapSteps(lattice, persona, map === BLIND_MAP ? [] : beliefs, doors) : []),
     [catalog.loadSteps, { steps }],
     [catalog.indexPlan],
     [catalog.turn, turnWindow(0, lattice.meta.run, [])],
@@ -178,7 +179,8 @@ export function turnWindow(s, run, near) {
 
 // Join the four visible riders to this mind's feelings before recording the snapshot.
 // `ahead`: { d, to, line } to read the known trunks between two distances as well, as `trunks`,
-// nearest first: { d, x, why: { how, rider, t, seq, heat, trunk } }.
+// nearest first: { d, x, why: { how, rider, t, seq, heat, trunk } }, and as `ways` the forks there that
+// the rider means to take: { from, to, side, across, fork, saves, t }.
 export async function readTurn(engine, mind, station, near, ahead) {
   if (!isOpen(mind)) return null
   const params = turnWindow(
@@ -190,12 +192,12 @@ export async function readTurn(engine, mind, station, near, ahead) {
     ? await engine.call(mind.handle, turnAhead, { ...params, ...ahead })
     : await engine.call(mind.handle, catalog.turn, params)
   if (!rows?.length) return null
-  const { beliefs, lanes, feelings, trunks } = rows[0]
+  const { beliefs, lanes, feelings, trunks, ways } = rows[0]
   return {
     beliefs,
     steps: lanes.map((lane, i) => ({ st: station + i, lane })),
     near: near.map((n) => ({ ...n, ...feelings.find((f) => f.id === n.id) })).sort(byKey('id')),
-    ...(ahead && { trunks: trunks.toSorted(byKey('d', 'x')) }),
+    ...(ahead && { trunks: trunks.toSorted(byKey('d', 'x')), ways: ways.toSorted(byKey('to')) }),
   }
 }
 

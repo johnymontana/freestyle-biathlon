@@ -493,8 +493,9 @@ test('the wider read agrees with mind.turn on every decision of a heat', async (
       const out = await engine.call(handle, statement, params, samples)
       if (statement !== turn) return out
       const d = params.s * 10
-      const [{ trunks, ...same }] = rows(handle, turnAhead, { ...params, line: -1, d, to: d + 200 })
+      const [{ trunks, ways, ...same }] = rows(handle, turnAhead, { ...params, line: -1, d, to: d + 200 })
       assert.deepEqual(same, out[0])
+      assert.deepEqual(ways, [])
       compared++
       if (trunks.length) withTrunks++
       return out

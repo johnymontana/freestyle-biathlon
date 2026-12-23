@@ -11,6 +11,11 @@
 // happens in the game when frames are slow or the field is run on after the player finishes; the
 // log keeps that tick, so a replay matches. Each intent taking effect is logged on heat.intents with its tick, for the replay tape (#201) and the
 // comparison harness (#63). If the engine fails, every rider falls back to policy v2 in the heat.
+//
+// Before the heat, on the loading screen, each rider tries in its own graph every shortcut it can only
+// enter from a jump (./trial.js) and keeps those that save time. On its first turn where it would have
+// to move across for one, it reads that back and decides by the riders in view (linesUp in
+// ./entrance.js). No trial runs in the race.
 import { createMind, readTurn, freeMind } from './mind.js'
 import { courseLattice, stationAt } from './lattice.js'
 import { forkLane, forkStation, laneAt, sense, missingSnow } from './senses.js'
@@ -18,7 +23,9 @@ import { HORIZON, carrying, holdsFor, intentFrom, treeSight } from './think.js'
 import { shove } from '../race.js'
 import { towShare } from '../speed.js'
 import { randomFrom } from '../botany.js'
-import { replan } from './map.js'
+import { doorTrial, replan } from './map.js'
+import { doorsOf, linesUp } from './entrance.js'
+import { tryForks } from './trial.js'
 import { approach, shortcuts, whatIf } from './shortcut.js'
 import { circuitFeelings, reaction } from './feelings.js'
 import { rank } from './learn.js'
@@ -103,7 +110,7 @@ function crowded(rider, heat, lane) {
 const crash = (e) => e.kind === 'fall' && e.cause === 'balance'
 
 // Every rider in a rider's view, by the rule of perceive(), with where it is and what it is down for: for
-// a source of rows (openMinds), which hears of no other rider.
+// linesUp() and for a source of rows (openMinds), which hear of no other rider.
 function ridersInView(rider, heat) {
   const { d, line } = rider.race
   return heat.riders
@@ -257,18 +264,20 @@ export async function openMinds(
     // records what it perceived, and the rider's next turn is the first to read it back and act.
     knows = 'saw',
     teach = 'strikes',
+    // And the shortcuts its own graph says are quicker, where it must move across before a jump to get
+    // in: tried before the heat, once a fork, and taken with a clear way and a rival to catch.
+    trials = true,
     // What steered a rider before, off unless a comparison asks for it: lanes along its map's cheapest
-    // route, tactics ranked by what they earned, a trial of each shortcut in its graph, lanes round ice
-    // and wells it believes in, and the trial's refusal of a fork. What a tactic earned is recorded
-    // either way.
+    // route, tactics ranked by what they earned, lanes round ice and wells it believes in, and the
+    // refusal of a fork. With veto, trials are the old ones instead: one of each shortcut as the rider
+    // comes up to it, which can only refuse it. What a tactic earned is recorded either way.
     routes = false,
     payoffs = false,
-    trials = false,
     hazards = false,
     veto = false,
     // Tooling only: sources outside the graph of a rider's rows of known trunks and of fork entrances
     // (holdsFor in ./think.js), or null. A source of trunks takes the graph's place: no strike is
-    // recorded and none is read back.
+    // recorded and none is read back. So does one of entrances: no fork is tried.
     // { rows(rider, { d, lateral, line, next }, witnessed), observe?(rider, witnessed) }.
     // A turn reads its rows with its decision, next being the first event that came after it began.
     // witnessed is what the turn perceived as it began: the events from `from` up to `to`, those
@@ -300,6 +309,38 @@ export async function openMinds(
   if (!engine || !riders.length) return null
   const seeds = riders.map((r, i) => mindSeed(heat.seed ^ switches[i].luck, r.id))
   const feelings = circuitFeelings(event)
+  // The riders that may refuse a fork, and those that try the forks they must line up for.
+  const refuses = (own) => own.map && own.trials && veto
+  const enters = (own) => own.map && own.trials && !veto && !entry
+  const doors = switches.some(enters) ? doorsOf(heat) : []
+  const signed = doors.length ? shortcuts(lattice) : null
+  // By rider: the ways its trials found and its graph holds.
+  const ways = []
+  // What the trials did, for tools and never as evidence of an effect. tried and failed count pairs of
+  // rider and fork, ms has the time of each rider's trials, asked counts the ways answered in the race
+  // and given those a rider moved across for, at the turn's distance d.
+  const wayStats = { tried: 0, failed: 0, ms: [], found: [], asked: 0, given: [] }
+  // One try, all of a rider's forks together. A throw costs that rider its ways and nobody the heat.
+  async function tryDoors(rider, persona, mind) {
+    const { d, lateral } = rider.race
+    const before = clock.work()
+    wayStats.tried += doors.length
+    let found = null
+    try {
+      const facts = doors.map((door) => doorTrial(lattice, persona, signed.get(door.i), door, { d, lateral }))
+      const asks = { forks: facts, t: heat.clock }
+      found = await (engine.trial ? engine.trial(mind.handle, asks) : tryForks(engine, mind.handle, asks))
+    } catch (error) {
+      if (!wayStats.failed) console.warn('A rider mind could not try its shortcuts', error)
+      wayStats.failed += doors.length
+    }
+    wayStats.ms.push(clock.work() - before)
+    return (found ?? []).map(({ fork, saves }) => {
+      wayStats.found.push({ rider: rider.id, fork, saves })
+      const { from, enter } = doors.find((door) => door.i === fork)
+      return { fork, from, to: enter, asked: false }
+    })
+  }
   // One mind at a time, so seeding never stalls a frame for all seven at once.
   const minds = []
   const abandon = () => Promise.allSettled(minds.map((m) => freeMind(engine, m))).then(() => null)
@@ -320,9 +361,11 @@ export async function openMinds(
         rivals: social.rivals,
         social,
         seed: seeds[i],
+        doors: enters(switches[i]) ? doors : [],
       })
       if (!mind) return abandon()
       minds.push(mind)
+      ways.push(enters(switches[i]) && doors.length ? await tryDoors(rider, persona, mind) : [])
     }
   } catch (error) {
     await abandon()
@@ -330,8 +373,7 @@ export async function openMinds(
   }
   const gate = startGate(engine, minds, heat)
   const inSight = treeSight(lattice)
-  const tries = (own) => own.map && own.trials
-  const forks = heat.ruleset.branches && switches.some(tries) ? shortcuts(lattice) : null
+  const forks = heat.ruleset.branches && switches.some(refuses) ? shortcuts(lattice) : null
   const cells = new Map(lattice.cells.map((c) => [c.station + ':' + c.lane, c]))
   const states = riders.map((rider, i) => ({
     rider,
@@ -354,6 +396,8 @@ export async function openMinds(
     // The strikes in the rider's graph, and how far down the course the last of their trunks stands.
     told: [],
     furthest: -Infinity,
+    // When to ask the graph for each way: once, on the rider's first turn between from and to.
+    ways: ways[i],
   }))
   const byId = new Map(states.map((s) => [s.rider.id, s]))
   const hold = holders((heat.intents ??= []), byId)
@@ -408,6 +452,7 @@ export async function openMinds(
     errors: 0,
     crashes: 0,
     turnMs: [],
+    ways: wayStats,
     // Gate steps can span draws. The monitor records page time per draw separately.
     gateMs: gate.frameMs,
     countdownMs: [],
@@ -689,20 +734,22 @@ export async function openMinds(
       held: state.held,
     }
     const snap = { d: race.d, x: race.x, lateral: race.lateral, line: race.line }
+    // The first turn where the rider would have to move across for a fork it means to take.
+    const door = state.ways.find((w) => !w.asked && w.from <= snap.d && snap.d < w.to)
     const witnessed = {
       from: last?.next ?? state.since,
       to: seen.next,
       seen: seen.seen,
       at: snap,
-      riders: trunks || entry ? ridersInView(rider, heat) : [],
+      riders: trunks || entry || door ? ridersInView(rider, heat) : [],
     }
     const persona = rider.persona
-    const fork = tries(own) ? forks?.get(race.next) : undefined
+    const fork = refuses(own) ? forks?.get(race.next) : undefined
     // Last turn's sightings are now in the graph. This turn sees current traffic and reads
     // its own graph before any writes. Its own observations inform the next turn. Only while a trunk
-    // it knows of may be ahead on its own snow does it ask for those as well.
-    const wide = !snap.line && snap.d < state.furthest
-    const ahead = wide ? { d: snap.d, to: snap.d + HORIZON, line: -1 } : undefined
+    // it knows of may be ahead on its own snow, or a way is due an answer, does it ask for those as well.
+    const known = !snap.line && snap.d < state.furthest
+    const ahead = known || door ? { d: snap.d, to: snap.d + HORIZON, line: -1 } : undefined
     const decision = await readTurn(paced, mind, at.station, seen.near, ahead)
     if (!decision) return
     // As with snow, a route or ranking prepared on the last turn can only
@@ -722,10 +769,26 @@ export async function openMinds(
     )
       decision.learn = { ...priorRank, ...opportunity }
     const trees = snap.line ? undefined : inSight(at, persona)
+    // The graph says whether a fork is worth it and where to be. Where the rider and those in its view
+    // were as the turn began says whether now, once for the heat. A missed read has answered nothing.
+    let entries = entry?.rows(rider, snap, witnessed)
+    if (door) {
+      door.asked = true
+      wayStats.asked++
+      const way = decision.ways.find((w) => w.fork === door.fork)
+      if (way && linesUp(way, snap, witnessed.riders)) {
+        entries = [way]
+        wayStats.given.push({ rider: rider.id, fork: way.fork, d: snap.d })
+      }
+    }
     const holds = holdsFor(
       {
-        trunks: trunks ? trunks.rows(rider, { ...snap, next: seen.next }, witnessed) : decision.trunks,
-        entries: entry?.rows(rider, snap, witnessed),
+        trunks: trunks
+          ? trunks.rows(rider, { ...snap, next: seen.next }, witnessed)
+          : known
+            ? decision.trunks
+            : undefined,
+        entries,
       },
       snap.d,
       hold.holds(rider) ?? [],

@@ -39,6 +39,23 @@ export const tryLine = statement(
   0.5,
 )
 
+// The trial of a shortcut entered from a jump (../trial.js), once its door has a price. The first plan
+// may use the door. If it does, the second is the piste alone, so saves is what the way in is worth in
+// seconds. No row when the piste is as quick. OPENS says which fork the door belongs to; it points away
+// from the cell, since tryLine prices every edge that comes into one.
+export const wayIn = statement(
+  'mind.wayIn',
+  `MATCH (a:MCell {id: $from}), (b:MCell {id: $to})
+   CALL apoc.algo.dijkstra(a, b, 'MGLIDE>|MCUT>', 'cost') YIELD path, weight
+   WITH a, b, weight AS through, nodes(path) AS ns
+   UNWIND ns AS n
+   MATCH (n)-[:OPENS]->(f:Fork)
+   CALL apoc.algo.dijkstra(a, b, 'MGLIDE>', 'cost') YIELD weight
+   RETURN f.i AS fork, weight - through AS saves`,
+  'read',
+  null,
+)
+
 // A cancelled trial must restore these edges before a queued reader runs.
 export const stagedPrices = /* @__PURE__ */ statement(
   'check.cut',

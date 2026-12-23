@@ -77,8 +77,9 @@ export function createEngine({
       return rows(handle, statement, params, samples)
     },
     // Begins, awaits fn(tx), commits and rolls back on failure. A speculative turn (#206)
-    // keeps the race timeout and rolls back even a successful result before returning it.
-    async transaction(handle, fn, { rollback = false, pair } = {}) {
+    // keeps the race timeout and rolls back even a successful result before returning it. untimed
+    // lifts that timeout for one that no frame waits for, as a write has it lifted already.
+    async transaction(handle, fn, { rollback = false, untimed = false, pair } = {}) {
       // A countdown exchange always locks the listener before the paddock.
       // One decision to commit or abandon both, with each query on its own store.
       if (pair != null) {
@@ -91,7 +92,7 @@ export function createEngine({
       open.set(handle, new Promise((resolve) => (end = resolve)))
       try {
         const begun = guard(() => {
-          if (!rollback) handle.setStatementTimeout(0)
+          if (!rollback || untimed) handle.setStatementTimeout(0)
           handle.begin()
           return true
         })

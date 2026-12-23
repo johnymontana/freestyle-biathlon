@@ -1,6 +1,7 @@
 // The race worker owns the world, heat and private minds in a single WASM instance.
 // Accept statement names only. A capture, rider or caller cannot supply query text.
 import { recordTurn } from './record.js'
+import { tryForks } from './trial.js'
 import { openSeeded, readSnapshot, writeSteps } from './seed.js'
 import * as course from './statements/course.js'
 import * as heat from './statements/heat-graph.js'
@@ -9,7 +10,7 @@ import * as map from './statements/map.js'
 import * as learn from './statements/learn.js'
 import * as feelings from './statements/feelings.js'
 import * as history from './statements/history.js'
-import { holdsSchema, turnAhead } from './statements/holds.js'
+import { holdsSchema, loadFork, turnAhead } from './statements/holds.js'
 import * as senses from './statements/senses.js'
 import * as paddock from './statements/paddock.js'
 import { conditions, tryLine } from './statements/shortcut.js'
@@ -44,8 +45,9 @@ for (const catalog of [
   senses,
   paddock,
   { conditions, tryLine },
-  // mind.recordStrike is left out, as mind.recordSnow is: only a record writes it.
-  { holdsSchema, turnAhead },
+  // mind.recordStrike is left out, as mind.recordSnow is: only a record writes it. mind.wayIn and
+  // mind.meansTo are too: only a trial sends them.
+  { holdsSchema, loadFork, turnAhead },
 ]) {
   for (const item of Object.values(catalog).flat()) if (item?.text) statements.set(item.name, item)
 }
@@ -147,6 +149,7 @@ export function raceHost(engine) {
     if (!db) throw new Error('Unknown race handle')
     // Facts only: the statements a record runs are fixed in record.js.
     if (op === 'record') return recordTurn(engine, db, request)
+    if (op === 'trial') return tryForks(engine, db, request)
     if (op === 'stories') {
       // A live poll is not a snapshot transaction. Each of these four
       // catalog reads still runs with the race statement timeout.
