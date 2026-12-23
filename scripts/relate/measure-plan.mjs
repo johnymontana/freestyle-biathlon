@@ -8,7 +8,8 @@
 //     decides from the workflow's environment and writes the matrix to GITHUB_OUTPUT.
 // A push starts a comparison only when its last commit is an ordinary one that changes a plan that
 // was already there. A merge never does. Plan ids and held-out seeds are used once, so they are looked
-// up in every earlier version of the plan and the ledger, on this branch and on every other one.
+// up in every earlier version of the plan and the ledger, on this branch and on every other one. A branch
+// can be rewound or deleted, so the workflow also asks GitHub what its earlier runs raced.
 // The plan is untrusted input: every value is checked here and reaches compare.mjs as a separate
 // argument.
 import { execFileSync } from 'node:child_process'
@@ -34,6 +35,10 @@ export const COMPARISON_COURSES = ['logan-pass', 'rising-wolf', 'lake-mcdonald']
 const MARK_SEEDS = 400
 // What compare.mjs races when a plan leaves a flag out.
 export const DEFAULTS = { difficulty: 'normal', learning: 'off', map: 'on', riders: 8, senses: 'on' }
+
+// Held-out seeds run only from a pull request into this branch. GitHub allows one of those per branch,
+// so one push can't start them twice.
+const BASE = 'main'
 
 const RULES = [2, 3]
 const FPS = ['unpaced', 60, 30]
@@ -333,6 +338,7 @@ export function pushedPlan({ before, head, base, others, repo }) {
 }
 
 class Unreadable extends Error {}
+const FULL_FETCH = "git fetch --unshallow origin '+refs/heads/*:refs/remotes/origin/*'"
 
 // The repository's history as the decision needs it. It fetches nothing: the workflow checks out
 // every branch in full.
@@ -362,7 +368,7 @@ export function openRepo(cwd) {
         }
       }
       if (git('rev-parse', '--is-shallow-repository').trim() !== 'false')
-        throw new Unreadable('this clone lacks earlier history; run git fetch --unshallow')
+        throw new Unreadable('this clone lacks earlier history; run ' + FULL_FETCH)
     },
     // The tips of the branches on GitHub, by name.
     branches() {
@@ -391,9 +397,11 @@ export function openRepo(cwd) {
       const merge = ids.findIndex((entry) => entry.length !== 2)
       return ids.slice(0, merge < 0 ? ids.length : merge).map(([id]) => id)
     },
-    // Every text a file has had in the history of `tips`, except in the commits of `not`.
+    // Every commit in the history of `tips`.
+    commits: (tips) => new Set(list('rev-list', ...tips)),
+    // Every text a file has had in the history of `tips` and of any tag, except in the commits of `not`.
     versions: (tips, path, not) =>
-      list('rev-list', '--full-history', ...tips, '--', path)
+      list('rev-list', '--full-history', ...tips, '--tags', '--', path)
         .filter((commit) => !not.includes(commit))
         .map((commit) => ({ commit, text: read(commit, path) }))
         .filter(({ text }) => text !== null),
@@ -427,12 +435,102 @@ export function decide(env, repo) {
     const base = branches.get(env.BASE_REF)
     if (!base) return no('cannot read the base branch', true)
     const others = [...branches].filter(([name]) => name !== env.HEAD_REF).map(([, commit]) => commit)
-    return pushedPlan({ before: env.BEFORE, head: env.HEAD, base, others, repo })
+    const result = pushedPlan({ before: env.BEFORE, head: env.HEAD, base, others, repo })
+    if (result.run && env.BASE_REF !== BASE && heldOutBlocks(result.plan).length)
+      return no(`held-out seeds run only from a pull request into ${BASE}`, true)
+    return result
   } catch (error) {
     if (error instanceof Unreadable) return no(error.message, true)
     throw error
   }
 }
+
+// The name planCells gives a cell, as GitHub shows its job, or the older `compare (2, 60, 940001)` that a
+// manual start from an old branch still gets.
+const CELL = /^compare \((?:(.+)-r\d+-(?:unpaced|\d+)-(\d+)-(?:on|off)|\d, (?:unpaced|\d+), (\d+))\)$/
+// The run-name of a manual start in the workflow.
+const TITLE = /^Held-out seeds from (\d{6,10})$/
+
+// Refuses a plan whose id or held-out seeds an earlier run of the workflow raced. `known` holds the
+// commits whose plan and ledger decide() read: a run of any other commit was on a branch since rewound or
+// deleted. `get` reads one path of GitHub's API. Throws Unreadable where the answer isn't certain.
+export async function checkRuns({ env, plan, known, get }) {
+  const all = async (path, key) => {
+    const items = []
+    for (let page = 1; ; page++) {
+      const body = await get(`${path}per_page=100&page=${page}`)
+      if (!Array.isArray(body?.[key])) throw new Unreadable('cannot read the earlier runs')
+      items.push(...body[key])
+      if (body[key].length < 100) {
+        if (items.length < body.total_count) throw new Unreadable('the list of earlier runs is incomplete')
+        return items
+      }
+    }
+  }
+  const actions = `/repos/${env.REPO}/actions/`
+  const runs = await all(actions + 'workflows/mind-frames.yml/runs?', 'workflow_runs')
+  const own = Number(env.RUN_ID)
+  if (!runs.some((run) => run.id === own)) throw new Unreadable('GitHub does not list this run yet')
+  const refuse = (start, where) => {
+    for (const block of heldOutBlocks(plan)) refuseSpent(block, [{ start, seeds: SEEDS, measured: where }])
+  }
+  // Of two runs that start together, the later one gives way. A fork's runs never compare.
+  for (const run of runs.filter((r) => r.id < own && r.head_repository?.full_name === env.REPO)) {
+    const manual = run.event === 'workflow_dispatch'
+    if (env.EVENT === 'pull_request' && !manual && run.head_sha === env.HEAD)
+      throw new Unreadable(`run ${run.id} already read this commit`)
+    // Nothing in the repository records a manual start.
+    if (!manual && known.has(run.head_sha)) continue
+    const jobs = await all(`${actions}runs/${run.id}/jobs?filter=all&`, 'jobs')
+    const compared = jobs.filter((job) => job.name.startsWith('compare'))
+    if (!compared.length && run.status !== 'completed') {
+      const [, start] = (manual && TITLE.exec(run.display_title)) || []
+      if (!start) throw new Unreadable(`run ${run.id} has not decided yet what it races`)
+      refuse(Number(start), 'run ' + run.id)
+    }
+    for (const job of compared.filter((j) => j.conclusion !== 'skipped')) {
+      const cell = CELL.exec(job.name)
+      if (!cell) throw new Unreadable(`cannot tell which seeds run ${run.id} raced`)
+      const [, id, start, old] = cell
+      need(id !== plan.id, `plan id ${id} was already used by run ${run.id}: give the plan a new one`)
+      refuse(Number(start ?? old), 'run ' + run.id)
+    }
+  }
+}
+
+// decide(), then the check against earlier runs, which only a plan that would start needs.
+export async function decideRun(env, repo, get) {
+  const result = decide(env, repo)
+  if (!result.run) return result
+  const branches = [...repo.branches()].filter(([name]) => name !== env.HEAD_REF).map(([, tip]) => tip)
+  const tips = env.EVENT === 'workflow_dispatch' ? [env.HEAD, ...branches] : [env.BEFORE, ...branches]
+  try {
+    await checkRuns({ env, plan: result.plan, known: repo.commits(tips), get })
+    return result
+  } catch (error) {
+    if (error instanceof Unreadable) return { run: false, why: error.message, warn: true }
+    throw error
+  }
+}
+
+// Reads GitHub's API with the workflow's token. A refused plan costs its seeds, so a slip is retried.
+export const github =
+  ({ GITHUB_API_URL, GITHUB_TOKEN }, wait = 2000) =>
+  async (path) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const response = await fetch(GITHUB_API_URL + path, {
+          headers: { accept: 'application/vnd.github+json', authorization: 'Bearer ' + GITHUB_TOKEN },
+          signal: AbortSignal.timeout(20000),
+        })
+        if (!response.ok) throw new Error('status ' + response.status)
+        return await response.json()
+      } catch (error) {
+        if (attempt === 4) throw new Unreadable('cannot read the earlier runs: ' + error.message)
+        await new Promise((resolve) => setTimeout(resolve, wait * attempt))
+      }
+    }
+  }
 
 function show({ run, why, plan, ledger }, commit) {
   console.log(plain(`${run ? 'Comparison' : 'No comparison'}: ${why}.`))
@@ -453,7 +551,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     if (values.ci) {
       const { env } = process
-      const result = decide(env, repo)
+      const result = await decideRun(env, repo, github(env))
       if (result.warn) console.log('::warning::The comparison plan was not considered: ' + plain(result.why))
       show(result, env.HEAD)
       const out = [`run=${result.run}`]
@@ -487,6 +585,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           })
         : check()
       show(result, head)
+      if (values.before && result.run)
+        console.log('Not checked here: the earlier runs on GitHub. The workflow reads them after the push.')
     }
   } catch (error) {
     console.error('Refused: ' + plain(error.message))

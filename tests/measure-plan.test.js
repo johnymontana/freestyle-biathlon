@@ -1,7 +1,9 @@
 // The plan behind the paired comparison on CI, and the decision to run it.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -16,7 +18,9 @@ import {
   checkLedger,
   checkPlan,
   decide,
+  decideRun,
   dispatchPlan,
+  github,
   marksGaps,
   openRepo,
   planCells,
@@ -551,12 +555,208 @@ test('a manual start reads every ledger too', (t) => {
   assert.throws(() => start('20001'), /above 100000/)
 })
 
+// GitHub's list of workflow runs and their jobs, as `get` reads it. A run's `jobs` are names, raced
+// unless it is `skipped`.
+const actions = (runs) => async (path) => {
+  const url = new URL(path, 'http://x')
+  const page = (list) => list.slice(100 * (url.searchParams.get('page') - 1)).slice(0, 100)
+  const id = /\/runs\/(\d+)\/jobs$/.exec(url.pathname)?.[1]
+  if (id) {
+    const { jobs = [], conclusion = 'success' } = runs.find((r) => r.id === Number(id))
+    return { total_count: jobs.length, jobs: page(jobs.map((name) => ({ name, conclusion }))) }
+  }
+  assert.equal(url.pathname, '/repos/a/b/actions/workflows/mind-frames.yml/runs')
+  const list = runs.map(
+    ({ id, head, event = 'pull_request', status = 'completed', from = 'a/b', title }) => ({
+      id,
+      head_sha: head,
+      event,
+      status,
+      display_title: title,
+      head_repository: { full_name: from },
+    }),
+  )
+  return { total_count: list.length, workflow_runs: page(list) }
+}
+async function serve(t, get) {
+  const server = createServer(async (request, response) => {
+    assert.equal(request.headers.authorization, 'Bearer secret')
+    response.end(JSON.stringify(await get(request.url)))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => server.close())
+  return 'http://127.0.0.1:' + server.address().port
+}
+// The whole decision in run 50, after the runs in `runs`.
+const run = (repo, changes, runs) =>
+  decideRun(
+    event({ RUN_ID: '50', ...changes }),
+    openRepo(repo.clone()),
+    actions([{ id: 50, head: changes.HEAD }, ...runs]),
+  )
+const cell = (id, start) => `compare (${id}-r2-60-${start}-off)`
+const used = (id, start) => ({
+  [PLAN]: plan({ id, ...held(start) }),
+  [LEDGER]: [...spent, entry(start, id)],
+})
+
+test('a run whose commit left every branch still spends its id and seeds', async (t) => {
+  const repo = history(t)
+  const root = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
+  const BEFORE = repo.commit({ 'a.txt': '1' })
+  const lost = repo.commit(used('lost', 940001))
+  const ran = [{ id: 40, head: lost, jobs: ['plan', cell('lost', 1), cell('lost', 940001)] }]
+  assert.equal((await run(repo, { BEFORE, HEAD: lost }, [])).run, true)
+
+  // Rewound, and the same commit pushed again.
+  const again = await run(repo, { BEFORE, HEAD: lost }, ran)
+  assert.equal(again.run, false)
+  assert.equal(again.warn, true)
+  assert.match(again.why, /run 40 already read this commit/)
+
+  // Rewound, then the block under a new id, or the id with other seeds.
+  const fresh = (files) => {
+    repo.branch('pr', BEFORE)
+    return { BEFORE, HEAD: repo.commit(files) }
+  }
+  await assert.rejects(run(repo, fresh(used('new', 940051)), ran), /overlap the spent block 940001-940100/)
+  await assert.rejects(run(repo, fresh({ [PLAN]: plan({ id: 'lost' }) }), ran), /lost was already used/)
+  // On top of the lost commit, which this push brings back.
+  repo.branch('pr', lost)
+  const edited = { BEFORE, HEAD: repo.commit({ [PLAN]: plan({ id: 'lost', seeds: 50 }), [LEDGER]: spent }) }
+  await assert.rejects(run(repo, edited, ran), /lost was already used/)
+
+  // A sub-branch ran its plan, was squashed or rebased into this one, and is gone.
+  repo.branch('sub', BEFORE)
+  const sub = repo.commit(used('sub', 950001))
+  const ranSub = [{ id: 41, head: sub, jobs: [cell('sub', 950001)] }]
+  repo.branch('pr', BEFORE)
+  repo.git('merge', '--quiet', '--squash', 'sub')
+  const squashed = repo.commit({ 'b.txt': 'the squash also carries other work' })
+  repo.git('branch', '--quiet', '-D', 'sub')
+  await assert.rejects(run(repo, { BEFORE, HEAD: squashed }, ranSub), /sub was already used/)
+
+  // Earlier runs that raced nothing, belong to a fork, or came later spend nothing.
+  const free = fresh(used('free', 960001))
+  const start = async (...runs) => assert.equal((await run(repo, free, runs)).run, true)
+  await start(...ran, ...ranSub)
+  await start({ id: 42, head: lost, jobs: ['compare'], conclusion: 'skipped' })
+  await start({ id: 42, head: lost, jobs: [cell('free', 960001)], from: 'fork/b' })
+  await start({ id: 60, head: lost, jobs: [cell('free', 960001)] })
+  await start({ id: 42, head: root, status: 'in_progress' })
+  // The first cell is on a later page of a long list.
+  const many = Array.from({ length: 250 }, (_, i) => ({ id: 1000 + i, head: root }))
+  await start(...many)
+  const deep = [...many, { id: 42, head: lost, jobs: [...Array(120).fill('plan'), cell('x', 960100)] }]
+  await assert.rejects(run(repo, free, deep), /overlap the spent block/)
+})
+
+test('one push to two pull requests starts one comparison at most', async (t) => {
+  const repo = history(t)
+  const BEFORE = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('dev')
+  repo.branch('pr')
+  const HEAD = repo.commit(used('two', 940001))
+  assert.equal((await run(repo, { BEFORE, HEAD }, [])).run, true)
+  const dev = await run(repo, { BEFORE, HEAD, BASE_REF: 'dev' }, [])
+  assert.equal(dev.run, false)
+  assert.match(dev.why, /only from a pull request into main/)
+  // Tuning seeds may use another base, still once.
+  const next = { BEFORE: HEAD, HEAD: repo.commit({ [PLAN]: plan({ id: 'three' }) }), BASE_REF: 'dev' }
+  assert.equal((await run(repo, next, [{ id: 51, head: next.HEAD }])).run, true)
+  assert.match((await run(repo, next, [{ id: 49, head: next.HEAD }])).why, /already read this commit/)
+})
+
+test('a manual start spends its seeds for later starts of either kind', async (t) => {
+  const repo = history(t)
+  const BEFORE = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  const byHand = { EVENT: 'workflow_dispatch', HEAD: BEFORE, HELD_OUT_START: '940051' }
+  const manual = { id: 40, head: BEFORE, event: 'workflow_dispatch' }
+  const deciding = { ...manual, status: 'in_progress', title: 'Held-out seeds from 940001' }
+  const spending = [
+    { ...manual, jobs: [cell('dispatch-40', 1), cell('dispatch-40', 940001)] },
+    { ...manual, jobs: ['compare (2, unpaced, 940001)'] },
+    deciding,
+  ]
+  const overlaps = /overlap the spent block 940001-940100 \(run 40\)/
+  assert.equal((await run(repo, byHand, [])).run, true)
+  for (const earlier of spending) await assert.rejects(run(repo, byHand, [earlier]), overlaps)
+  assert.equal((await run(repo, { ...byHand, HELD_OUT_START: '970001' }, [deciding])).run, true)
+  assert.match((await run(repo, byHand, [{ ...deciding, title: 'x' }])).why, /has not decided yet/)
+  assert.match((await run(repo, byHand, [{ ...manual, jobs: ['compare (x)'] }])).why, /cannot tell which/)
+
+  repo.branch('pr')
+  const HEAD = repo.commit(used('two', 940001))
+  assert.equal((await run(repo, { BEFORE, HEAD }, [])).run, true)
+  for (const earlier of spending) await assert.rejects(run(repo, { BEFORE, HEAD }, [earlier]), overlaps)
+  // The workflow writes the title this reads.
+  assert.ok(workflow()['run-name'].includes("format('Held-out seeds from {0}', inputs.held-out-start)"))
+})
+
+test('nothing starts when the earlier runs cannot be read', async (t) => {
+  const repo = history(t)
+  const BEFORE = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
+  const env = event({ RUN_ID: '50', BEFORE, HEAD: repo.commit({ [PLAN]: plan({ id: 'two' }) }) })
+  const clone = openRepo(repo.clone())
+  const refused = async (get, why) => {
+    const result = await decideRun(env, clone, get)
+    assert.equal(result.run, false)
+    assert.equal(result.warn, true)
+    assert.match(result.why, why)
+  }
+  await refused(actions([]), /does not list this run/)
+  await refused(async () => ({ message: 'Not Found' }), /cannot read the earlier runs/)
+  await refused(async () => ({ total_count: 2, workflow_runs: [{ id: 50 }] }), /incomplete/)
+  let tries = 0
+  const failing = createServer((_, response) => {
+    tries++
+    response.writeHead(500).end()
+  })
+  failing.listen(0, '127.0.0.1')
+  await once(failing, 'listening')
+  t.after(() => failing.close())
+  const url = 'http://127.0.0.1:' + failing.address().port
+  await refused(github({ GITHUB_API_URL: url, GITHUB_TOKEN: 'secret' }, 1), /status 500/)
+  assert.equal(tries, 4)
+})
+
+test('a block that only a tag still lists stays spent', (t) => {
+  const repo = history(t)
+  const before = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
+  repo.commit(used('tagged', 940001))
+  repo.git('tag', 'v1')
+  repo.git('tag', '-a', '-m', 'x', 'blob', 'HEAD:' + PLAN)
+  repo.branch('pr', before)
+  const head = repo.commit(used('new', 940001))
+  assert.throws(() => push(repo, before, head), /overlap the spent block 940001-940100/)
+})
+
+test('a shallow clone is told how to fetch every branch', (t) => {
+  const repo = history(t)
+  const head = repo.commit({ 'a.txt': '1' })
+  repo.commit({ 'a.txt': '2' })
+  const tip = repo.git('rev-parse', 'HEAD')
+  assert.throws(
+    () => openRepo(repo.clone('--depth=1')).needHistory([tip]),
+    /git fetch --unshallow origin '\+refs\/heads\/\*:refs\/remotes\/origin\/\*'/,
+  )
+  assert.doesNotThrow(() => openRepo(repo.clone()).needHistory([head, tip]))
+})
+
 const workflow = () => parse(readFileSync(new URL('.github/workflows/mind-frames.yml', root), 'utf8'))
 const script = fileURLToPath(new URL('scripts/relate/measure-plan.mjs', root))
 
-test('the workflow passes the plan through the environment and reads only', (t) => {
+test('the workflow passes the plan through the environment and reads only', async (t) => {
   const { jobs, on, permissions } = workflow()
   assert.deepEqual(permissions, { contents: 'read' })
+  assert.deepEqual(
+    Object.entries(jobs).flatMap(([name, job]) => (job.permissions ? [[name, job.permissions]] : [])),
+    [['plan', { contents: 'read', actions: 'read' }]],
+  )
   assert.ok(!('pull_request_target' in on))
   for (const path of [PLAN, 'scripts/relate/measure-plan.mjs'])
     assert.ok(on.pull_request.paths.includes(path))
@@ -577,9 +777,16 @@ test('the workflow passes the plan through the environment and reads only', (t) 
   const output = join(cwd, 'output')
   const step = jobs.plan.steps.find((s) => s.id === 'decide')
   assert.match(step.run, /measure-plan\.mjs --ci$/)
-  const env = { ...event({ BEFORE: before, HEAD: head }), GITHUB_OUTPUT: output }
+  const env = { ...event({ BEFORE: before, HEAD: head }), RUN_ID: '9', GITHUB_OUTPUT: output }
+  const api = await serve(t, actions([{ id: 9, head }]))
   for (const key of Object.keys(event({ BEFORE: '', HEAD: '' }))) assert.ok(key in step.env, key)
-  execFileSync(process.execPath, [script, '--ci'], { cwd, env: { ...process.env, ...env }, stdio: 'ignore' })
+  assert.ok('GITHUB_TOKEN' in step.env)
+  const child = spawn(process.execPath, [script, '--ci'], {
+    cwd,
+    env: { ...process.env, ...env, GITHUB_API_URL: api, GITHUB_TOKEN: 'secret' },
+    stdio: 'ignore',
+  })
+  assert.deepEqual(await once(child, 'exit'), [0, null])
   const outputs = Object.fromEntries(
     readFileSync(output, 'utf8')
       .trim()
