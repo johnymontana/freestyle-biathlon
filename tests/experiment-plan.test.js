@@ -1,0 +1,475 @@
+// The experiments that a work branch starts on CI, and the decision to run one.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { parse } from 'yaml'
+import {
+  EXAMPLE,
+  PLAN,
+  checkPlan,
+  decide,
+  gitRepo,
+  isExperimentBranch,
+  plain,
+  planCells,
+} from '../scripts/relate/experiment-plan.mjs'
+import { findCells, selectCells } from '../scripts/relate/fetch-measure.mjs'
+
+const root = new URL('../', import.meta.url)
+const BRANCH = 'claude/relate-exp-test'
+const VERIFY = 'claude/relate-exp-verify-test'
+const tuning = { label: 'tuning', start: 1 }
+const plan = (changes) => ({
+  id: 'exp-one',
+  blocks: [tuning],
+  seeds: 100,
+  rules: [2, 3],
+  fps: ['unpaced', 60],
+  courses: ['logan-pass', 'rising-wolf'],
+  ablate: ['map', 'repeat'],
+  ...changes,
+})
+const block = (start, seeds = 100) => ({ blocks: [{ label: 'b', start, seeds }] })
+
+test('the committed plan is valid', () => {
+  assert.ok(checkPlan(JSON.parse(readFileSync(new URL(PLAN, root), 'utf8')), BRANCH))
+})
+
+test('a plan expands to one cell for each ruleset, frame rate, block and slowdown', () => {
+  const flags = { learning: 'off', 'new-weight': 0.5 }
+  const cells = planCells(checkPlan(plan({ flags, frames: [1, 6], ablate: ['new-arm', 'repeat'] }), BRANCH))
+  assert.deepEqual(
+    cells.map((c) => c.name),
+    [
+      'exp-one-r2-unpaced-1',
+      'exp-one-r2-60-1',
+      'exp-one-r3-unpaced-1',
+      'exp-one-r3-60-1',
+      'exp-one-frames-1',
+      'exp-one-frames-6',
+    ],
+  )
+  const shared = ['--courses', 'logan-pass,rising-wolf', '--ablate']
+  const first = ['--seeds', '100', '--seed-start', '1', '--rules', '2', '--fps']
+  const last = ['--learning', 'off', '--new-weight', '0.5']
+  assert.equal(cells[0].script, 'compare')
+  assert.deepEqual(cells[0].args, [...first, 'unpaced', ...shared, 'new-arm', ...last])
+  assert.deepEqual(cells[1].args, [...first, '60', ...shared, 'new-arm,repeat', ...last])
+  assert.deepEqual(cells[5], { name: 'exp-one-frames-6', frames: 6 })
+  assert.ok(!planCells(plan({ ablate: [] }))[0].args.includes('--ablate'))
+  assert.equal(planCells(checkPlan({ id: 'exp-f', frames: [4] }, BRANCH)).length, 1)
+  assert.equal(planCells(plan({ script: 'split' }))[0].script, 'split')
+})
+
+test('only tuning seeds can be reached, or the verification pool on a branch for it', () => {
+  for (const [start, seeds] of [
+    [1, 100],
+    [100, 1],
+    [51, 50],
+  ])
+    for (const branch of [BRANCH, VERIFY]) assert.ok(checkPlan(plan(block(start, seeds)), branch))
+  for (const [start, seeds] of [
+    [20001, 100],
+    [20900, 100],
+  ]) {
+    assert.ok(checkPlan(plan(block(start, seeds)), VERIFY))
+    assert.throws(() => checkPlan(plan(block(start, seeds)), BRANCH), /may only use seeds 1-100$/)
+  }
+  // The pool needs a name after "verify-".
+  for (const branch of [
+    'claude/relate-exp-verify',
+    'claude/relate-exp-verify-',
+    'claude/relate-exp-a-verify-b',
+  ])
+    assert.throws(() => checkPlan(plan(block(20001)), branch), /may only use seeds 1-100$/)
+  for (const [start, seeds] of [
+    [2, 100],
+    [101, 1],
+    [0, 1],
+    [-5, 10],
+    [1.5, 1],
+    ['1', 1],
+    [null, 1],
+    [20000, 2],
+    [20901, 100],
+    [21000, 1],
+    [500001, 1],
+    [931001, 1],
+    [2 ** 32 + 1, 1],
+  ])
+    for (const branch of [BRANCH, VERIFY])
+      assert.throws(() => checkPlan(plan(block(start, seeds)), branch), /may only use seeds/, String(start))
+  // A block takes the plan's count when it has none.
+  assert.throws(() => checkPlan(plan({ blocks: [{ label: 'b', start: 2 }] }), BRANCH), /may only use seeds/)
+})
+
+test('a plan holds only known fields and plain values', () => {
+  const wrong = [
+    { id: 'p1-final' },
+    { id: 'exp-' },
+    { id: 'exp-A' },
+    { id: 'exp-$(id)' },
+    { id: 'exp-' + 'a'.repeat(37) },
+    { purpose: 'one\n::error::two' },
+    { purpose: 'see ::error::two' },
+    { purpose: 'see ##[error]two' },
+    { args: ['--seed-list', '931001'] },
+    { seeds: 101 },
+    { seeds: undefined },
+    { rules: [1] },
+    { rules: ['2'] },
+    { fps: ['45'] },
+    { fps: [] },
+    { courses: ['nowhere'] },
+    { courses: 'logan-pass' },
+    { ablate: 'map' },
+    { ablate: ['map,payoffs'] },
+    { ablate: ['--seed-list'] },
+    { ablate: ['map', 'map'] },
+    { ablate: undefined },
+    { flags: [] },
+    ...[
+      ...['seeds', 'seed-start', 'seed-list', 'save-baseline', 'baseline', 'json', 'workers'],
+      ...['courses', 'rules', 'fps', 'ablate', 'other-seeds', 'Map', '-map', 'map=on', 'a b', ''],
+    ].map((name) => ({ flags: { [name]: '5' } })),
+    ...['on; id', '--seed-list', '-1', 'a=b', '$(id)', '', 'a\nb', true, null, ['on'], {}, 1e21, '../x'].map(
+      (value) => ({ flags: { map: value } }),
+    ),
+    ...['../compare', 'compare.mjs', '/bin/sh', 'a b', '', '-e', 1].map((script) => ({ script })),
+    ...[[2], ['4'], [4, 4], [], 4].map((frames) => ({ frames })),
+    { blocks: [] },
+    { blocks: undefined, frames: [1] },
+    { blocks: [{ ...tuning, 'seed-list': '931001' }] },
+    { blocks: [{ ...tuning, label: '`id`' }] },
+    { blocks: [{ ...tuning, seeds: 0 }] },
+    { blocks: [{ ...tuning, ablate: ['a b'] }] },
+    {
+      blocks: [
+        { ...tuning, seeds: 50 },
+        { ...tuning, label: 'b', start: 50, seeds: 2 },
+      ],
+    },
+  ]
+  for (const changes of wrong)
+    assert.throws(() => checkPlan(plan(changes), BRANCH), Error, JSON.stringify(changes))
+  for (const bad of [null, [], 'exp-one', { id: 'exp-one' }]) assert.throws(() => checkPlan(bad, BRANCH))
+
+  const parts = (n) => Array.from({ length: n }, (_, i) => ({ label: 'b' + i, start: 1 + i, seeds: 1 }))
+  assert.ok(checkPlan(plan({ blocks: parts(6) }), BRANCH))
+  assert.throws(() => checkPlan(plan({ blocks: parts(6), frames: [1] }), BRANCH), /25 cells/)
+})
+
+test('a refusal cannot put a workflow command in the log', () => {
+  const text = plain('Refused: a\n::error::b ###[error]c :::: d')
+  assert.doesNotMatch(text, /\n|::|##\[/)
+})
+
+// Commits in a scratch repository, read through a clone as shallow as the workflow's.
+function history(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'experiment-plan-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const git = (cwd, ...args) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).trim()
+  const origin = join(dir, 'origin')
+  mkdirSync(origin)
+  git(origin, 'init', '--quiet', '-b', 'work')
+  let clones = 0
+  return {
+    git: (...args) => git(origin, ...args),
+    commit(files) {
+      for (const [path, content] of Object.entries(files)) {
+        mkdirSync(dirname(join(origin, path)), { recursive: true })
+        writeFileSync(join(origin, path), typeof content === 'string' ? content : JSON.stringify(content))
+      }
+      git(origin, 'add', '-A')
+      git(origin, 'commit', '--quiet', '--allow-empty', '--no-gpg-sign', '-m', 'c')
+      return git(origin, 'rev-parse', 'HEAD')
+    },
+    clone() {
+      const to = join(dir, 'clone' + clones++)
+      git(dir, 'clone', '--quiet', '--depth=2', pathToFileURL(origin).href, to)
+      return to
+    },
+  }
+}
+
+const at = (repo, changes) => {
+  const cwd = repo.clone()
+  const HEAD = repo.git('rev-parse', 'HEAD')
+  return decide({ EVENT: 'push', BRANCH, HEAD, ...changes }, gitRepo(cwd))
+}
+
+test('only a last commit that gives the plan a new id starts an experiment', (t) => {
+  const repo = history(t)
+  const none = (message) => {
+    const result = at(repo)
+    assert.equal(result.run, false)
+    assert.match(result.why, message)
+  }
+  repo.commit({ 'a.txt': '0' })
+  none(/no parent/)
+  repo.commit({ 'a.txt': '1' })
+  none(/no experiment plan/)
+  repo.commit({ [PLAN]: plan() })
+  none(/adds the plan file/)
+  repo.commit({ 'a.txt': '2' })
+  none(/does not change/)
+  repo.commit({ [PLAN]: JSON.stringify(plan(), null, 2) })
+  none(/does not change/)
+  repo.commit({ [PLAN]: plan({ seeds: 5 }) })
+  none(/kept its id/)
+
+  repo.commit({ [PLAN]: plan({ id: 'exp-two' }) })
+  const go = at(repo)
+  assert.equal(go.run, true)
+  assert.equal(go.plan.id, 'exp-two')
+  for (const EVENT of ['pull_request', 'workflow_dispatch', undefined])
+    assert.equal(at(repo, { EVENT }).run, false)
+  for (const name of ['main', 'claude/relate-decisions', 'claude/relate-exp-', 'x/claude/relate-exp-a', ''])
+    assert.match(at(repo, { BRANCH: name }).why, /not named/, name)
+  assert.ok(isExperimentBranch('claude/relate-exp-a/b'))
+
+  // The plan changed, but not in the last commit.
+  repo.commit({ 'a.txt': '3' })
+  none(/does not change/)
+  repo.commit({ [PLAN]: plan({ id: EXAMPLE }) })
+  none(/example/)
+
+  repo.commit({ [PLAN]: '{ "id": "::error::"' })
+  assert.throws(() => at(repo), /not valid JSON/)
+  repo.commit({ 'a.txt': '4' })
+  none(/does not change/)
+  for (const seed of [101, 20001, 931001]) {
+    repo.commit({ [PLAN]: plan({ id: 'exp-s' + seed, ...block(seed, 1) }) })
+    assert.throws(() => at(repo), /may only use seeds/)
+  }
+  // An invalid plan is noticed even when it would start nothing.
+  repo.commit({ [PLAN]: plan({ id: 'exp-s931001', seeds: 0 }) })
+  assert.throws(() => at(repo), /seeds must be/)
+  repo.git('rm', '--quiet', PLAN)
+  repo.commit({})
+  none(/no experiment plan/)
+})
+
+test('a merge that brings a plan starts nothing', (t) => {
+  const repo = history(t)
+  repo.commit({ [PLAN]: plan() })
+  repo.git('checkout', '--quiet', '-b', 'side')
+  repo.commit({ [PLAN]: plan({ id: 'exp-side' }) })
+  assert.equal(at(repo).run, true)
+  repo.git('checkout', '--quiet', 'work')
+  repo.commit({ 'a.txt': '1' })
+  repo.git('merge', '--quiet', '--no-ff', '--no-gpg-sign', '-m', 'm', 'side')
+  assert.match(at(repo).why, /is a merge/)
+})
+
+test('another script must be in the commit and take the seeds it is given', (t) => {
+  const repo = history(t)
+  repo.commit({ [PLAN]: plan() })
+  const path = 'scripts/relate/split.mjs'
+  repo.commit({ [PLAN]: plan({ id: 'exp-a', script: 'split' }) })
+  assert.throws(() => at(repo), /split\.mjs is not in this commit/)
+  repo.commit({ [path]: 'race()', [PLAN]: plan({ id: 'exp-b', script: 'split' }) })
+  assert.throws(() => at(repo), /does not take --seed-start/)
+  repo.commit({ [path]: "'seed-start'", [PLAN]: plan({ id: 'exp-c', script: 'split' }) })
+  assert.equal(at(repo).run, true)
+})
+
+test('results are found on any page, by exact id from the newest run', () => {
+  const [one, two, frames] = ['exp-a-r2-60-1', 'exp-a-r3-unpaced-20001', 'exp-a-frames-4']
+  assert.deepEqual(
+    selectCells(
+      [one, frames, 'exp-a-b-r2-60-1', 'exp-a-r2-60-1-notes', 'a-frames-4', 'exp-a-frames-5'].map((name) => ({
+        name,
+        run: 1,
+      })),
+      'exp-a',
+    ).map((a) => a.name),
+    [one, frames],
+  )
+
+  let next = 1000
+  const full = (...cells) => [
+    ...cells.map(([name, run]) => ({ id: next--, name, run })),
+    ...Array.from({ length: 100 - cells.length }, () => ({ id: next--, name: 'coverage-1', run: 99 })),
+  ]
+  const find = (pages, planned = () => [one, two], ...rest) => {
+    let read = 0
+    const page = (n) => {
+      read = n
+      assert.ok(n <= pages.length, 'read past the last page')
+      return pages[n - 1]
+    }
+    const names = findCells(page, planned, ...rest).map((a) => a.name)
+    return { read, names }
+  }
+  const last = [{ id: 1, name: 'coverage-2', run: 1 }]
+  // Nothing on the first page, and the cells across the next two. The fourth is not needed.
+  const pages = [full(), full([one, 7]), full([two, 7], [one, 5]), full(), last]
+  assert.deepEqual(find(pages, undefined, 'exp-a'), { read: 3, names: [one, two] })
+  // A cell still missing, or a plan that can't be read, means reading to the end.
+  assert.deepEqual(
+    find(pages, () => [one, two, frames], 'exp-a'),
+    { read: 5, names: [one, two] },
+  )
+  assert.deepEqual(
+    find(pages, () => null, 'exp-a'),
+    { read: 5, names: [one, two] },
+  )
+  assert.deepEqual(find(pages, undefined, 'exp-b'), { read: 5, names: [] })
+  assert.deepEqual(find(pages, undefined, undefined, 5), { read: 5, names: [one] })
+  // The end can be an empty page, and an artifact can move to the next page between two reads.
+  assert.deepEqual(find([full(), []], undefined, 'exp-a'), { read: 2, names: [] })
+  const first = full([one, 7])
+  assert.deepEqual(find([first, [first[0]]], undefined, 'exp-a').names, [one])
+})
+
+test('an experiment gives no verdict on the outcome marks', (t) => {
+  const script = fileURLToPath(new URL('scripts/relate/marks.mjs', root))
+  const cases = [
+    [plan({ ablate: [] }), BRANCH],
+    [plan({ ablate: [], ...block(20001) }), VERIFY],
+    [plan({ ablate: ['new-arm'], frames: [4] }), BRANCH],
+    [{ id: 'exp-f', frames: [1, 4, 6] }, BRANCH],
+  ]
+  for (const [p, branch] of cases) {
+    const dir = mkdtempSync(join(tmpdir(), 'experiment-marks-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    for (const cell of planCells(checkPlan(p, branch))) {
+      mkdirSync(join(dir, cell.name))
+      const write = (file, data) => writeFileSync(join(dir, cell.name, file), JSON.stringify(data))
+      write('measure.json', { experiment: true, commit: 'a'.repeat(40), branch, plan: p, cell })
+      if (cell.frames) continue
+      // Results that would pass both marks.
+      const settings = Object.fromEntries(
+        cell.args.flatMap((arg, i) => (i % 2 ? [] : [[arg.slice(2), cell.args[i + 1]]])),
+      )
+      const seeds = Array.from({ length: +settings.seeds }, (_, i) => +settings['seed-start'] + i)
+      const v2 = { falls: 20, overtakesPerKm: 10 }
+      const heats = seeds.map((seed) => ({ seed, v2, mind: v2 }))
+      const side = { fallsPerHeat: 20, overtakesPerKm: 10 }
+      write('baseline.json', { baseline: p.courses.map(() => heats) })
+      write('report.json', {
+        settings,
+        seeds,
+        report: p.courses.map((course) => ({ course, v2: side, mind: side })),
+      })
+    }
+    // Even with a ledger that lists the seeds for this plan.
+    const ledger = join(dir, 'ledger.json')
+    const start = p.blocks?.[0].start ?? 1
+    const entry = { start, seeds: 100, date: '2026-12-23', plan: p.id, measured: 'A test' }
+    for (const entries of [[], [entry]]) {
+      writeFileSync(ledger, JSON.stringify(entries))
+      const { status, stdout, stderr } = spawnSync(process.execPath, [script, dir, '--ledger', ledger], {
+        encoding: 'utf8',
+      })
+      assert.equal(status, 2, stdout + stderr)
+      assert.match(stderr, /^No verdict: /)
+      assert.equal(stdout, '')
+    }
+  }
+})
+
+const load = (file) => parse(readFileSync(new URL('.github/workflows/' + file, root), 'utf8'))
+
+test('the workflow reads only and takes values through the environment', () => {
+  const { jobs, on, permissions } = load('relate-experiment.yml')
+  assert.deepEqual(on, { push: { branches: ['claude/relate-exp-**'] } })
+  assert.deepEqual(permissions, { contents: 'read' })
+  const text = readFileSync(new URL('.github/workflows/mind-frames.yml', root), 'utf8')
+  for (const job of Object.values(jobs)) {
+    assert.equal(job.permissions, undefined)
+    for (const step of job.steps) {
+      assert.ok(!step.run?.includes('${{'), 'expression inside a shell command: ' + step.name)
+      if (step.uses) assert.match(step.uses, /@[0-9a-f]{40}$/)
+      if (step.uses) assert.ok(text.includes(step.uses), step.uses + ' is not the pin in mind-frames.yml')
+      if (step.uses?.startsWith('actions/checkout')) assert.equal(step.with['persist-credentials'], false)
+    }
+  }
+  assert.equal(jobs.cell['timeout-minutes'], 120)
+  assert.equal(jobs.cell.strategy['fail-fast'], false)
+  assert.equal(jobs.cell.strategy['max-parallel'], 10)
+  assert.equal(jobs.cell.steps.at(-1).with['retention-days'], 14)
+
+  // A frames cell must stay the same check as the measure job.
+  const find = (steps, text) => steps.find((step) => step.run?.includes(text))
+  const { measure } = load('mind-frames.yml').jobs
+  const [ours, theirs] = [jobs.cell.steps, measure.steps].map((steps) => find(steps, 'pnpm test:frames'))
+  const swap = (env) => JSON.stringify(env).replaceAll('matrix.rate', 'matrix.frames')
+  assert.equal(JSON.stringify(ours.env), swap(theirs.env))
+  assert.equal(find(jobs.cell.steps, 'playwright').run, find(measure.steps, 'playwright').run)
+})
+
+test('the steps of the workflow decide, and run a cell, as written', (t) => {
+  const { jobs } = load('relate-experiment.yml')
+  const repo = history(t)
+  // A stand-in that shows what it was given.
+  const split = `'seed-start'; import { writeFileSync } from 'node:fs'
+writeFileSync('baseline.json', '{}'); console.log(JSON.stringify(process.argv.slice(2)))`
+  repo.commit({ 'package.json': { type: 'module' }, 'scripts/relate/split.mjs': split, [PLAN]: plan() })
+  const run = (step, cwd, env) =>
+    spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
+      cwd,
+      encoding: 'utf8',
+      env: { ...process.env, ...env },
+    })
+  const step = jobs.plan.steps.find((s) => s.id === 'decide')
+  assert.deepEqual(Object.keys(step.env), ['EVENT', 'BRANCH', 'HEAD'])
+  const decideAt = (BRANCH) => {
+    const cwd = repo.clone()
+    const GITHUB_OUTPUT = join(cwd, 'output')
+    // The scratch repository holds the plan alone, so run this tree's script on it.
+    const result = run(
+      { run: step.run.replace('scripts/relate', join(fileURLToPath(root), 'scripts/relate')) },
+      cwd,
+      { EVENT: 'push', BRANCH, HEAD: repo.git('rev-parse', 'HEAD'), GITHUB_OUTPUT },
+    )
+    const lines = existsSync(GITHUB_OUTPUT) ? readFileSync(GITHUB_OUTPUT, 'utf8').trim().split('\n') : []
+    const outputs = Object.fromEntries(
+      lines.map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]),
+    )
+    return { ...result, cwd, outputs }
+  }
+  const idle = decideAt(BRANCH)
+  assert.equal(idle.status, 0, idle.stderr)
+  assert.deepEqual(idle.outputs, { run: 'false' })
+  assert.match(idle.stdout, /^No experiment: /)
+
+  repo.commit({ [PLAN]: plan({ id: 'exp-bad', ...block(931001, 1) }) })
+  const bad = decideAt(BRANCH)
+  assert.equal(bad.status, 1)
+  assert.deepEqual(bad.outputs, {})
+  assert.match(bad.stderr, /^Refused: .*may only use seeds 1-100/)
+
+  const wanted = plan({ id: 'exp-two', script: 'split', purpose: `It's "$(id)" \\ here`, ...block(20001, 3) })
+  repo.commit({ [PLAN]: wanted })
+  assert.equal(decideAt(BRANCH).status, 1)
+  const go = decideAt(VERIFY)
+  assert.equal(go.status, 0, go.stderr)
+  assert.equal(go.outputs.run, 'true')
+  const [cell] = JSON.parse(go.outputs.matrix).include
+  const env = { BRANCH: VERIFY, PLAN: go.outputs.plan, CELL: JSON.stringify(cell, null, 2) }
+  const [record, race] = [/measure\.json/, /--save-baseline/].map((text) =>
+    jobs.cell.steps.find((s) => text.test(s.run)),
+  )
+  for (const s of [record, race]) {
+    const result = run(s, go.cwd, env)
+    assert.equal(result.status, 0, result.stderr)
+  }
+  const read = (file) => JSON.parse(readFileSync(join(go.cwd, file), 'utf8'))
+  const commit = repo.git('rev-parse', 'HEAD')
+  assert.deepEqual(read('measure.json'), { experiment: true, commit, branch: VERIFY, plan: wanted, cell })
+  assert.deepEqual(read('report.json'), [
+    ...cell.args,
+    ...['--workers', '3', '--save-baseline', 'baseline.json', '--json'],
+  ])
+})
