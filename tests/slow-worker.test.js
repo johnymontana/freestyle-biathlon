@@ -179,6 +179,20 @@ test('a slow heat with late turns repeats, replays from its trace, and from its 
       race({ seed, rules, fps, device: { replay: loose } }),
       new RegExp(`does not expect message ${inside} .*: tx is \\d+, not undefined`),
     )
+    // A page may stop a heat early. Its trace begins with its first draw and ends with its last.
+    assert.ok(trace.messages[0].draw === 0)
+    const short = structuredClone(trace)
+    short.draws.length = 600
+    const { tick, lengths } = short.draws.at(-1)
+    short.messages = short.messages.filter((m) => m.draw < 600)
+    for (const m of short.messages) if (m.gap >= 600) m.gap = m.place = null
+    for (const key of ['events', 'intents', 'splits']) short[key].length = lengths[key]
+    const early = await race({ seed, rules, fps, device: { replay: short } })
+    assert.equal(early.heat.ticks, tick)
+    const said = (t) =>
+      t.messages.map((m) => [m.name, m.digest, m.graph, m.tx, m.draw, m.gap, m.place].join())
+    assert.deepEqual(said(early.device.trace), said(short))
+    for (const key of ['intents', 'events']) assert.deepEqual(early.device.trace[key], short[key])
     // Traces of format 1 had no tx, no pair, and numbered a graph only once it was sent something.
     const old = structuredClone(trace)
     const seen = new Map([[null, null]])

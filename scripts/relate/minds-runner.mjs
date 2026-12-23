@@ -208,9 +208,10 @@ export async function runMindHeat(
         frame: () => field?.frame(),
         stop: () => field?.stopTurns(),
       })
-      for (let i = 0; heat.clock < limit && !heat.done; i++) {
+      // A page may have stopped its heat early, and then so does the replay.
+      const more = (i) => (device.replay ? i < device.replay.draws.length : heat.clock < limit && !heat.done)
+      for (let i = 0; more(i); i++) {
         const draw = device.replay ? device.replay.draws[i] : (device.draws?.(i, seed) ?? DRAWS[fps])
-        if (!draw) throw new Error(`the trace ends after ${i} draws, before the heat does`)
         await sim.draw(draw.dt, draw.ticks)
         if (fps !== 'unpaced') step(draw.dt, draw.ticks)
         else {
@@ -228,7 +229,7 @@ export async function runMindHeat(
       await sim.during(Promise.all([field?.close(), session?.close()]))
       sim.close()
     }
-    if (!heat.done) throw unfinished()
+    if (!heat.done && !device.replay) throw unfinished()
     return { heat, updates, field, device: { messages: sim.messages, trace, told } }
   }
 }

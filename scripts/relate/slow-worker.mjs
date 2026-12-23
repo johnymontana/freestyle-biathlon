@@ -402,7 +402,7 @@ export async function slowWorker(engine, heat, options = {}) {
 
   // The next answer to handle by `limit`, or null.
   function next(limit) {
-    if (replay && tracing && phase !== 'close') {
+    if (replay && phase === 'race') {
       const i = gaps.get(draws - 1)?.[place]
       const at = i === undefined ? -1 : ready.indexOf(byIndex[i])
       if (at < 0) return null
@@ -443,22 +443,14 @@ export async function slowWorker(engine, heat, options = {}) {
     let open = true
     const end = () => (open = false)
     Promise.resolve(work).then(end, end)
-    for (let idle = 0; open; idle++) {
-      const before = messages.length + place
-      await until(Infinity)
-      if (messages.length + place > before) idle = 0
-      if (replay && phase === 'open' && idle > 1000)
-        throw new Error('the trace leaves a message of the opening unanswered before its first draw')
-    }
+    while (open) await until(Infinity)
     return work
   }
 
   const cost = (direction) => (direction === 'send' ? posting.send : handling.receive)
   const client = await during(connectRace(worker, undefined, { now: () => clock, cost }))
   if (!client) throw new Error('the simulated worker did not start')
-  // Every trace begins with the first message after the client is ready.
   tracing = true
-  if (trace || replay) writer = traceWriter(heat, trace ?? replay.heat)
 
   return {
     client,
@@ -467,6 +459,8 @@ export async function slowWorker(engine, heat, options = {}) {
     start(minds) {
       for (const { id, mind } of minds) riders.set(mind.handle, id)
       phase = 'race'
+      // What was sent to open the graphs is in no trace: a page records from its first draw too.
+      if (trace || replay) writer = traceWriter(heat, trace ?? replay.heat)
     },
     async draw(dt, ticks) {
       // It starts as the one before it ends. Equal draws are counted, so that no rounding adds up.
