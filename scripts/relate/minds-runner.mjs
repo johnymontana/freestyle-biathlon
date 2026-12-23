@@ -45,6 +45,13 @@ export async function mindEngine({ timeoutMs = 0, worker = false, now } = {}) {
 // world.free().
 export const courseWorld = (engine, course) => openWorld(engine, course, {})
 
+// The first of the seeds held out of all tuning (#430).
+const HELD_OUT = 100001
+function guardSeed(seed, allowed) {
+  if (seed >= HELD_OUT && !allowed)
+    throw new Error(`seed ${seed} is held out: only a registered run may race it, with heldOut: true`)
+}
+
 // A draw of a heat raced on a device, by `fps`: its length and the ticks the game splits it in. unpaced
 // keeps the one tick of a heat without a device, to be compared with it.
 const DRAWS = {
@@ -67,6 +74,7 @@ export const deviceTick = (fps) => DRAWS[fps].dt / DRAWS[fps].ticks
 // game's budgets and ticks: { times, busyMs, trace, replay, answer } as it takes them, and
 //   stories   false leaves out the heat graph and the storyteller, which share the worker in the game
 //   draws     (i, seed) => { dt, ticks } in place of the equal draws of `fps`: mixedDraws() there
+//   heldOut   true lets a registered run race a seed of 100001 or above, which is refused otherwise
 // Such a heat draws and steps as DRAWS has it, or as the trace to replay does; `wait`, budgetMs do
 // nothing. It also resolves to device: { messages, trace, told }: the worker's messages, the trace if one
 // was asked for, and the stories told. Without a device nothing takes time.
@@ -235,7 +243,13 @@ export async function runMindHeat(
 }
 
 // The control of a heat raced on a device with `draws`: runHeat of ./heat-runner.mjs, stepped draw by draw.
-export function runDrawnHeat(course, entries, draws, { seed, each = () => {}, limit = LIMIT, ...options }) {
+export function runDrawnHeat(
+  course,
+  entries,
+  draws,
+  { seed, each = () => {}, limit = LIMIT, heldOut, ...options },
+) {
+  guardSeed(seed, heldOut)
   const heat = new Heat(course, entries, { seed, ...options })
   const tick = (dt) => {
     heat.update(dt, new Set(), 0)
@@ -250,7 +264,8 @@ export function runDrawnHeat(course, entries, draws, { seed, each = () => {}, li
   return { heat }
 }
 
-function checkDevice({ trace, replay, draws }, { fps, world, course, seed, rules }) {
+function checkDevice({ trace, replay, draws, heldOut }, { fps, world, course, seed, rules }) {
+  guardSeed(seed, heldOut)
   if (!Object.hasOwn(DRAWS, fps)) throw new Error('a device draws at 60, 30 or unpaced, not ' + fps)
   // A look at the snow would be a message to a worker that does not hold the world.
   if (world && !world.hazards) throw new Error('a device needs a world with its list of hazards')

@@ -24,8 +24,9 @@ import {
   mixedDraws,
   normalAt,
   rankOf,
+  slowWorker,
 } from '../scripts/relate/slow-worker.mjs'
-import { compareTraces, firstDifference } from '../scripts/relate/turn-trace.mjs'
+import { compareTraces } from '../scripts/relate/turn-trace.mjs'
 import { grid } from './grid.js'
 
 const none = new Set()
@@ -157,7 +158,7 @@ test('a slow heat with late turns repeats, replays from its trace, and from its 
     let text
     try {
       const other = await race({ seed, rules, fps, device: { replay: moved } })
-      text = firstDifference(trace, other.device.trace, { answers: true }).text
+      text = compareTraces(trace, other.device.trace, { answers: true }).text
     } catch (error) {
       text = error.message
     }
@@ -183,10 +184,11 @@ test('a slow heat with late turns repeats, replays from its trace, and from its 
     assert.ok(trace.messages[0].draw === 0)
     const short = structuredClone(trace)
     short.draws.length = 600
-    const { tick, lengths } = short.draws.at(-1)
+    const { tick, clock, lengths } = short.draws.at(-1)
     short.messages = short.messages.filter((m) => m.draw < 600)
     for (const m of short.messages) if (m.gap >= 600) m.gap = m.place = null
     for (const key of ['events', 'intents', 'splits']) short[key].length = lengths[key]
+    for (const f of short.finishes) if (f.time > clock) f.time = null
     const early = await race({ seed, rules, fps, device: { replay: short } })
     assert.equal(early.heat.ticks, tick)
     const said = (t) =>
@@ -385,7 +387,8 @@ test('draws of two lengths come in the share asked for, and the control gets the
   const slow = await race({ seed: 4, fps: '30', device: { times: DEVICES['4x'], draws, trace } })
   assert.deepEqual(new Set(slow.device.trace.draws.map((d) => d.ticks)), new Set([3, 4]))
   const again = await race({ seed: 4, fps: '30', device: { replay: slow.device.trace } })
-  assert.equal(firstDifference(slow.device.trace, again.device.trace, { answers: true }), null)
+  const same = compareTraces(slow.device.trace, again.device.trace, { answers: true })
+  assert.equal(same.first, null, same.text)
   await assert.rejects(race({ device: { draws } }), /have their draws/)
   assert.throws(() => mixedDraws(37), /from 0 to 1/)
 })
@@ -420,6 +423,39 @@ test('no answer comes while a draw keeps the page busy, and one worker takes all
   assert.ok(behind.writeSteps > 0 && behind.stories > 0, JSON.stringify(behind))
   const heat = race({ fps: '30', device: { busyMs: 40 } })
   await assert.rejects(heat, /cannot keep the page busy/)
+})
+
+test('the race starts only once every message of the loading is answered, and none is in a trace', async () => {
+  const heat = new Heat(course, setupOf(1, '2').make(), { seed: 1, rules: '2' })
+  const sim = await slowWorker(engine, heat, { times: DEVICES['4x'], trace: {} })
+  const opening = sim.client.create()
+  assert.throws(() => sim.start([]), /a message of the loading is still open/)
+  const handle = await sim.during(opening)
+  sim.start([])
+  await sim.draw(1 / 30, 3)
+  const freed = sim.client.free(handle)
+  const { messages, draws } = await sim.finish()
+  assert.deepEqual(
+    messages.map((m) => [m.op, m.draw, m.graph]),
+    [['free', 0, 0]],
+  )
+  assert.equal(draws.length, 1)
+  sim.stop()
+  await sim.during(freed)
+  sim.close()
+})
+
+test('a held-out seed is refused unless a registered run asks for it', async () => {
+  // Entries of another seed and a limit of no time, so no heat of a held-out seed is raced here.
+  const setup = setupOf(1, '2')
+  const entries = setup.make()
+  const options = { seed: 100001, rules: '2', limit: 0 }
+  const more = { engine, world, lines: setup.lines, brains: entries.brains }
+  const refused = /seed 100001 is held out/
+  await assert.rejects(runMindHeat(course, entries, { ...options, ...more, device: {} }), refused)
+  assert.throws(() => runDrawnHeat(course, entries, mixedDraws(0), options), refused)
+  const asked = { ...options, heldOut: true }
+  assert.throws(() => runDrawnHeat(course, entries, mixedDraws(0), asked), /unfinished after 0 s/)
 })
 
 test('what a table or a device lacks stops the heat with its name', async () => {

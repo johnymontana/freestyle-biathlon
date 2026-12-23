@@ -190,7 +190,8 @@ const workOf = ({ op, statement }) => (op === 'call' ? statement : op)
 // A heat goes through three phases: opening and closing cost nothing, and from start() on the table counts.
 //   client          the engine for openMinds and openHeatSession
 //   during(work)    delivers answers until the promise resolves -> its value
-//   start(minds)    field.minds(): whose graph is whose
+//   start(minds)    field.minds(): whose graph is whose. The race starts, and the trace with it. Throws while
+//                   a message of the loading is unanswered: then it would not be the heat a trace holds
 //   draw(dt, ticks) delivers what is due before the next draw and starts that draw
 //   settle()        delivers what is due before the draw after this one, for a loop that waits within a draw
 //   finish(stats)   ends the race -> the trace, or null
@@ -457,6 +458,9 @@ export async function slowWorker(engine, heat, options = {}) {
     messages,
     during,
     start(minds) {
+      // A page's heat fails too if a message of the loading is still open at its first draw.
+      if (client.hasPending() || posted.length || ended.length || ready.length)
+        throw new Error('a message of the loading is still open as the race starts')
       for (const { id, mind } of minds) riders.set(mind.handle, id)
       phase = 'race'
       // What was sent to open the graphs is in no trace: a page records from its first draw too.
