@@ -17,10 +17,10 @@ import { appendFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { lines } from '../../src/geo.js'
+import { LEDGER, PLAN, codeKeys } from './code-key.mjs'
 import { comparisonArms, seedList, splitArms } from './comparison-plan.mjs'
 
-export const PLAN = 'scripts/relate/measure-plan.json'
-export const LEDGER = 'scripts/relate/held-out-blocks.json'
+export { LEDGER, PLAN }
 
 // Seeds for tuning and exploring, and the first seed a held-out block may use.
 const TUNING = 100
@@ -83,6 +83,7 @@ const plain = (text) =>
     .replace(/[^ -~]+/g, ' ')
     .replace(/:(?=:)/g, ': ')
     .replace(/#(?=#|\[)/g, '# ')
+const isKey = (v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v)
 const isSeed = (n) => Number.isInteger(n) && n > 0 && n <= 0xffffffff
 const only = (value, keys, where) => {
   need(isObject(value), where + ' must be an object')
@@ -103,10 +104,14 @@ export const planBlocks = ({ blocks, seeds, ablate = [], fps, courses }) =>
   blocks.map((block) => ({ seeds, ablate, fps, courses, ...block }))
 export const heldOutBlocks = (plan) => planBlocks(plan).filter((block) => block.label !== 'tuning')
 
+const ENTRY = ['start', 'seeds', 'date', 'plan', 'measured', 'secondOf', 'code', 'race', 'after', 'reason']
+// The least there must be to say about why a first block was raced again.
+const REASON = 20
+
 export function checkLedger(ledger) {
   need(Array.isArray(ledger), LEDGER + ' must be a list')
   for (const entry of ledger) {
-    only(entry, ['start', 'seeds', 'date', 'plan', 'measured', 'secondOf'], 'a held-out block')
+    only(entry, ENTRY, 'a held-out block')
     need(isSeed(entry.start) && isSeed(entry.seeds), 'a held-out block needs a first seed and a count')
     need(isSeed(entry.start + entry.seeds - 1), 'a held-out block must stay within 32-bit seeds')
     need(
@@ -119,9 +124,95 @@ export function checkLedger(ledger) {
       entry.secondOf === undefined || isName(entry.secondOf),
       `held-out block ${span(entry)}: secondOf must be the id of the first plan`,
     )
+    // Which code a block that can carry a verdict was registered for.
+    const { code, race, after, reason } = entry
+    need(
+      (isKey(code) && isKey(race)) || (entry.seeds < MARK_SEEDS && code === undefined && race === undefined),
+      `held-out block ${span(entry)} needs the "code" and "race" that node scripts/relate/code-key.mjs prints`,
+    )
+    need(
+      after === undefined || (isName(after) && isFirst(entry)),
+      `held-out block ${span(entry)}: after must be the id of the plan of an earlier first block`,
+    )
+    need(
+      (after === undefined) === (reason === undefined),
+      `held-out block ${span(entry)}: after and reason stand together, the block raced before and why again`,
+    )
+    need(
+      reason === undefined || (isNote(reason) && plain(reason) === reason && reason.trim().length >= REASON),
+      `held-out block ${span(entry)}: reason must say in at least ${REASON} characters of plain text why the block after ${after} was needed`,
+    )
   }
   return ledger
 }
+
+// A range that is, or was meant to be, the first of a verdict.
+const isFirst = ({ seeds, secondOf }) => seeds >= MARK_SEEDS && secondOf === undefined
+
+// The other first blocks there have been, for the plan whose ledger entry is `own`. `entries` are those of
+// every version of the ledger that is known, so one that was edited or taken out still counts. Throws when
+// one of them raced the same racing code, unless the ledger says which, in `after`, and why: a miss is not
+// raced again until it passes. An entry without a key counts as the same code. `starting` is a plan that is
+// about to race, so no other block can have come after it.
+export function otherFirsts(own, entries, starting = false) {
+  // A plan id is used once, so another range under the same id never raced.
+  const others = entries.filter((entry) => isFirst(entry) && entry.plan !== own.plan)
+  const blocks = [...Map.groupBy(others, span).entries()].map(([seeds, versions]) => {
+    const same = versions.find((v) => !isKey(v.race) || v.race === own.race)
+    const { plan, code = null, race = null } = same ?? versions[0]
+    const { after = null, reason = null } = versions.find((v) => v.after) ?? {}
+    return { plan, seeds, code, race, same: Boolean(same), after, reason }
+  })
+  // Every plan that `after` leads to from one, itself left out.
+  const before = ({ plan, after }) => {
+    const found = new Set()
+    for (let id = after; id && id !== plan && !found.has(id);) {
+      found.add(id)
+      id = blocks.find((block) => block.plan === id)?.after
+    }
+    return found
+  }
+  const named = before(own)
+  need(
+    !own.after || blocks.some((block) => block.plan === own.after),
+    `plan ${own.plan} is registered after plan ${own.after}, which has no first block in ${LEDGER}`,
+  )
+  for (const block of blocks) {
+    block.later = !starting && !named.has(block.plan) && before(block).has(own.plan)
+    need(
+      !block.same || block.later || named.has(block.plan),
+      `plan ${own.plan} is a new first block for racing code that already had one: plan ${block.plan} on seeds ` +
+        `${block.seeds}, race key ${block.race ?? 'not recorded'}. What that block showed stands. Only if it was ` +
+        `left without a verdict may the ledger entry of plan ${own.plan} name it in "after", with a "reason"`,
+    )
+  }
+  return blocks
+}
+
+// Those blocks in words, the ones on the same racing code first. The reasons are quoted word for word.
+export function tellFirsts({ plan, race, after, reason }, blocks) {
+  const why = (id, text) => ` The ledger's reason for plan ${id}: "${text}"`
+  return blocks
+    .toSorted((a, b) => b.same - a.same)
+    .map((block) => {
+      const keys = `Its code key is ${block.code ?? 'not recorded'} and its race key ${block.race ?? 'not recorded'}.`
+      const where = `plan ${block.plan}, seeds ${block.seeds}`
+      if (block.later)
+        return `RACED AGAIN LATER: ${where}, is another first block on this racing code. ${keys}${why(block.plan, block.reason)}`
+      const text = block.same
+        ? `SECOND FIRST BLOCK: ${where}, was registered before plan ${plan} for the same racing code. ${keys}`
+        : `Earlier first block: ${where}, for other racing code than the ${race} of plan ${plan}. ${keys}`
+      return (
+        text +
+        (after === block.plan ? why(plan, reason) : '') +
+        (block.after ? why(block.plan, block.reason) : '')
+      )
+    })
+}
+
+// The entry of the one range that a verdict on a plan would rest on.
+export const entryOf = ({ id }, ledger) =>
+  ledger.find((entry) => entry.plan === id && entry.seeds >= MARK_SEEDS)
 
 function refuseSpent(block, ledger, id = null) {
   for (const entry of ledger)
@@ -468,7 +559,23 @@ export function pushedPlan({ before, head, base, others, repo }) {
     need(!first.some((entry) => entry.secondOf), `plan ${of} is itself a second block, and there is no third`)
     need(!used.some((entry) => entry.secondOf === of), `plan ${of} already had a second block`)
   }
-  return { run: true, why: 'the plan changed in the last commit of this push', plan, ledger }
+  const keys = repo.keys(head)
+  const range = entryOf(plan, ledger)
+  need(
+    !range || (range.code === keys.code && range.race === keys.race),
+    `the ledger entry of plan ${plan.id} is for other code than this commit holds. Its keys are ` +
+      `"code": "${keys.code}", "race": "${keys.race}"`,
+  )
+  // Those of this push too, as marks.mjs will find them in the ledger.
+  const firsts = range && !plan.second ? otherFirsts(range, [...used, ...now, ...ledger], true) : []
+  return { run: true, why: 'the plan changed in the last commit of this push', plan, ledger, keys, firsts }
+}
+
+// Every entry that any version of the ledger has had, for marks.mjs, which judges from a checkout.
+export function everListed(repo) {
+  const tips = [repo.head(), ...repo.branches().values()]
+  repo.needHistory(tips)
+  return repo.versions(tips, LEDGER, []).flatMap(({ text }) => listed(text))
 }
 
 class Unreadable extends Error {}
@@ -492,6 +599,8 @@ export function openRepo(cwd) {
     git('ls-tree', '--name-only', commit, '--', path) ? git('show', `${commit}:${path}`) : null
   return {
     read,
+    head: () => git('rev-parse', 'HEAD').trim(),
+    keys: (commit) => codeKeys(cwd, commit),
     needHistory(commits) {
       for (const commit of commits) {
         if (!/^[0-9a-f]{40}$/.test(commit)) throw new Unreadable('not a commit id: ' + JSON.stringify(commit))
@@ -667,10 +776,12 @@ export const github =
     }
   }
 
-function show({ run, why, plan, ledger }, commit) {
+function show({ run, why, plan, ledger, keys, firsts = [] }, commit) {
+  if (run) for (const line of tellFirsts(entryOf(plan, ledger) ?? {}, firsts)) console.log(plain(line))
   console.log(plain(`${run ? 'Comparison' : 'No comparison'}: ${why}.`))
   if (!run) return
   console.log('commit ' + commit)
+  if (keys) console.log(`code ${keys.code}\nrace ${keys.race}`)
   console.log('plan ' + JSON.stringify(plan))
   const cells = planCells(plan)
   for (const cell of cells) console.log(`${cell.name}: compare.mjs ${cell.args.join(' ')}`)

@@ -45,7 +45,7 @@ async function race(dir, cell) {
   report.seeds = [START]
   const saved = JSON.parse(readFileSync(join(to, 'baseline.json'), 'utf8'))
   saved.baseline[0][0].seed = START
-  const measure = { commit: 'a'.repeat(40), code: 'c'.repeat(64), plan, cell }
+  const measure = { commit: 'a'.repeat(40), code: 'c'.repeat(64), race: 'e'.repeat(64), plan, cell }
   for (const [file, data] of Object.entries({ report, measure, baseline: saved }))
     writeFileSync(join(to, file + '.json'), JSON.stringify(data))
   return raced

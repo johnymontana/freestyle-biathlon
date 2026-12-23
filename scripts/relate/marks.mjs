@@ -13,6 +13,10 @@
 // ratios are printed as information, with what is missing.
 // When one or two cells miss, they may be raced on one more registered block of 400 seeds, and are then
 // judged on all 800 seeds together (#430, decision 14). --second names the folder of that second plan.
+// A verdict is on the first block that this racing code had. When the ledger, or any version of it in the
+// repository's history, has another one for the same racing code, there is none, unless the plan's entry
+// names that block in "after" with a "reason". Both are then printed first. --ledger reads another file
+// than the checkout's, without a history.
 // Exits 0 when every cell passes, 1 when any misses, and 2 when there is no verdict, because the plan
 // falls short of that shape or the evidence is incomplete or inconsistent.
 import { createHash } from 'node:crypto'
@@ -28,10 +32,15 @@ import {
   REPORTED_ARM,
   SECOND_CELLS,
   checkPlan,
+  entryOf,
+  everListed,
   heldOutBlocks,
   marksGaps,
+  openRepo,
+  otherFirsts,
   planCells,
   span,
+  tellFirsts,
 } from './measure-plan.mjs'
 
 export const MARKS = [
@@ -203,9 +212,10 @@ function readRun(folder, ledger) {
     .sort()
   need(names.length > 0, folder + ' holds no cells')
   const records = names.map((name) => ({ name, ...load(join(folder, name), 'measure.json') }))
-  const [{ commit, code, plan }] = records
+  const [{ commit, code, race, plan }] = records
   need(/^[0-9a-f]{40}$/.test(commit), `${names[0]} does not name its commit`)
-  need(/^[0-9a-f]{64}$/.test(code), `${names[0]} does not have the key of its code`)
+  for (const key of [code, race])
+    need(/^[0-9a-f]{64}$/.test(key), `${names[0]} does not have the keys of its code`)
   for (const other of records) {
     need(
       other.plan?.id === plan?.id,
@@ -215,10 +225,15 @@ function readRun(folder, ledger) {
       other.commit === commit,
       `${names[0]} raced commit ${commit} and ${other.name} raced commit ${other.commit}`,
     )
-    need(other.code === code, `${names[0]} and ${other.name} raced different code`)
+    need(other.code === code && other.race === race, `${names[0]} and ${other.name} raced different code`)
     need(isDeepStrictEqual(other.plan, plan), `${names[0]} and ${other.name} hold different plans`)
   }
   checkPlan(plan, ledger)
+  const entry = entryOf(plan, ledger)
+  need(
+    !entry || (entry.code === code && entry.race === race),
+    `plan ${plan.id} raced code ${code} (race key ${race}), and its ledger entry is for code ${entry?.code} (race key ${entry?.race})`,
+  )
   const blocks = heldOutBlocks(plan)
   need(blocks.length > 0, `plan ${plan.id} has no held-out block, and the marks are judged on nothing else`)
   const cells = planCells(plan)
@@ -249,7 +264,7 @@ function readRun(folder, ledger) {
   const [[{ settings }]] = parts.values()
   const ranges = ledger.filter((entry) => entry.plan === plan.id)
   const seeds = ranges.reduce((n, r) => n + r.seeds, 0)
-  return { plan, commit, code, settings, ranges: ranges.map(span), seeds, pooled }
+  return { plan, commit, code, race, entry, settings, ranges: ranges.map(span), seeds, pooled }
 }
 
 // The control does not depend on pacing, so a difference means other code or settings.
@@ -363,14 +378,17 @@ function judgeSecond(first, result, second) {
 }
 
 // Reads and checks a folder, and that of its second block if there is one, then judges them. Throws when
-// the evidence cannot carry a verdict.
-export function readMarks(folder, ledger, secondFolder) {
+// the evidence cannot carry a verdict. `history` holds the entries of every earlier version of the ledger,
+// or is null when only the one ledger is known.
+export function readMarks(folder, ledger, { second: secondFolder, history = null } = {}) {
   const run = readRun(folder, ledger)
-  const { plan, commit, code, ranges, seeds, pooled } = run
+  const { plan, commit, code, race, entry, ranges, seeds, pooled } = run
   need(
     !plan.second,
     `plan ${plan.id} is the second block of plan ${plan.second?.of}: give that plan's folder first and this one with --second`,
   )
+  // Whether these seeds are a second try of code that already had its block.
+  const firsts = entry ? otherFirsts(entry, [...ledger, ...(history ?? [])]) : []
   const judged = ({ course }) => COMPARISON_COURSES.includes(course)
   const sixty = checkSixty(pooled)
   const wrong = sixty.find((cell) => judged(cell) && cell.differs)
@@ -391,9 +409,16 @@ export function readMarks(folder, ledger, secondFolder) {
   const checks = cells.flatMap((cell) => MARKS.map(({ name }) => cell[name].pass))
   const gaps = marksGaps(plan, ledger)
   const result = {
+    // First, so that nobody reads a verdict without them.
+    notes: tellFirsts(entry ?? {}, firsts),
+    firsts,
+    after: entry?.after ?? null,
+    reason: entry?.reason ?? null,
+    ledgerHistory: history !== null,
     plan: plan.id,
     commit,
     code,
+    race,
     flags: plan.flags ?? {},
     ranges,
     seeds,
@@ -487,7 +512,7 @@ export function render(result, markdown = false) {
       .join('\n')
   }
   const titled = (title, ...rest) => (markdown ? `**${title}**` : title) + '\n\n' + table(...rest)
-  const { plan, commit, code, flags, ranges, pass, cells, reported, sixty, second } = result
+  const { plan, commit, code, race, flags, ranges, pass, cells, reported, sixty, second } = result
   const set = Object.entries(flags).map(([k, v]) => `, ${k} ${v}`)
   const where = ({ rules, fps, course }) => [String(rules), pace(fps), course]
   const head = ['rules', 'pacing', 'course', 'seeds', 'control', 'mind', 'ratio', '95% interval', 'result']
@@ -512,7 +537,13 @@ export function render(result, markdown = false) {
     )
   const verdict = verdictOf(result)
   const parts = [
-    `Plan ${plan}, commit ${commit}, code ${code.slice(0, 12)}, held-out seeds ${ranges.join(', ')}${set.join('')}.`,
+    ...result.notes.map((note) => (markdown ? `**${note}**` : note)),
+    `Plan ${plan}, commit ${commit}, held-out seeds ${ranges.join(', ')}${set.join('')}. Code key ${code}, race key ${race}.`,
+    ...(result.ledgerHistory
+      ? []
+      : [
+          'Earlier blocks were looked up in the given ledger file alone, not in the history of the repository.',
+        ]),
     ...(cells.length ? marks(cells, pass !== null) : []),
     ...(reported.length ? marks(reported, false, 'Reported, not judged. ') : []),
     ...sixtyNotes(sixty, pass !== null),
@@ -563,7 +594,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         markdown: { type: 'boolean' },
         json: { type: 'boolean' },
         second: { type: 'string', multiple: true, default: [] },
-        ledger: { type: 'string', default: fileURLToPath(new URL('../../' + LEDGER, import.meta.url)) },
+        ledger: { type: 'string' },
       },
     })
     need(
@@ -571,8 +602,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       'usage: node scripts/relate/marks.mjs <folder> [--second <folder>] [--markdown | --json] [--ledger FILE]',
     )
     need(values.second.length < 2, 'there is one second block at most, so --second is given once')
-    const ledger = JSON.parse(readFileSync(values.ledger, 'utf8'))
-    const result = readMarks(positionals[0], ledger, values.second[0])
+    const root = fileURLToPath(new URL('../../', import.meta.url))
+    const ledger = JSON.parse(readFileSync(values.ledger ?? join(root, LEDGER), 'utf8'))
+    // An entry that was taken out of the ledger still tells of a block.
+    const history = values.ledger ? null : everListed(openRepo(root))
+    const result = readMarks(positionals[0], ledger, { second: values.second[0], history })
     console.log(values.json ? JSON.stringify(result, null, 2) : render(result, values.markdown))
     process.exitCode = result.pass === null ? 2 : result.pass ? 0 : 1
   } catch (error) {

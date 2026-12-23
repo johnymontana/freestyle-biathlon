@@ -133,11 +133,11 @@ jobs:
           NAME: ${{ matrix.name }}
         run: |
           commit=$(git rev-parse HEAD)
-          # Before anything is written here: the key is of a clean checkout.
-          code=$(node scripts/relate/code-key.mjs)
+          # Before anything is written here: the keys are of a clean checkout.
+          keys=$(node scripts/relate/code-key.mjs --json)
           cell=$(jq -ce --arg name "$NAME" '.[] | select(.name == $name)' <<<"$CELLS")
-          jq -n --arg commit "$commit" --arg code "$code" --argjson plan "$PLAN" --argjson cell "$cell" \
-            '{$commit, $code, $plan, $cell}' | tee measure.json
+          jq -n --arg commit "$commit" --argjson keys "$keys" --argjson plan "$PLAN" --argjson cell "$cell" \
+            '{$commit} + $keys + {$plan, $cell}' | tee measure.json
           args=$(jq -er '.args[]' <<<"$cell")
           mapfile -t args <<<"$args"
           node scripts/relate/compare.mjs "${args[@]}" --workers 3 --save-baseline baseline.json --json >report.json

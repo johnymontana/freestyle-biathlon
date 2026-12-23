@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
 import { lines } from '../src/geo.js'
-import { codeKey } from '../scripts/relate/code-key.mjs'
+import { codeKeys } from '../scripts/relate/code-key.mjs'
 import { selectCells } from '../scripts/relate/fetch-measure.mjs'
 import {
   COMPARISON_COURSES,
@@ -21,6 +21,7 @@ import {
   checkPlan,
   decide,
   decideRun,
+  everListed,
   dispatchPlan,
   github,
   marksGaps,
@@ -43,12 +44,15 @@ const plan = (changes) => ({
   ablate: ['trunks', 'repeat'],
   ...changes,
 })
-const entry = (start, id = 'p1-first', seeds = 100) => ({
+const KEYS = { code: 'c'.repeat(64), race: 'e'.repeat(64) }
+// A range that can carry a verdict names the keys of the code it is for.
+const entry = (start, id = 'p1-first', seeds = 100, keys = KEYS) => ({
   start,
   seeds,
   date: '2026-12-22',
   plan: id,
   measured: 'A test',
+  ...(seeds >= 400 && keys),
 })
 // A plan's cells on one course, whose names leave the course out.
 const single = (changes) => plan({ courses: ['logan-pass'], ...changes })
@@ -97,7 +101,7 @@ const final = (changes) =>
     ablate: [],
     ...changes,
   })
-const wide = () => [...spent, entry(940001, 'p1-first', 400)]
+const wide = (keys) => [...spent, entry(940001, 'p1-first', 400, keys)]
 
 test('a block can race pacings and courses of its own', () => {
   const cells = planCells(checkPlan(final(), wide()))
@@ -471,7 +475,11 @@ const second = (changes, cells = [cellA, cellB]) => ({
   second: { of: 'p1-first', cells },
   ...changes,
 })
-const secondEntry = (changes) => ({ ...entry(950001, 'p1-second', 400), secondOf: 'p1-first', ...changes })
+const secondEntry = (changes) => ({
+  ...entry(950001, 'p1-second', 400),
+  secondOf: 'p1-first',
+  ...changes,
+})
 
 test('a second plan races the listed cells and nothing else', () => {
   const ledger = [...wide(), secondEntry()]
@@ -599,6 +607,8 @@ function history(t) {
     branch(name, at = 'HEAD') {
       git(origin, 'checkout', '--quiet', '-B', name, at)
     },
+    // The keys of the code checked out here, whatever its plan and ledger say.
+    keys: () => codeKeys(origin, 'HEAD'),
     checkout(name) {
       git(origin, 'checkout', '--quiet', name)
     },
@@ -780,9 +790,10 @@ test('a second block starts once, after a push that registered the first', (t) =
   const repo = history(t)
   const before = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
   repo.branch('pr')
-  const first = repo.commit({ [PLAN]: final(), [LEDGER]: wide() })
+  const keys = repo.keys()
+  const first = repo.commit({ [PLAN]: final(), [LEDGER]: wide(keys) })
   assert.equal(push(repo, before, first).run, true)
-  const both = [...wide(), secondEntry()]
+  const both = [...wide(keys), secondEntry(keys)]
   const next = repo.commit({ [PLAN]: second(), [LEDGER]: both })
   assert.equal(push(repo, first, next).run, true)
   // The first plan was never raced: this push registers both.
@@ -794,11 +805,11 @@ test('a second block starts once, after a push that registered the first', (t) =
   }
   const more = [0, 1, 2, 3].map((i) => ({ label: 'more-' + i, start: 960001 + 100 * i }))
   const of = (id) => ({ id: 'p1-more', blocks: more, second: { of: id, cells: [cellA] } })
-  const register = (id) => ({ ...entry(960001, 'p1-more', 400), secondOf: id })
+  const register = (id) => ({ ...entry(960001, 'p1-more', 400, keys), secondOf: id })
   // Another second block, with the entry of the first one taken out of the ledger.
   use(
     next,
-    { [PLAN]: second(of('p1-first')), [LEDGER]: [...wide(), register('p1-first')] },
+    { [PLAN]: second(of('p1-first')), [LEDGER]: [...wide(keys), register('p1-first')] },
     /p1-first already had a second block/,
   )
   // A third block, with the word that its first plan is a second one taken out.
@@ -806,10 +817,116 @@ test('a second block starts once, after a push that registered the first', (t) =
     next,
     {
       [PLAN]: second(of('p1-second')),
-      [LEDGER]: [...wide(), entry(950001, 'p1-second', 400), register('p1-second')],
+      [LEDGER]: [...wide(keys), entry(950001, 'p1-second', 400, keys), register('p1-second')],
     },
     /p1-second is itself a second block, and there is no third/,
   )
+})
+
+test('the same racing code gets no new first block, unless the ledger says why', (t) => {
+  const repo = history(t)
+  repo.commit({ 'src/a.js': '1', 'src/a.css': '', 'docs/b.md': 'b' })
+  const before = repo.commit({ [PLAN]: plan({ id: 'one' }), [LEDGER]: spent })
+  repo.branch('pr')
+  const first = repo.commit({ [PLAN]: final(), [LEDGER]: wide(repo.keys()) })
+  const started = push(repo, before, first)
+  assert.deepEqual([started.run, started.firsts, started.keys], [true, [], repo.keys()])
+  const old = wide(repo.keys())
+
+  const blocks = final().blocks.map((b, i) => ({ ...b, start: 950001 + 100 * i }))
+  const retry = (changes, keys = repo.keys()) => ({
+    [PLAN]: final({ id: 'p1-retry', blocks }),
+    [LEDGER]: [...old, { ...entry(950001, 'p1-retry', 400, keys), ...changes }],
+  })
+  // Each on top of the first plan, after a commit of its own when `files` are given.
+  const at = (files, write) => {
+    repo.branch('pr', first)
+    if (files) repo.commit(files)
+    return push(repo, first, repo.commit(write()))
+  }
+  const again =
+    /plan p1-retry is a new first block for racing code that already had one: plan p1-first on seeds 940001-940400/
+  assert.throws(() => at(null, retry), again)
+  // The entry of the first block is taken out, or edited, in this push or an earlier one.
+  const own = () => retry()[LEDGER].at(-1)
+  assert.throws(() => at(null, () => ({ ...retry(), [LEDGER]: [...spent, own()] })), again)
+  assert.throws(() => at({ [LEDGER]: spent }, () => ({ ...retry(), [LEDGER]: [...spent, own()] })), again)
+  const edited = () => ({ ...retry(), [LEDGER]: [...spent, { ...old.at(-1), race: 'f'.repeat(64) }, own()] })
+  assert.throws(() => at(null, edited), again)
+  // An edit to a document or a style changes the code key and not the race key.
+  const { code, race } = repo.keys()
+  for (const files of [{ 'docs/b.md': 'b ' }, { 'src/a.css': ' ' }, { 'scripts/relate/x/README.md': 'x' }]) {
+    assert.throws(() => at(files, retry), again, Object.keys(files)[0])
+    assert.notEqual(repo.keys().code, code)
+    assert.equal(repo.keys().race, race)
+  }
+  // Two first blocks for one racing code, registered in the same push.
+  repo.branch('pr', before)
+  repo.commit({ [LEDGER]: old })
+  assert.throws(() => push(repo, before, repo.commit(retry())), again)
+
+  // A change to what is raced allows one, and the earlier block is named.
+  const other = at({ 'src/a.js': '2' }, retry)
+  assert.equal(other.run, true)
+  assert.deepEqual(
+    other.firsts.map((b) => [b.plan, b.seeds, b.race, b.same]),
+    [['p1-first', '940001-940400', race, false]],
+  )
+  // The keys must be those of the code that the push holds.
+  assert.throws(() => at({ 'src/a.js': '2' }, () => retry({}, { code, race })), /is for other code than this/)
+  assert.throws(() => at(null, () => retry({ code: 'd'.repeat(64) })), /is for other code than this commit/)
+  for (const key of ['code', 'race'])
+    assert.throws(() => at(null, () => retry({ [key]: undefined })), /needs the "code" and "race" that/)
+
+  const reason = 'Half of the runners were lost, so there was no verdict.'
+  const after = 'p1-first'
+  assert.throws(() => at(null, () => retry({ after })), /after and reason stand together/)
+  assert.throws(() => at(null, () => retry({ reason })), /after and reason stand together/)
+  for (const short of ['too short', ' '.repeat(25), 'nineteen characters', 'a [link] to the broken run', 7])
+    assert.throws(() => at(null, () => retry({ after, reason: short })), /reason must say in at least 20/)
+  assert.throws(
+    () => at(null, () => retry({ after: 'p1-none', reason })),
+    /p1-none, which has no first block/,
+  )
+  assert.throws(() => at(null, () => retry({ after: 'a b', reason })), /after must be the id/)
+  const told = at(null, () => retry({ after, reason }))
+  assert.equal(told.run, true)
+  assert.equal(told.firsts[0].same, true)
+  // Naming the new plan in the old entry is no way round it.
+  const turned = () => ({
+    ...retry(),
+    [LEDGER]: [...spent, { ...old.at(-1), after: 'p1-retry', reason }, own()],
+  })
+  assert.throws(() => at(null, turned), again)
+
+  // The gate prints it before anything else.
+  at(null, () => retry({ after, reason }))
+  const cwd = repo.clone()
+  execFileSync('git', ['checkout', '--quiet', 'origin/pr'], { cwd })
+  execFileSync('git', ['update-ref', 'refs/remotes/origin/pr', first], { cwd })
+  const { stdout, stderr } = spawnSync(process.execPath, [script, '--before', 'origin/pr'], {
+    cwd,
+    encoding: 'utf8',
+  })
+  assert.equal(
+    stdout.split('\n')[0],
+    `SECOND FIRST BLOCK: plan p1-first, seeds 940001-940400, was registered before plan p1-retry for the same racing code. Its code key is ${code} and its race key ${race}. The ledger's reason for plan p1-retry: "${reason}"`,
+    stderr,
+  )
+  assert.match(stdout, new RegExp(`^code ${code}\nrace ${race}$`, 'm'))
+  assert.match(stdout, /^144 cells$/m)
+})
+
+test('marks.mjs finds the blocks that a ledger no longer lists', (t) => {
+  const repo = history(t)
+  repo.commit({ [LEDGER]: wide() })
+  repo.commit({ [LEDGER]: spent })
+  repo.branch('side')
+  repo.commit({ [LEDGER]: [...spent, entry(950001, 'p1-side', 400)] })
+  repo.checkout('main')
+  const plans = everListed(openRepo(repo.clone())).map((e) => e.plan)
+  assert.ok(plans.includes('p1-first') && plans.includes('p1-side'))
+  assert.throws(() => everListed(openRepo(repo.clone('--depth=1'))), /lacks earlier history/)
 })
 
 test('no merge starts a comparison, wherever its plan ran before', (t) => {
@@ -1165,6 +1282,8 @@ test('the workflow passes the plan through the environment and reads only', asyn
   assert.match(local('--before', 'origin/pr').stdout, /^Comparison: the plan changed in the last commit/)
 })
 
+const codeKey = (...args) => codeKeys(...args).code
+
 test('the code key changes with any tracked file but the plan and the ledger', (t) => {
   const repo = history(t)
   const files = { 'src/a.js': '1', 'docs/b.md': 'b', [PLAN]: plan(), [LEDGER]: spent }
@@ -1206,13 +1325,13 @@ test('the code key changes with any tracked file but the plan and the ledger', (
   assert.throws(() => codeKey(cwd), /changes that HEAD does not hold/)
 })
 
-test('a runner writes the key of its code before anything else', () => {
+test('a runner writes the keys of its code before anything else', () => {
   const { run } = workflow().jobs.compare.steps.find((step) => step.env?.CELLS)
   const at = (text) => run.indexOf(text)
-  assert.ok(at('code=$(node scripts/relate/code-key.mjs)') > 0)
+  assert.ok(at('keys=$(node scripts/relate/code-key.mjs --json)') > 0)
   assert.ok(at('code-key.mjs') < at('measure.json'))
-  assert.match(run, /--arg code "\$code"/)
-  assert.match(run, /'\{\$commit, \$code, \$plan, \$cell\}'/)
+  assert.match(run, /--argjson keys "\$keys"/)
+  assert.match(run, /'\{\$commit\} \+ \$keys \+ \{\$plan, \$cell\}'/)
 })
 
 test('a refused plan cannot put a workflow command in the log', (t) => {

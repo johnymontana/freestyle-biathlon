@@ -7,7 +7,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { lines } from '../src/geo.js'
-import { COMPARISON_COURSES, DEFAULTS, RACED, planCells } from '../scripts/relate/measure-plan.mjs'
+import {
+  COMPARISON_COURSES,
+  DEFAULTS,
+  RACED,
+  otherFirsts,
+  planCells,
+} from '../scripts/relate/measure-plan.mjs'
 import { judge, MARKS } from '../scripts/relate/marks.mjs'
 
 const script = fileURLToPath(new URL('../scripts/relate/marks.mjs', import.meta.url))
@@ -43,8 +49,9 @@ const full = {
   seeds: 100,
   courses: COMPARISON_COURSES,
 }
-const fullLedger = [{ ...ledger[0], seeds: 400 }]
 const CODE = 'c'.repeat(64)
+const RACE = 'e'.repeat(64)
+const fullLedger = [{ ...ledger[0], seeds: 400, code: CODE, race: RACE }]
 // What a mind leaves in its row, and one that learns of no tree.
 const learning = { turns: 90, intents: 7, decided: [] }
 const blind = { ...learning, decided: null }
@@ -77,7 +84,7 @@ function results(t, { change = () => {}, plan: p = plan, ledger: l = ledger } = 
       name: cell.name,
       settings,
       control: settings.rules === '3' ? 'v3' : 'v2',
-      measure: { commit: 'a'.repeat(40), code: CODE, plan: structuredClone(p), cell },
+      measure: { commit: 'a'.repeat(40), code: CODE, race: RACE, plan: structuredClone(p), cell },
       baseline: [
         seeds.map((seed) => ({
           seed,
@@ -385,7 +392,12 @@ test('results that do not belong together carry no verdict', (t) => {
     changed((cell) => (cell.measure.code = 'd'.repeat(64))),
     /raced different code/,
   )
-  refused(results(t, { change: (cell) => delete cell.measure.code }), /does not have the key of its code/)
+  refused(
+    changed((cell) => (cell.measure.race = 'd'.repeat(64))),
+    /raced different code/,
+  )
+  refused(results(t, { change: (cell) => delete cell.measure.race }), /does not have the keys of its code/)
+  refused(results(t, { change: (cell) => delete cell.measure.code }), /does not have the keys of its code/)
   refused(
     changed((cell) => (cell.measure.plan.id = 'other')),
     /plan other/,
@@ -538,6 +550,87 @@ test('one or two missed cells may have a second block, and three are a miss outr
   assert.equal(JSON.parse(run(three, '--json').stdout).next, null)
 })
 
+test('a second first block on the same racing code gets no verdict, unless the ledger says why', (t) => {
+  const reason = 'The runners of p1-old lost 31 of 144 cells, so it has no verdict.'
+  const old = { ...fullLedger[0], start: 930001, plan: 'p1-old' }
+  const one = (...l) => results(t, { plan: full, ledger: l })
+  const again = { ...fullLedger[0], after: 'p1-old', reason }
+  const no = (message, ...l) => refused(one(...l), message)
+  const retry =
+    /plan demo is a new first block for racing code .* plan p1-old on seeds 930001-930400, race key e+\. .* "after", with a "reason"/
+  no(retry, old, fullLedger[0])
+  // Neither its place in the ledger nor another code key, from an edited document, hides it.
+  no(retry, fullLedger[0], { ...old, code: 'd'.repeat(64) })
+  no(/registered after plan nowhere, which has no first block/, old, { ...again, after: 'nowhere' })
+  // Two were raced before, and only one is named.
+  const older = { ...old, start: 920001, plan: 'p1-older' }
+  no(/plan p1-older on seeds 920001-920400/, older, old, again)
+
+  // With a reason there is a verdict, and every form of it begins with the block before and the reason.
+  const told = one(old, again)
+  const note = `SECOND FIRST BLOCK: plan p1-old, seeds 930001-930400, was registered before plan demo for the same racing code. Its code key is ${CODE} and its race key ${RACE}. The ledger's reason for plan demo: "${reason}"`
+  const text = run(told)
+  assert.equal(text.status, 0, text.stderr)
+  assert.ok(text.stdout.startsWith(note + '\n'), text.stdout)
+  assert.ok(text.stdout.includes(`Code key ${CODE}, race key ${RACE}.`))
+  assert.ok(run(told, '--markdown').stdout.startsWith(`**${note}**\n`))
+  const json = run(told, '--json').stdout
+  assert.ok(json.startsWith('{\n  "notes": ['))
+  const result = JSON.parse(json)
+  assert.deepEqual([result.notes, result.reason, result.code, result.race], [[note], reason, CODE, RACE])
+  assert.deepEqual([result.after, result.firsts[0].plan, result.firsts[0].same], ['p1-old', 'p1-old', true])
+  // A chain names each block and each reason.
+  const why = 'The runners went away half way through.'
+  const chain = run(one(older, { ...old, after: 'p1-older', reason: why }, again)).stdout.split('\n\n')
+  assert.ok(chain[0].includes('p1-older') && chain[1].includes('p1-old,') && chain[1].includes(why))
+
+  // Judged again after a later block was registered, the first one says so.
+  const later = run(one(fullLedger[0], { ...old, plan: 'p1-new', after: 'demo', reason }))
+  assert.equal(later.status, 0, later.stderr)
+  assert.match(
+    later.stdout,
+    /^RACED AGAIN LATER: plan p1-new, .* The ledger's reason for plan p1-new: "The runners/,
+  )
+
+  // Other racing code may have a block of its own. The earlier one is named.
+  const other = run(one({ ...old, race: 'f'.repeat(64) }, fullLedger[0]))
+  assert.equal(other.status, 0, other.stderr)
+  assert.match(
+    other.stdout,
+    /^Earlier first block: plan p1-old, seeds 930001-930400, for other racing code .*f{64}/,
+  )
+  // A shorter block, and the second block of a plan, are not first blocks.
+  const beside = [
+    { ...old, seeds: 100 },
+    { ...old, start: 920001, plan: 'x', secondOf: 'p1-older' },
+  ]
+  assert.deepEqual(JSON.parse(run(one(...beside, fullLedger[0]), '--json').stdout).firsts, [])
+})
+
+test('results must be of the code that their ledger entry names', (t) => {
+  for (const [key, value] of [
+    ['code', 'd'.repeat(64)],
+    ['race', 'd'.repeat(64)],
+  ])
+    refused(
+      results(t, { plan: full, ledger: [{ ...fullLedger[0], [key]: value }] }),
+      /plan demo raced code c+ \(race key e+\), and its ledger entry is for code/,
+    )
+  const { code, ...without } = fullLedger[0]
+  refused(results(t, { plan: full, ledger: [without] }), /needs the "code" and "race"/)
+})
+
+test('an entry taken out of the ledger still counts, by the history of the repository', () => {
+  const run = (history) => () => otherFirsts(fullLedger[0], [...fullLedger, ...history])
+  const old = { ...fullLedger[0], start: 930001, plan: 'p1-old' }
+  assert.throws(run([old]), /plan p1-old on seeds 930001-930400/)
+  // The entry was edited to name other code, or none.
+  assert.throws(run([{ ...old, race: 'f'.repeat(64) }, old]), /plan p1-old on seeds/)
+  const { race, ...bare } = old
+  assert.throws(run([bare]), /plan p1-old on seeds .* race key not recorded/)
+  assert.deepEqual(run([])(), [])
+})
+
 const secondPlan = (cells, changes) => ({
   id: 'demo-second',
   second: { of: 'demo', cells },
@@ -547,13 +640,15 @@ const secondPlan = (cells, changes) => ({
 })
 const bothRanges = [...fullLedger, { ...fullLedger[0], start: 950001, plan: 'demo-second', secondOf: 'demo' }]
 // The first run and its second block, judged together.
-function pair(t, { values = misses, cells = [wolf, wall], again = {}, change, ...changes } = {}) {
-  const first = results(t, { plan: full, ledger: bothRanges, change: minds(values) })
+function pair(t, { values = misses, cells = [wolf, wall], again = {}, change, keys, ...changes } = {}) {
+  // `keys` are those of the second run's code, in its results and its ledger entry.
+  const ledger = [bothRanges[0], { ...bothRanges[1], ...keys }]
+  const first = results(t, { plan: full, ledger, change: minds(values) })
   const second = results(t, {
     plan: secondPlan(cells, changes),
-    ledger: bothRanges,
+    ledger,
     change: (cell, settings) => {
-      cell.measure.commit = 'b'.repeat(40)
+      Object.assign(cell.measure, { commit: 'b'.repeat(40), ...keys })
       minds(again)(cell, settings)
       change?.(cell, settings)
     },
@@ -610,10 +705,7 @@ test('a second block counts only as the one decision 14 allows', (t) => {
   no({ cells: [wolf, woods] }, /raced rules 3, 30 fps, numa-woods, which did not miss in plan demo/)
   no({ cells: [wolf] }, /left out rules 3, 30 fps, garden-wall, which missed/)
   no({ cells: [wolf, wall, woods] }, /second\.cells must list 1 to 2 cells/)
-  no(
-    { change: (cell) => (cell.measure.code = 'd'.repeat(64)) },
-    /raced different code: demo at a+ has key c+/,
-  )
+  no({ keys: { code: 'd'.repeat(64) } }, /raced different code: demo at a+ has key c+/)
   no({ flags: { learning: 'on' } }, /plan demo raced --learning off and plan demo-second on/)
   no({ flags: { difficulty: 'none' } }, /raced --difficulty normal and plan demo-second none/)
 
@@ -646,7 +738,7 @@ test('a second block counts only as the one decision 14 allows', (t) => {
   )
 
   // A second block of another plan, and of a plan without the full shape.
-  const other = [{ ...fullLedger[0], start: 960001, plan: 'other' }]
+  const other = [{ ...fullLedger[0], start: 960001, plan: 'other', race: 'f'.repeat(64) }]
   const strange = results(t, {
     plan: secondPlan([wolf], { second: { of: 'other', cells: [wolf] } }),
     ledger: [...fullLedger, ...other, { ...bothRanges[1], secondOf: 'other' }],
