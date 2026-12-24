@@ -308,9 +308,9 @@ async function raceSample() {
       `Countdown: ${countdownMs.length} draws, ${gateMs.length} gate steps, max ${peak.toFixed(3)} ms on the page`,
     )
     const { tips } = probe
-    // How many frames the page had in the last three seconds before Go: 180 at 60 Hz.
-    const lastFrames = countdown?.filter((ts) => ts > countdown.at(-1) - 3000).length
-    console.log('Start gate', { ...tips, lastFrames, slowestStepMs: Math.max(...gateMs) })
+    // At normal speed, how many frames the page had in the last three seconds before Go: 180 at 60 Hz.
+    const last = countdown && { lastFrames: countdown.filter((ts) => ts > countdown.at(-1) - 3000).length }
+    console.log('Start gate', { ...tips, ...last, slowestStepMs: Math.max(...gateMs) })
     console.log({
       raceEngine: SLOW_RACE_WORKER ? `isolated renderer ${THROTTLE}x` : 'dedicated worker 1x',
       // A write can time out after an intent is issued. Only missed counts lost decisions.
