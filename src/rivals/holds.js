@@ -8,7 +8,7 @@ import { lookahead } from './follow.js'
 // here is a plain function of the rider's Race and the hold, so a tape replays it without Relate.
 //
 //   avoid: { kind, line, d, x, side? }        a trunk at distance d and offset x to pass on a side:
-//                                             side 1 or -1, or absent to choose every tick. The way
+//                                             side 1 or -1, or absent to choose on the way. The way
 //                                             round it also keeps clear of the trees beside it
 //   band:  { kind, line, from, to, lo, hi }   the offsets to keep to between two distances; null
 //                                             leaves an end open
@@ -136,8 +136,10 @@ function wayRound(trunk, side, trees, { d, x, v }, { ahead, speed }) {
 }
 
 // The steer the holds ask for in place of `own`, or null where they leave the rider alone.
-// gain, damping and margin are those of the rider's follower.
-export function heldSteer(race, own, holds, { gain, damping, margin }) {
+// gain, damping and margin are those of the rider's follower. kept: the side the rider took round its last
+// trunk, { d, x, side }, which this writes. Pass the same object all heat, empty at the start: a rider
+// that has begun to go round a trunk goes on round it on that side, whatever its own steer asks since.
+export function heldSteer(race, own, holds, { gain, damping, margin }, kept = {}) {
   // In a range's run-in Race steers the rider into its lane, and a rider down cannot steer.
   if (race.phase !== 'ski' || race.down || race.runIn) return null
   const { d, x, v } = race
@@ -151,6 +153,7 @@ export function heldSteer(race, own, holds, { gain, damping, margin }) {
   // The follower does not steer in the air, but Race does, so there the rider's place now stands in.
   const want = race.air ? x : x + (((own * CUT[snow] + damping * v) / (gain + damping)) * ahead) / speed
 
+  const isKept = (h) => kept.d === h.d && kept.x === h.x
   // The next trunk the rider would pass too near. One just passed counts only when none is ahead.
   let trunk = null
   let nearest = Infinity
@@ -158,7 +161,10 @@ export function heldSteer(race, own, holds, { gain, damping, margin }) {
     if (h.kind !== 'avoid' || h.d - d > HOLDS.before) continue
     const gap = Math.max(0, h.d - d)
     const order = h.d < d ? HOLDS.before + d - h.d : gap
-    if (Math.abs(x + (want - x) * Math.min(1, gap / ahead) - h.x) >= HOLDS.clear || order >= nearest) continue
+    const off = x + (want - x) * Math.min(1, gap / ahead) - h.x
+    // Its own steer leaves the rider clear of a trunk it is going round only on the side it took.
+    const clear = h.d > d && isKept(h) ? kept.side * off : Math.abs(off)
+    if (clear >= HOLDS.clear || order >= nearest) continue
     trunk = h
     nearest = order
   }
@@ -170,12 +176,15 @@ export function heldSteer(race, own, holds, { gain, damping, margin }) {
     // A way that must wait comes after one that need not, and one beyond the edge last.
     const price = ({ at, wait }) => (wait ? Math.max(98, cost(at)) : cost(at))
     const cheaper = (a, b) => (price(a) <= price(b) ? a : b)
-    let way = trunk.side && round(trunk.side)
+    const side = trunk.side || (isKept(trunk) && kept.side)
+    let way = side && round(side)
     if (!way || cost(way.at) === 99) way = cheaper(round(-1), round(1))
     // With no way round them all inside the edge, the rider goes round the struck one alone.
     if (cost(way.at) === 99) way = cheaper(round(-1, []), round(1, []))
     // Too late to get across, it keeps to its own steer until it is past that tree.
-    return way.wait ? null : pursue(way.at, Math.min(ahead, way.by - d))
+    if (way.wait) return null
+    Object.assign(kept, { d: trunk.d, x: trunk.x, side: way.at < trunk.x ? -1 : 1 })
+    return pursue(way.at, Math.min(ahead, way.by - d))
   }
 
   let at = want

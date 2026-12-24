@@ -110,15 +110,17 @@ function roundAlone({ d, x, v, speed: pace, line }, own, trunk) {
 // Rides a rider with these holds past the trees, its own steer making for the offset `want`, with the
 // lag of the skis and nothing else of the snow. -> how far from the middle of each tree it passed, and
 // how often it changed the side of the last one that it steered for.
-function rideBy(trees, holds, { want, x = want, d = 100, speed = 25 }) {
+function rideBy(trees, holds, { want: wish, x = wish, d = 100, speed = 25 }) {
   const r = race({ d, x, speed, course: among(...trees) })
   const clear = []
+  const kept = {}
   let sides = 0
   let last = 0
   while (r.d < trees.at(-1).d + 6) {
+    const want = typeof wish === 'function' ? wish(r.d) : wish
     const wanted = (r.speed * (want - r.x)) / 15
     const own = Math.max(-1, Math.min(1, (1.35 * wanted - 0.35 * r.v) / 13))
-    const asked = heldSteer(r, own, holds, follower)
+    const asked = heldSteer(r, own, holds, follower, kept)
     if (asked !== null && r.d < trees.at(-1).d) {
       const side = Math.sign(r.x + r.v / 8 - trees.at(-1).x)
       if (last && side !== last) sides++
@@ -265,6 +267,29 @@ test('with no way round all of them inside the edge a rider goes round the held 
     assert.ok(ask(among(...wall.slice(0, 3))) > 0)
     assert.ok(ask(among(...wall.slice(3))) < 0)
   }
+})
+
+test('a rider that has begun to go round a trunk stays on that side of it', () => {
+  // Its own steer makes for the left of the trunk, and halfway there for a gate on the right.
+  const only = [{ d: 150, x: 0 }]
+  for (const turn of [115, 125, 132, 138, 142, 146]) {
+    const want = (d) => (d < turn ? -0.5 : 5)
+    const { clear, sides } = rideBy(only, [trunk({ d: 150, x: 0 })], { want, x: -0.5 })
+    assert.ok(clear[0] > 1.5, `turned at ${turn}: by ${clear[0]} m`)
+    assert.equal(sides, 0)
+  }
+  // The side is kept for that trunk alone, and only while it lies inside the edge.
+  const held = trunk({ x: 0 })
+  const kept = { d: 130, x: 0, side: -1 }
+  const ask = (it, over, keep) => heldSteer(race(over), 0, [it], follower, keep)
+  assert.ok(ask(held, { x: 0.5 }, {}) > 0)
+  assert.ok(ask(held, { x: 0.5 }, { ...kept }) < 0)
+  assert.ok(ask(held, { x: 0.5 }, { ...kept, d: 90 }) > 0)
+  assert.ok(ask(trunk({ x: 8 }), { x: 8.4 }, { ...kept, x: 8, side: 1 }) < 0)
+  // Its own steer that would pass on the other side does not let it go. Past the trunk it is free.
+  assert.ok(ask(held, { x: 3 }, { ...kept }) < 0)
+  assert.equal(ask(held, { x: 3 }, {}), null)
+  assert.equal(ask(held, { x: 3, d: 131 }, { ...kept }), null)
 })
 
 test('two held trunks close together are gone round one after the other, each clear of both', () => {
