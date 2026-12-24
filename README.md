@@ -100,3 +100,4 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `p1-mind-report-3.md`: the mind fixer's report on its third round, tests only (`claude/relate-p1-mind` at 672cd20), word for word (claims).
 - `finish-review-report.md`: the independent reviewer's report on the finish-screen fix of pull request #438 (25a6f59): pass with findings, no blocker.
 - `forklines-report-2.md`: the fork-lines builder's report on its second round (`claude/relate-fork-lines` at 8c8ee21), word for word (claims).
+- `p1-interval-cross-report.md`: a checked local study that ran the two separately written interval tools (`learning-mark.mjs` and `paired-check.mjs`) side by side on folders of the judged shape (tuning seeds under labels; judges nothing): what must change, the refusals where they differ, and how to judge the registered run. `agree.mjs` in it is the study's own comparison script and is not in the repository.
