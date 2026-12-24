@@ -19,6 +19,9 @@ function slice(steps) {
 // How many times slower the page or frame runs with the CDP throttle at `rate`: the median of the
 // pairs. A pair has both its slices within half a second, so that what else the machine does falls on
 // both. Leaves the throttle at `rate`.
+// It reads the moment it is taken and no other, so a slowdown lost in the middle of a race and back by
+// its end does not show. Nor is there an upper limit: more slowdown than asked for makes a limit harder
+// to meet, not easier.
 export async function slowdown(target, session, rate) {
   const throttle = (rate) => session.send('Emulation.setCPUThrottlingRate', { rate })
   const pairs = []
@@ -173,26 +176,30 @@ export async function watchRaceWorker(page, rate, slow) {
       reads: { 'mind.turn': { graphs: [], retried: 0 }, 'mind.turnAhead': { graphs: [], retried: 0 } },
       // Turn records sent, and those of them with a struck tree in them.
       records: { sent: 0, withStrike: 0 },
-      // The tips delivered at the start gate before the race clock moved, and how many gate steps had
-      // ended when the first was.
-      tips: { delivered: 0, stepsBefore: null },
+      // The tips delivered at the start gate before the race clock moved: to rivals, who learn from them,
+      // and to the player, who has no mind.
+      tips: { toRivals: 0, toPlayer: 0 },
     })
-    // A tip is delivered once the transaction that marks it so in the paddock is committed. Reads no
-    // message once the race is under way. The client's own handler has read each reply by then.
-    const deliveries = new Set()
-    const commits = new Set()
+    // A tip is delivered once the transaction that marks it so in the paddock is committed. A rival's is
+    // the one that also has it listen to the facts, in its own graph. Reads no message once the race is
+    // under way. The client's own handler has read each reply by then.
+    const open = new Map()
+    const commits = new Map()
     const watchTips = (worker) => {
       const waiting = () => document.getElementById('timer').textContent.trim() === '00:00.00'
       const hear = ({ data }) => {
-        if (!commits.delete(data.id) || !data.result || !waiting()) return
-        probe.tips.stepsBefore ??= window.glacierMindStats?.gateMs.length ?? null
-        probe.tips.delivered++
+        const to = commits.get(data.id)
+        if (commits.delete(data.id) && data.result && waiting()) probe.tips[to]++
       }
       let listening = false
-      return ({ op, statement, tx, id }) => {
-        if (op === 'call' && statement === 'paddock.delivered') deliveries.add(tx)
-        else if (op === 'commit' && deliveries.delete(tx)) {
-          commits.add(id)
+      return ({ op, statement, params, tx, id }) => {
+        if (op === 'call' && (statement === 'mind.listen' || statement === 'paddock.delivered')) {
+          const tip = open.get(tx) ?? {}
+          if (statement === 'paddock.delivered') tip.delivered = true
+          else tip.told = params.facts.length > 0
+          open.set(tx, tip)
+        } else if (op === 'commit' && open.get(tx)?.delivered) {
+          commits.set(id, open.get(tx).told ? 'toRivals' : 'toPlayer')
           if (!listening) worker.addEventListener('message', hear)
           listening = true
         } else if (op === 'record' && listening) {

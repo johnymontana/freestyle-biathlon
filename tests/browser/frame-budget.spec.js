@@ -10,6 +10,7 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
+import { checkCounts, checkPooled, gather, marksFor, percentile, pool } from './frame-marks.js'
 import { readRaceMinds, slowdown, watchRaceWorker } from './race-worker-cpu.js'
 import { IN_TIME, treeLog } from './tree-log.js'
 
@@ -23,43 +24,37 @@ const SLOW_RACE_WORKER = process.env.SLOW_RACE_WORKER === '1'
 if (SLOW_RACE_WORKER) args.push('--site-per-process')
 // RACE_SECONDS shortens the run for a local smoke test; the budget is for 60 s.
 const RACE_SECONDS = Number(process.env.RACE_SECONDS ?? 60)
-const MEDIAN_MS = THROTTLE === 4 ? 3.5 : 4
-const P95_MS = THROTTLE === 4 ? 7 : 8
 const WAIT = 1_800_000
-// The marks of #430 are for page and race worker both 4× slower, over at least 150 finished turns:
-// at least 90% of the finished turns with something to record commit all of it, and under 2% of
-// decisions are lost. Race at least two heats on the same runner, with a fresh field and worker each
-// time, and more while they hold fewer turns. Pool them. Every sample still has to pass every frame
-// check. The marks rest on these counts of openMinds (src/relate/minds.js):
-//   turns      decisions started. One the scheduler put off, in a frame where Relate had spent its
-//              2 ms, was never started: it is in `skipped` and in none of these
-//   onTime     the decision was ready on the tick it was due, 12 ticks after the turn started
-//   late       it was not ready on that tick, whether it came afterwards or not
-//   missed     there was none to apply: its read failed or came back empty. A read that timed out
-//              once and was answered on its retry is a decision like any other, not a missed one. One
-//              still unanswered on its tick that then fails is both late and missed: it counts twice
-//   finished   turns whose work has ended, the record included. Each is in exactly one of:
-//   committed  all it had to record was written
-//   failed     it decided, but its record, or the look at the snow for it, was not completed. The
-//              rider's next turn takes the record along, which does not make this turn whole
-//   empty      it decided and had nothing new to record, so it is left out of the commit share
-//   unread     its decision read failed, so it recorded nothing: in the share it is no commit
-const MARKS = THROTTLE === 4 && SLOW_RACE_WORKER
-const FINISHED_TURNS = MARKS ? 150 : 1
-const COMMIT_SHARE = 0.9
-const MIN_SAMPLES = MARKS ? 2 : 1
-const SAMPLES = MARKS ? 6 : 1
-// A sample counts only if page and race worker really were slowed close to what was asked. One that was
-// not is raced again, up to this many times in all.
-const SPARES = 3
+// The limits, and what the counts they rest on mean. Every sample has to pass every frame check too.
+const LIMITS = marksFor(THROTTLE, SLOW_RACE_WORKER)
 const RUN = 13
-// The start gate takes at most one step a draw, and the countdown runs on the display's clock. So a
-// machine that draws ten times a second fits a sixth of the steps into it that a screen at 60 Hz does.
-// The check at normal speed is of the gate, not of the machine's drawing: until Go it lets no draw
-// count for more than a sixtieth of a second, so that every machine has the countdown of a 60 Hz
-// screen. It then holds the steps to the time they would have had on one.
-const DRAW_MS = 1000 / 60
-const COUNTDOWN_DRAWS = 3 * 60
+// The start gate takes at most one step a draw, and its messages wait their turn behind the drawing. In
+// software a draw takes a tenth of a second or more, so how far the gate got said more of the machine
+// than of the gate. At normal speed the page therefore draws nothing until Go: its WebGL draw calls are
+// empty, and all else is as in the game. The countdown then takes its three seconds of real time, and
+// whatever holds the gate up, in the engine, the worker, the messages or the page, costs it steps. It
+// does not see how the drawing itself would hold the gate up on a player's graphics card.
+// This runs in the page, before the game does.
+function skipDrawing() {
+  if (window !== window.top) return
+  const gl = WebGL2RenderingContext.prototype
+  const names = ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']
+  const own = names.map((name) => gl[name])
+  const waiting = () => document.getElementById('timer').textContent.trim() === '00:00.00'
+  // From the line-up card to Go. times: when each frame of the page began.
+  window.glacierSkipDrawing = () => {
+    const times = (window.glacierCountdownFrames = [])
+    for (const name of names) gl[name] = () => {}
+    const frame = (ts) => {
+      if (waiting()) {
+        times.push(ts)
+        return requestAnimationFrame(frame)
+      }
+      names.forEach((name, i) => (gl[name] = own[i]))
+    }
+    requestAnimationFrame(frame)
+  }
+}
 
 let server, browser
 
@@ -85,8 +80,8 @@ after(async () => {
   server?.kill()
 })
 
-const percentile = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
-// The decision reads by name, in ms of engine time. first: the race's first read of that name. firstOfGraph:
+// The decision reads by name, in ms of engine time. first: the race's first read of that name, for one
+// race only. firstOfGraph:
 // the first on each rider's graph, the one that would have to be planned had seeding not warmed it up.
 function readsByName(reads) {
   const rows = {}
@@ -100,7 +95,7 @@ function readsByName(reads) {
       max: sorted.at(-1),
       timedOut,
       retried,
-      first,
+      ...(first !== undefined && { first }),
       graphs: firsts.length,
       firstOfGraphMedian: percentile(firsts, 0.5),
       firstOfGraphMax: firsts.at(-1),
@@ -157,31 +152,11 @@ const seconds = (text) =>
 
 test(
   `seven rider minds stay within the frame budget at ${THROTTLE}x CPU`,
-  { timeout: WAIT * (SAMPLES + SPARES) },
+  { timeout: WAIT * (LIMITS.most + LIMITS.spares) },
   async () => {
-    const samples = []
-    const sum = (key) => samples.reduce((n, s) => n + s[key], 0)
-    let spares = SPARES
-    while (samples.length < MIN_SAMPLES || (samples.length < SAMPLES && sum('finished') < FINISHED_TURNS)) {
-      console.log(`Sample ${samples.length + 1} of at most ${SAMPLES}`)
-      const sample = await raceSample()
-      if (sample) samples.push(sample)
-      else {
-        console.log(`Not pooled: slowed too little for a figure at ${THROTTLE}x`)
-        assert.ok(spares-- > 0, `${SPARES + 1} samples were slowed too little for ${THROTTLE}x`)
-      }
-    }
-    const pooled = { samples: samples.length }
-    for (const key of ['turns', 'finished', 'onTime', 'late', 'missed']) pooled[key] = sum(key)
-    for (const key of ['committed', 'failed', 'empty', 'unread', 'dropped']) pooled[key] = sum(key)
-    // Turns with nothing to record are left out of the share, not counted as commits. One that could
-    // not read its graph never got as far as having nothing to record, so it counts against it.
-    const due = pooled.committed + pooled.failed + pooled.unread
-    const share = due ? pooled.committed / due : null
-    const frames = samples.flatMap((s) => s.frames).sort((a, b) => a - b)
-    const median = percentile(frames, 0.5)
-    const p95 = percentile(frames, 0.95)
-    console.log(`${THROTTLE}x records`, { ...pooled, commitPercent: 100 * share, median, p95 })
+    const samples = await gather(raceSample, LIMITS)
+    const { share, ...pooled } = pool(samples)
+    console.log(`${THROTTLE}x records`, { ...pooled, commitPercent: 100 * share })
     // What learning of struck trees did in all the samples. Whether a rider learns of a tree in the
     // first minute depends on who strikes one, so none of this is checked.
     const reads = {}
@@ -196,31 +171,21 @@ test(
     console.log(`${THROTTLE}x decision reads, all samples`)
     console.table(readsByName(reads))
     const { turns, late, missed } = pooled
-    assert.ok(due > 0, 'no turn had anything to record')
-    if (MARKS) {
-      assert.ok(pooled.finished >= FINISHED_TURNS, `only ${pooled.finished} finished turns`)
-      assert.ok(share >= COMMIT_SHARE, `${pooled.committed} of ${due} finished turns committed whole`)
-      assert.ok(median < MEDIAN_MS, `pooled median ${median} ms`)
-      assert.ok(p95 < P95_MS, `pooled 95th percentile ${p95} ms`)
-    }
-    if (THROTTLE === 4) {
-      // Weight each decision equally. With a strict 2% limit an exact
-      // multiple of fifty turns fails on the corresponding lost decision.
-      const firstFailure = Math.ceil(turns / 50)
-      const lost = late + missed
-      console.log('4x decision deadline', {
+    if (LIMITS.lost !== null)
+      console.log(`${THROTTLE}x decision deadline`, {
         turns,
         late,
         missed,
-        percent: (lost * 100) / turns,
-        firstFailure,
+        percent: (100 * (late + missed)) / turns,
+        // The fewest lost decisions that fail.
+        firstFailure: Math.ceil(LIMITS.lost * turns),
       })
-      assert.ok(lost / turns < 0.02, `${late} late and ${missed} missed decisions in ${turns} turns`)
-    }
+    checkPooled({ share, ...pooled }, LIMITS)
   },
 )
 
-// One heat's figures, or null if the page or the race worker was not slowed enough for them to count.
+// One heat's figures, with `slowed` false if a reading after it was too low for them to be pooled, or null
+// if one before it was.
 async function raceSample() {
   const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
   await context.addInitScript((key) => {
@@ -239,23 +204,7 @@ async function raceSample() {
       return Array.prototype.push.call(frames, ms)
     }
   }, STORAGE)
-  if (THROTTLE === 1)
-    await context.addInitScript((most) => {
-      if (window !== window.top) return
-      const request = window.requestAnimationFrame.bind(window)
-      let real, shown
-      window.glacierPaced = false
-      window.requestAnimationFrame = (draw) =>
-        request((ts) => {
-          // Callbacks of the same draw share its time.
-          if (ts !== real) {
-            const step = ts - (real ?? ts)
-            shown = (shown ?? ts) + (window.glacierPaced ? Math.min(step, most) : step)
-            real = ts
-          }
-          draw(shown)
-        })
-    }, DRAW_MS)
+  if (THROTTLE === 1) await context.addInitScript(skipDrawing)
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (error) => errors.push(error.message))
@@ -281,7 +230,7 @@ async function raceSample() {
     await page.locator('#panel > .riderCard').first().waitFor({ timeout: WAIT })
     await page.keyboard.press('Enter')
     await page.locator('#panel .lineupCard').waitFor({ timeout: WAIT })
-    await page.evaluate(() => (window.glacierPaced = true))
+    if (THROTTLE === 1) await page.evaluate(() => window.glacierSkipDrawing())
     await page.keyboard.press('Enter')
     await page.locator('#overlay').waitFor({ state: 'hidden', timeout: WAIT })
     // Tuck from the start; the race clock moving is the Go.
@@ -294,7 +243,6 @@ async function raceSample() {
         polling: 1000,
       },
     )
-    await page.evaluate(() => (window.glacierPaced = false))
     const reach = (seconds) =>
       page.waitForFunction(
         ([s]) => {
@@ -312,11 +260,12 @@ async function raceSample() {
     })
     await reach(RACE_SECONDS)
     const raced = seconds(await page.locator('#timer').textContent())
-    const { frames, intervals, stats, probe } = await page.evaluate(() => ({
+    const { frames, intervals, stats, probe, countdown } = await page.evaluate(() => ({
       frames: window.glacierRelate ?? [],
       intervals: window.glacierDrawIntervals,
       stats: window.glacierMindStats,
       probe: window.glacierRaceProbe,
+      countdown: window.glacierCountdownFrames,
     }))
     if (SLOW_RACE_WORKER && THROTTLE === 6) {
       // Freeze all measurements before asking the worker to inspect its
@@ -357,12 +306,10 @@ async function raceSample() {
     console.log(
       `Countdown: ${countdownMs.length} draws, ${gateMs.length} gate steps, max ${peak.toFixed(3)} ms on the page`,
     )
-    // The draws that a 60 Hz screen makes while the gate's steps up to the first tip run, each step
-    // taking a draw or, by its time in the race worker, more.
     const { tips } = probe
-    const steps = tips.delivered ? gateMs.slice(0, tips.stepsBefore + 1) : []
-    const tipDraws = steps.reduce((n, ms) => n + Math.max(1, Math.ceil(ms / DRAW_MS)), 0)
-    console.log('Start gate', { ...tips, tipDraws, slowestStepMs: Math.max(...gateMs) })
+    // How many frames the page had in the last three seconds before Go: 180 at 60 Hz.
+    const lastFrames = countdown?.filter((ts) => ts > countdown.at(-1) - 3000).length
+    console.log('Start gate', { ...tips, lastFrames, slowestStepMs: Math.max(...gateMs) })
     console.log({
       raceEngine: SLOW_RACE_WORKER ? `isolated renderer ${THROTTLE}x` : 'dedicated worker 1x',
       // A write can time out after an intent is issued. Only missed counts lost decisions.
@@ -417,28 +364,20 @@ async function raceSample() {
       assert.ok(peak > 0 && peak <= 16.7, `countdown monitor peak ${peak} ms`)
       // Open, publish and load each of seven minds, link, then exchange.
       assert.ok(gateMs.length > 16, 'no time for an exchange before the start')
-      assert.ok(tips.delivered > 0, 'no tip was delivered before the start')
-      assert.ok(tipDraws <= COUNTDOWN_DRAWS, `the first tip takes ${tipDraws} draws at 60 Hz`)
+      assert.ok(tips.toRivals > 0, 'no rival was told a tip before the start')
     }
     assert.equal(stats.failed, false, 'the race engine stopped')
     assert.ok(turns - missed > halfway, 'no further decisions in the second half of the race')
     assert.ok(stats.worker, 'the race engine did not start in a worker')
     assert.ok(frames.length > 100, `only ${frames.length} frames measured`)
     assert.ok(sorted.at(-1) > 0, 'no Relate time recorded: the minds did not run')
-    assert.ok(median < MEDIAN_MS, `median ${median} ms`)
-    assert.ok(p95 < P95_MS, `95th percentile ${p95} ms`)
+    assert.ok(median < LIMITS.medianMs, `median ${median} ms`)
+    assert.ok(p95 < LIMITS.p95Ms, `95th percentile ${p95} ms`)
     assert.deepEqual(errors, [])
     const { finished, onTime, records } = stats
-    // Every finished turn has one verdict on its record. One left out would flatter the share.
-    const counted = records.committed + records.failed + records.empty + records.unread
-    assert.equal(counted, finished, 'a finished turn is in no record count, or in two')
-    // And every decision has an outcome, but for the one each of the seven riders may be waiting for.
-    // Both a late count and a missed one can be of the same turn, so the sum may also be too large.
-    const waiting = turns - onTime - late - missed
-    assert.ok(waiting <= 7 && waiting >= -missed, `${waiting} decisions without an outcome`)
-    assert.ok(finished <= turns && turns - finished <= 7, `${finished} of ${turns} turns finished`)
-    if (!stillSlowed) return null
-    return { turns, finished, onTime, late, missed, ...records, frames, reads }
+    const sample = { slowed: stillSlowed, turns, finished, onTime, late, missed, ...records, frames, reads }
+    checkCounts(sample)
+    return sample
   } finally {
     await context.close()
   }
