@@ -522,6 +522,8 @@ test('a damaged trace is refused, and the message names the place', () => {
       (t) => (t[list][0] = null),
       new RegExp(`^Error: bad trace: ${list === 'finishes' ? 'finish' : list.slice(0, -1)} 0 is null$`),
     ]),
+    [(t) => (t.messages[1] = null), /message 1 is null/],
+    [(t) => (t.finishes[1] = null), /finish 1 is null/],
     [(t) => (t.events[0] = 7), /event 0 is 7/],
     [(t) => (t.format = 2), /format 2 is of an older writer .*: write the trace again/],
     [(t) => (t.format = 4), /format 4, not 1 or 3/],
@@ -532,6 +534,10 @@ test('a damaged trace is refused, and the message names the place', () => {
     assert.throws(() => checkTrace(bad), says)
   }
   assert.deepEqual(checkTrace(small()), small())
+  // Format 1 has no counts to show a message of a draw that the trace does not have.
+  const past = old(open(small()))
+  past.messages[2].draw = 4
+  assert.throws(() => checkTrace(past), /message 2 \(mind\.turn\) is out of order/)
 })
 
 test('a draw lost from the countdown is named itself, not a later one', () => {
@@ -628,6 +634,8 @@ test('a finish that only one trace holds counts at its own time', () => {
   // So is a rider whom one trace lacks.
   const { r1, ...without } = { ...both, r2: 3.6 }
   assert.deepEqual([finish(both, without).index, finish(without, both).index], [1, 0])
+  // Of two at the same instant it is the first in the list.
+  assert.equal(finish({ r1: 3.5, r2: 3.5, r3: 3 }, { r1: 3.6, r2: 3.6, r3: 3 }).index, 0)
 })
 
 test('riders who differ in the finish are counted by rider, not by their place in the list', () => {
