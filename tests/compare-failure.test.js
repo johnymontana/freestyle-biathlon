@@ -112,6 +112,14 @@ const CASES = [
   ],
 ]
 
+test('learning across heats is refused before a heat is raced', async (t) => {
+  // Any heat, the control's too, would end with another message.
+  const edits = [...throwsWhen('true'), [COMPARE, 'policy: RULE_POLICY })', "policy: 'none' })"]]
+  const { code, stdout, stderr, saved } = await compare(t, edits, [...ONE, '--learning', 'on'])
+  assert.match(stderr, /Error: --learning on cannot race: no mind in this build keeps/)
+  assert.deepEqual([code, stdout, saved], [1, '', false])
+})
+
 test('a heat that fails ends the job, names itself and leaves no report and no baseline', async (t) => {
   const cases = [...CASES]
   const next = async () => {

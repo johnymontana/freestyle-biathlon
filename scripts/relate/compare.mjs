@@ -52,7 +52,8 @@
 // rider took for a tree: who, how far down the course, how it knew, and the heat clock when an intent first
 // carried it. It is a decision and no turn of the skis, and a diagnostic too. knownTreeFalls counts
 // knowledge that came too late to use: read it with knownInTimeTreeFalls and knownNoticeMean.
-// --learning on requires cross-heat recall. Each arm has its own serial session
+// --learning on requires cross-heat recall. No mind in this build has it, so it is refused before any heat
+// is raced. With it each arm has its own serial session
 // across courses and seeds in the order requested. Add learning to --ablate to
 // compare it with fresh minds in every heat.
 // --split races two more heats a seed for each named arm. Half the minds have the mind column's setting

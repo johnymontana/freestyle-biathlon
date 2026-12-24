@@ -223,6 +223,11 @@ export const columnMind = ({ candidate = 'off', mind }) => mind ?? (candidate ==
 export function comparisonArms({ ablate, learning, map, candidate = 'off', mind, ...rest }) {
   if (candidate === 'on' && mind !== undefined) throw new Error('--mind cannot be used with --candidate on')
   const column = candidate === 'on' ? aroundCandidate(rest) : aroundBuilt(mind, rest)
+  // openMinds gives no field a rememberLearning(), so runMindHeat would throw at the first heat.
+  if (column.whole && learning === 'on')
+    throw new Error(
+      '--learning on cannot race: no mind in this build keeps what it learned from one heat to the next',
+    )
   const switches = { ...SWITCHES, ...column.arms }
   const known = Object.keys(switches)
   const names = armNames('ablate', ablate, known, map, column.only)

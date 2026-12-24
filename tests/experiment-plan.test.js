@@ -551,6 +551,13 @@ test('a plan whose arms compare.mjs refuses starts nothing, and says what compar
   assert.throws(() => starts({ blocks: [{ ...tuning, seeds: 50 }, later] }), /--ablate map/)
   assert.throws(() => starts({ ablate: ['trunks', 'knows-own'] }), /trunks and knows-own .*Keep trunks/)
   assert.throws(() => starts({ ablate: ['no-such-arm'] }), /--ablate expects distinct names from/)
+  // No mind remembers from heat to heat, whatever its arms, so learning on fails in every cell.
+  for (const flags of [{}, present, { candidate: 'on' }])
+    for (const ablate of [[], ['repeat']]) {
+      const why = /^Error: --learning on cannot race: no mind in this build keeps/
+      assert.throws(() => starts({ ablate, flags: { ...flags, learning: 'on' } }), why)
+      assert.equal(starts({ ablate, flags: { ...flags, learning: 'off' } }), true)
+    }
   // The mind that has those parts races them, and another program's arms are its own.
   assert.equal(starts({ ablate: dead, flags: present }), true)
   assert.equal(starts({ ablate: ['map', 'new-arm'], script: 'split' }), true)

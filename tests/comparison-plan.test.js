@@ -212,6 +212,16 @@ test('no two arms of any mind come to the same switches, unless one is the repea
   assert.ok(splitArms({ ...present, split: 'map,knowledge,payoffs,what-if,placebo,repeat' }))
 })
 
+test('learning across heats is refused for every mind, with or without an arm', () => {
+  const why =
+    /--learning on cannot race: no mind in this build keeps what it learned from one heat to the next/
+  for (const over of [{ mind: 'built' }, { mind: 'present' }, { candidate: 'on' }])
+    for (const ablate of [undefined, 'repeat', 'learning']) {
+      assert.throws(() => comparisonArms({ map: 'on', ...over, ablate, learning: 'on' }), why)
+      if (ablate !== 'learning') assert.ok(comparisonArms({ map: 'on', ...over, ablate, learning: 'off' }))
+    }
+})
+
 test('a report names every switch of the minds that raced, read from what is raced', () => {
   const plan = { learning: 'off', map: 'on', mind: 'built' }
   const of = (over) => racedSwitches(comparisonArms({ ...plan, ...over }), splitArms({ ...plan, ...over }))
@@ -245,7 +255,7 @@ test('a report names every switch of the minds that raced, read from what is rac
   const arms = comparisonArms(plan)
   arms.mind.veto = true
   assert.equal(racedSwitches(arms).mind.veto, true)
-  const learning = comparisonArms({ ...plan, learning: 'on' })
+  const learning = comparisonArms({ ...plan, mind: undefined, learning: 'on' })
   assert.equal(racedSwitches(learning).mind.learning, true)
 })
 
