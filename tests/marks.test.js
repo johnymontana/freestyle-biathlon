@@ -1026,6 +1026,10 @@ test('a 60 fps follow-up counts only for the run it follows', (t) => {
     { again: { '2 60 rising-wolf': { late: 2 } } },
     /the 60 fps race does not repeat: rules 2, 60 fps, rising-wolf differs on seed 940001 between plans demo/,
   )
+  no(
+    { change: (cell) => cell.baseline[0].forEach((row) => (row.v2.winner = 'x')) },
+    /the 60 fps race does not repeat: rules 2, 60 fps, logan-pass differs on seed 940001 between plans demo/,
+  )
   no({ flags: { learning: 'on' } }, /plan demo raced --learning off and plan demo-sixty on/)
   no(
     { change: (cell) => (cell.measure.code = 'd'.repeat(64)) },

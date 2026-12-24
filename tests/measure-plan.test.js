@@ -580,6 +580,7 @@ test('a second plan is refused unless it is the one decision 14 allows', () => {
   no(of('nowhere'), /must name a plan with one range of 400 seeds/)
   no({}, /must name a plan with one range of 400 seeds/, [entry(940001, 'p1-first', 100), secondEntry()])
   no({}, /must name a plan with one range/, [...ledger, entry(960001)])
+  no({}, /must name a plan with one range of 400/, [entry(940001, 'p1-first', 500), secondEntry()])
   no({}, /p1-first is itself a second block, and there is no third/, [
     { ...entry(940001, 'p1-first', 400), secondOf: 'p1-zero' },
     secondEntry(),
@@ -1280,6 +1281,11 @@ test('the same racing code gets no new first block, unless the ledger says why',
   for (const key of ['code', 'race'])
     assert.throws(() => at(null, () => retry({ [key]: undefined })), /needs the "code" and "race" that/)
 
+  // To the last digit.
+  const nearly = (key) => key.slice(0, 63) + (key.endsWith('0') ? '1' : '0')
+  for (const [key, value] of Object.entries({ code, race }))
+    assert.throws(() => at(null, () => retry({ [key]: nearly(value) })), /is for other code than this commit/)
+
   const reason = 'Half of the runners were lost, so there was no verdict.'
   const after = 'p1-first'
   assert.throws(() => at(null, () => retry({ after })), /after and reason stand together/)
@@ -1621,6 +1627,13 @@ test('a first block whose commit is gone still bars a second one', async (t) => 
     [LEDGER]: [...spent, entry(960001, 'p1-first'), retry()[LEDGER].at(-1)],
   })
   await assert.rejects(at({ BEFORE: wrong, HEAD: more }), lost)
+
+  // Its seeds listed for another plan say nothing of this one.
+  repo.branch('pr-2', BEFORE)
+  const renamed = [...spent, entry(940001, 'p1-other', 400, { ...keys, race: 'f'.repeat(64) })]
+  const from = repo.commit({ [LEDGER]: renamed })
+  const under = repo.commit({ ...retry(), [LEDGER]: [...renamed, retry()[LEDGER].at(-1)] })
+  await assert.rejects(at({ BEFORE: from, HEAD: under }), lost)
 
   // With the entry back, the block is named, and refused as any second first block is.
   repo.branch('pr-2', BEFORE)
