@@ -13,7 +13,7 @@ import { lookahead } from './follow.js'
 //   band:  { kind, line, from, to, lo, hi }   the offsets to keep to between two distances; null
 //                                             leaves an end open
 // line is the fork whose snow the offsets are measured on, or -1 on the piste. cause: { kind, rider?,
-// t? } says what taught it: 'trunk' with who fell there and when on the heat clock, or 'entry'.
+// t? } says what taught it: 'trunk' with who struck it and when on the heat clock, or 'entry'.
 // drop: true names a hold to let go of.
 export const HOLDS = Object.freeze({
   // Metres before a trunk at which the rider starts to steer round it, and past it to stop.
