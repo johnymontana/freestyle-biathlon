@@ -427,7 +427,7 @@ export function compareTraces(expected, actual, { answers = false, minds = true 
 // -> { part, index, draw, field, expected, actual, text, compared, notCompared, inferred }. part is
 // heat, draw, event, split, finish, intent, message, clock or count, and draw is null for a heat or a
 // count. The last three are those of compareTraces. A finish is the earliest that differs, and `riders`
-// says how many do.
+// says how many do. Where only their order in the list differs there is no `riders`, and field is index.
 export function firstDifference(expected, actual, options) {
   const { first, compared, notCompared, inferred } = compareTraces(expected, actual, options)
   return first && { ...first, compared, notCompared, inferred }
@@ -455,8 +455,13 @@ function finishDeparture(a, b) {
     const by = differ(a[i], b[j])
     return by ? [{ i: i < 0 ? j : i, by, entries: [a[i], b[j]], time: Math.min(when(a[i]), when(b[j])) }] : []
   })
-  // The same finishes with the riders in another order.
-  if (!differing.length) return entryDeparture(a, b, (f) => f)
+  // The same finishes in another order: the first rider of the expected list who stands elsewhere.
+  if (!differing.length) {
+    const i = a.findIndex((f, k) => f.rider !== b[k].rider)
+    if (i < 0) return null
+    const j = place(b, a[i].rider)
+    return { i, by: { field: 'index', expected: i, actual: j }, entries: [a[i], b[j]], riders: 0 }
+  }
   const { time, ...least } = differing.reduce((least, next) => (next.time < least.time ? next : least))
   return { ...least, riders: differing.length }
 }
@@ -504,6 +509,7 @@ function departure(traces, { clock, message, inferred }) {
     const draw = Math.min(...traces.flatMap((t, k) => (entries[k] ? [at(t, entries[k], i)] : [])))
     if (first && draw >= first.draw) continue
     first = found(part, i, draw, by, name(entries[0] ?? entries[1]))
+    if (riders === 0) first.text += '; only the order of the riders in the list differs'
     if (!riders) continue
     first.riders = riders
     first.text += `; ${riders} ${riders === 1 ? 'rider differs' : 'riders differ'} in the finish`

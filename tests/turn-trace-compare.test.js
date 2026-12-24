@@ -650,10 +650,24 @@ test('riders who differ in the finish are counted by rider, not by their place i
   const more = finish(seven, all)
   assert.deepEqual([more.index, more.riders, more.expected, more.actual.rider], [0, 1, undefined, 'r1'])
   assert.equal(finish(all, { ...seven, r9: 3 }).riders, 2)
-  // The same finishes in another order of riders are a difference, though no rider differs.
-  const { r2, ...rest } = seven
-  const order = finish(all, { r2, r1, ...rest })
-  assert.deepEqual([order.index, order.field, order.riders], [0, 'rider', undefined])
+  // The same finishes in another order of riders are a difference, though no rider differs. The text is of
+  // one rider: r4 has given its place to r5, and it is r4's own finish and draw that are named.
+  const [expected, actual] = [home(all), home(all)]
+  // r5 comes home in draw 1 and r4 in draw 2.
+  for (const { finishes, draws } of [expected, actual]) {
+    for (const f of finishes) f.time = { r5: 2, r4: 3 }[f.rider] ?? 4
+    ;[1, 2].forEach((k) => (draws[k].lengths.finishes = k))
+  }
+  const [r4, r5] = actual.finishes.splice(3, 2)
+  actual.finishes.splice(3, 0, r5, r4)
+  const order = firstDifference(expected, actual)
+  assert.equal(
+    order.text,
+    'finish 3 (r4) in draw 2: index is 4, not 3; only the order of the riders in the list differs',
+  )
+  assert.deepEqual([order.part, order.index, order.draw, order.field], ['finish', 3, 2, 'index'])
+  assert.ok(!('riders' in order))
+  assert.equal(firstDifference(expected, structuredClone(expected)), null)
 })
 
 test('a zero has one form in a trace, as JSON keeps no minus zero', () => {
