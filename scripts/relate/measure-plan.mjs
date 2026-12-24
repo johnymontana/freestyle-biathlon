@@ -210,6 +210,33 @@ export function otherFirsts(own, entries, { starting = false, precedes = () => f
   return blocks
 }
 
+// What a first block must be told of others before it is judged. Throws when it may not be judged. marks.mjs and
+// learning-mark.mjs both ask here, so they can't take different blocks for the first. `history` is what
+// ledgerHistory found, or null when only the one ledger is known.
+export const heardFirsts = (own, ledger, history) =>
+  otherFirsts(own, [...ledger, ...(history?.entries ?? [])], { precedes: history?.precedes })
+
+// The entry of the first block of a racing code: the one that heardFirsts lets be judged and that is no retry.
+// Null when there is none, or when history does not say which of two it is.
+export function firstBlock(race, ledger, history) {
+  // The ledger comes first and history is newest first, so this takes the last word on each plan.
+  const latest = [...Map.groupBy([...ledger, ...(history?.entries ?? [])], ({ plan }) => plan).values()]
+  const judged = latest
+    .map(([entry]) => entry)
+    .filter(
+      (entry) => isFirst(entry) && entry.after === undefined && (!isKey(entry.race) || entry.race === race),
+    )
+    .filter((entry) => {
+      try {
+        heardFirsts({ ...entry, race }, ledger, history)
+        return true
+      } catch {
+        return false
+      }
+    })
+  return judged.length === 1 ? judged[0] : null
+}
+
 // The rehearsals on the racing code of a first block, one line each. They judge nothing and bar nothing, but
 // their seeds were raced before it. Without a key in its entry, a rehearsal counts as one on this code.
 export function tellRehearsals(own, entries) {

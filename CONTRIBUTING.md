@@ -279,6 +279,8 @@ node scripts/relate/measure-plan.mjs --before origin/BRANCH
 git push origin HEAD:BRANCH                # spends the seeds
 ```
 
+**An exit code counts only beside its line.** This holds for `marks.mjs` and for the two interval tools, `learning-mark.mjs` and `paired-check.mjs`. Exit 0 is a pass only with a line that begins with `PASS`, and exit 1 a miss only with one that begins with `MISS`. Node also exits 1 when a program cannot start. Exit 1 without that line is a crash: nothing was judged. Look for the line in the plain output, without `--json` or `--markdown`.
+
 Before the push the check must print `Comparison: the plan changed in the last commit of this push.`, the two keys you noted, the number of cells below and `Not checked here: the earlier runs on GitHub.` If it prints `Refused` or `No comparison`, do not push: take the commit back.
 
 1. **Rehearse** on ten seeds that lie outside every block you will register: `node scripts/relate/fill-plan.mjs rehearsal p1-rehearsal --start SEED --date YYYY-MM-DD`. Two files, `144 cells`, `This is a rehearsal, which judges nothing.` It bars no first block. Fetch it with `node scripts/relate/fetch-measure.mjs p1-rehearsal --run RUN_ID --out ../results/p1-rehearsal`, which must end with the commit and no `missing` line, and run `node scripts/relate/marks.mjs ../results/p1-rehearsal`. It must exit 2, and its last line must be exactly:
@@ -287,9 +289,37 @@ Before the push the check must print `Comparison: the plan changed in the last c
    No verdict: the marks also need 400 held-out seeds (this plan has 10), 60 fps on the first 100 held-out seeds of logan-pass (this plan has 3 of them), 60 fps on the first 100 held-out seeds of rising-wolf (this plan has 3 of them), 60 fps on the first 100 held-out seeds of lake-mcdonald (this plan has 3 of them), 60 fps on the first 100 held-out seeds of garden-wall (this plan has 3 of them), 60 fps on the first 100 held-out seeds of numa-woods (this plan has 3 of them), the reported courses at all three pacings on the first 100 held-out seeds: hidden-lake and reynolds-creek and many-glacier and two-medicine and bowman-lake and piegan-shoulder and josephine-bowl and mount-brown and iceberg-lake, the arm trunks on the first 100 held-out seeds.
    ```
 
+   Then run both interval tools on the same folder. `SEED` is the first seed of the rehearsal's ledger entry:
+
+   ```sh
+   node scripts/relate/learning-mark.mjs ../results/p1-rehearsal
+   node scripts/relate/paired-check.mjs ../results/p1-rehearsal --from SEED --seeds 3
+   ```
+
+   Both must exit 2. The first prints one line and no figures: `No verdict: plan p1-rehearsal has no registered range of 400 seeds. Learned trees are judged once, on the first block. ` and then which block is the first of this code, or that there is no one such block. The second prints its figures, since it was asked for three seeds, and says `INFORMATION ONLY, NOT A REGISTERED BLOCK` above them and `No verdict: information only.` at the end. So the first interval tool reads no heat of a rehearsal, and the first block is the first real folder that it reads.
+
    Any other message is a fault in the chain. Mend it and rehearse again on ten other seeds. A cell that says `seed ... is held out` got no leave from the workflow.
 2. **First block:** `node scripts/relate/fill-plan.mjs first p1-final --start SEED --date YYYY-MM-DD`. Two files, `144 cells`, and no line about a missing verdict. A line about another block or a rehearsal comes first: copy it.
 3. **Read it** on the newest plan commit, after a full fetch: fetch into `../results/p1-final` as above, then `node scripts/relate/marks.mjs ../results/p1-final`. Exit 0 is a pass, 1 a miss, 2 no verdict. Add `--markdown` for the pull request.
+
+   The same folder carries the mark for the learned trees: fewer falls on Rising Wolf with tree learning on than off, with the whole 95% interval below zero, unpaced and at 30 fps. Two separately written programs work it out. Give each the first block’s folder alone, never beside a rehearsal, a follow-up or a second block:
+
+   ```sh
+   node -p 'require("./scripts/relate/held-out-blocks.json").find((e) => e.plan === "p1-final").start'
+   node scripts/relate/learning-mark.mjs ../results/p1-final
+   node scripts/relate/paired-check.mjs ../results/p1-final --from START   # the number just printed
+   ```
+
+   - **Never give `learning-mark.mjs` a `--ledger`.** Without it, the tool finds the first block as `marks.mjs` does, in the ledger and its history.
+   - **They agree** when the means are equal, digit for digit, each end of an interval differs by no more than 0.05, and both give the same verdict. Two sound bootstraps differ a little by chance. On real tuning heats of this shape no end differed by more than 0.01, and on the noisiest made-up ones by 0.045, so explain a gap above 0.01 too. Compare Garden Wall and Numa Woods in the same way. They are printed and never judged.
+   - **When the verdicts differ there is no verdict** until the pull request explains the difference. That can happen with neither at fault when an upper end lies within that chance of zero.
+   - The agreement checks the arithmetic, not the heats: both read the same files.
+
+   Three things can go wrong with a sound run:
+
+   - **A cell is missing,** of any course that raced the arm. `learning-mark.mjs` names it and refuses: `... did not race the arm trunks on seeds ...` or `... lacks garden-wall ...`. `paired-check.mjs` may still say `PASS` when the cell is not of Rising Wolf. That is no agreement. Re-run the failed jobs, fetch again and run both again. Never judge the rest.
+   - **The checkout lacks the ledger entry.** `learning-mark.mjs` refuses with `record block ... for plan p1-final`, while `paired-check.mjs`, which reads no ledger, gives a verdict. Check out the newest plan commit.
+   - **`--from` is mistyped.** `paired-check.mjs` refuses with `seed ... is outside the block ...`, while `learning-mark.mjs` gives a verdict. Copy the number again.
 4. **60 fps follow-up,** only if `marks.mjs` asks for `sixty`: `node scripts/relate/fill-plan.mjs sixty p1-final-sixty --of p1-final`. The plan file alone, `40 cells`. Read it with `--sixty ../results/p1-final-sixty`.
 5. **Second block,** only for the one or two cells that `marks.mjs` printed after `"second"`: `node scripts/relate/fill-plan.mjs second p1-final-second --of p1-final --start SEED --date YYYY-MM-DD --cell garden-wall:2:unpaced`. Two files, `4 cells` for each cell. The gate cannot know which cells missed, so copy them exactly. A cell at 60 fps needs step 4 first. Read it with `--second ../results/p1-final-second`, beside `--sixty` if there was a follow-up.
 

@@ -15,26 +15,29 @@
 // It is judged once, on the first block of the racing code, which is found as marks.mjs finds it: in the
 // ledger and every version of it in the repository's history. A second block (decision 14), a retry, a
 // 60 fps follow-up or any other plan gets no verdict. --ledger reads another file, without a history.
-// Exits 0 on a pass, 1 on a miss, and 2 when the results cannot carry a verdict.
+// Exits 0 on a pass, 1 on a miss, and 2 when the results cannot carry a verdict or measure-plan.mjs cannot be
+// loaded. Node itself exits 1 when this file cannot be read, so an exit code counts only beside its line, PASS
+// or MISS.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
-import {
-  DEFAULTS,
-  LEDGER,
-  MARK_SEEDS,
-  RACED,
-  REPORTED_ARM as ARM,
-  checkPlan,
-  entryOf,
-  everListed,
-  openRepo,
-  otherFirsts,
-  planCells,
-  span,
-  tellFirsts,
-} from './measure-plan.mjs'
+
+// Loaded here and not by an import statement: when one of those fails, Node exits 1 before this file runs,
+// and 1 says that the mark was missed.
+const isMain = process.argv[1] === fileURLToPath(import.meta.url)
+const cannotStart = (error) => {
+  if (!isMain) throw error
+  console.error('No verdict: this tool cannot start: ' + error.message)
+  process.exit(2)
+}
+const plans = await import('./measure-plan.mjs').catch(cannotStart)
+const { DEFAULTS, LEDGER, MARK_SEEDS, RACED, REPORTED_ARM: ARM } = plans
+const { checkPlan, entryOf, firstBlock, heardFirsts, ledgerHistory } = plans
+const { openRepo, planCells, span, tellFirsts } = plans
+const used = { DEFAULTS, LEDGER, MARK_SEEDS, RACED, ARM, checkPlan, entryOf, firstBlock, heardFirsts }
+for (const [name, value] of Object.entries({ ...used, ledgerHistory, openRepo, planCells, span, tellFirsts }))
+  if (value === undefined) cannotStart(new Error(`measure-plan.mjs has no ${name}`))
 
 export const JUDGED = 'rising-wolf'
 // Printed with their intervals beside it, as the rule says, and never judged.
@@ -163,18 +166,16 @@ function readCell(folder, name, options) {
 }
 
 // Throws unless the plan is the first block of its racing code: this mark has no second try. Returns what a
-// reader must know of other blocks, in words. `history` holds the entries of every version of the ledger.
+// reader must know of other blocks, in words. Which block is the first is decided as for marks.mjs.
 function checkFirst(plan, ledger, history, { code, race }) {
-  const known = [...ledger, ...history]
   const { id } = plan
   const entry = entryOf(plan, ledger)
-  const isFirst = (e) => e.seeds >= MARK_SEEDS && e.secondOf === undefined && e.after === undefined
-  const first = known.find((e) => isFirst(e) && e.plan !== id && (e.race ?? race) === race)
+  const first = firstBlock(race, ledger, history)
   const told =
     'Learned trees are judged once, on the first block. ' +
     (first
       ? `The first block of this racing code is plan ${first.plan}, seeds ${span(first)}`
-      : 'No other first block is registered for this racing code')
+      : 'The ledger and its history name no one block as the first of this racing code')
   need(!plan.second, `plan ${id} is the second block of plan ${plan.second?.of}. ${told}`)
   need(!plan.sixty, `plan ${id} is the 60 fps follow-up of plan ${plan.sixty?.of}. ${told}`)
   need(entry, `plan ${id} has no registered range of ${MARK_SEEDS} seeds. ${told}`)
@@ -183,10 +184,10 @@ function checkFirst(plan, ledger, history, { code, race }) {
     entry.code === code && entry.race === race,
     `plan ${id} raced code ${code} (race key ${race}), and its ledger entry is for other code`,
   )
-  return tellFirsts(entry, otherFirsts(entry, known))
+  return tellFirsts(entry, heardFirsts(entry, ledger, history))
 }
 
-// `history` holds the entries of every earlier version of the ledger, or is null when they are not known.
+// `history` is what ledgerHistory found, or null when only the one ledger is known.
 export function readLearning(folder, ledger, history = null) {
   need(existsSync(folder), folder + ' does not exist')
   const names = readdirSync(folder, { withFileTypes: true })
@@ -205,7 +206,7 @@ export function readLearning(folder, ledger, history = null) {
     need(isDeepStrictEqual(other.plan, plan), `${names[0]} and ${other.name} hold different plans`)
   }
   checkPlan(plan, ledger)
-  const notes = checkFirst(plan, ledger, history ?? [], { code, race })
+  const notes = checkFirst(plan, ledger, history, { code, race })
   for (const [name, value] of Object.entries(plan.flags ?? {}))
     need(
       value === DEFAULTS[name],
@@ -320,7 +321,7 @@ export function render({ notes, ledgerHistory, plan, commit, seeds, results, pas
   ].join('\n\n')
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isMain) {
   try {
     const { values, positionals } = parseArgs({
       allowPositionals: true,
@@ -336,7 +337,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const root = fileURLToPath(new URL('../../', import.meta.url))
     const ledger = JSON.parse(readFileSync(values.ledger ?? join(root, LEDGER), 'utf8'))
     // An entry that was taken out of the ledger still tells of a block.
-    const result = readLearning(positionals[0], ledger, values.ledger ? null : everListed(openRepo(root)))
+    const result = readLearning(positionals[0], ledger, values.ledger ? null : ledgerHistory(openRepo(root)))
     console.log(values.json ? JSON.stringify(result, null, 2) : render(result))
     process.exitCode = result.pass ? 0 : 1
   } catch (error) {

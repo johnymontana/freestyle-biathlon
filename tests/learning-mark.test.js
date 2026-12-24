@@ -366,7 +366,7 @@ test('only the first block of the racing code is judged, and the refusal names t
   // A first block that was taken out of the ledger still counts where the history is known.
   const only = [at(START + 400, 'v2')]
   const gone = results(t, { plan: later(), ledger: only })
-  assert.throws(() => readLearning(gone, only, ledger), /already had one: plan demo/)
+  assert.throws(() => readLearning(gone, only, { entries: ledger }), /already had one: plan demo/)
 
   // The first block keeps its verdict, with later blocks and those of other code told of first.
   const other = at(START + 800, 'old', { race: 'b'.repeat(64) })

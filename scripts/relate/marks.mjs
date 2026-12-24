@@ -41,11 +41,11 @@ import {
   SECOND_CELLS,
   checkPlan,
   entryOf,
+  heardFirsts,
   heldOutBlocks,
   ledgerHistory,
   marksGaps,
   openRepo,
-  otherFirsts,
   ownerOf,
   planCells,
   span,
@@ -450,9 +450,7 @@ export function readMarks(
       `recorded code ${code} and race ${race}. Check out commit ${commit}, or a later one that changed only the plan and the ledger`,
   )
   // Whether these seeds are a second try of code that already had its block.
-  const firsts = entry
-    ? otherFirsts(entry, [...ledger, ...(history?.entries ?? [])], { precedes: history?.precedes })
-    : []
+  const firsts = entry ? heardFirsts(entry, ledger, history) : []
   const gaps = marksGaps(plan, ledger)
   checkControls(run.pooled)
   const differing = (cells) => cells.find((cell) => isJudged(cell) && cell.differs)
