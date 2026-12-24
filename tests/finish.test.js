@@ -195,12 +195,29 @@ test('a player off the podium is hidden beside it, so the scene centres there', 
 // The finale on a stub page, as main.js runs it: a frame is 1/60 s, a panel's buttons are pressed
 // by name, and every call out is counted. `log` keeps their order.
 function staged(t, { heat, trace } = raced(), { onSettled = () => {} } = {}) {
-  const node = () => ({
-    hidden: false,
-    append() {},
-    remove() {},
-    querySelector: () => node(),
-  })
+  // A node keeps its children and one node per selector, so a test can press the bar and see it go.
+  const node = () => {
+    const found = new Map()
+    const self = {
+      hidden: false,
+      parent: null,
+      children: [],
+      append(child) {
+        child.parent = self
+        self.children.push(child)
+      },
+      remove() {
+        if (self.parent) self.parent.children = self.parent.children.filter((c) => c !== self)
+        self.parent = null
+      },
+      querySelector(selector) {
+        if (!found.has(selector)) found.set(selector, node())
+        return found.get(selector)
+      },
+    }
+    return self
+  }
+  const page = node()
   const board = {}
   globalThis.document = {
     createElement: node,
@@ -214,7 +231,7 @@ function staged(t, { heat, trace } = raced(), { onSettled = () => {} } = {}) {
   const flow = finale({
     run,
     world,
-    hud: { parentElement: node() },
+    hud: { parentElement: page },
     panel: (kicker, title, html, actions) => (buttons = new Map(actions)),
     hidePanel: () => (buttons = null),
     time: String,
@@ -233,6 +250,15 @@ function staged(t, { heat, trace } = raced(), { onSettled = () => {} } = {}) {
     world,
     log,
     press: (name) => buttons.get(name)(),
+    // The bar's own Skip button; the click reaches the bar too unless the button stops it.
+    pressBar() {
+      const [bar] = page.children
+      let stopped = false
+      bar.querySelector('button').onclick({ stopPropagation: () => (stopped = true) })
+      if (!stopped) bar.onclick()
+    },
+    // The bars on the page: one while the flow runs, none after it.
+    bars: () => page.children.length,
     frames(n) {
       for (let i = 0; i < n; i++) flow.frame(1 / 60)
     },
@@ -260,6 +286,8 @@ const outcome = ({ heat, run, trace }) =>
 // Each way off the finish screens before the field is home.
 const early = {
   'Escape on the run-out': (s) => assert.ok(s.flow.key('Escape')),
+  'the Skip button on the run-out': (s) => s.pressBar(),
+  'B on a controller': (s) => assert.ok(s.flow.pad((code) => code === 'ShiftLeft')),
   'Skip to results on the board': (s) => {
     s.flow.key('Enter')
     s.frames(1)
@@ -297,15 +325,34 @@ for (const [name, leave] of Object.entries(early))
     assert.equal(s.run.settled, false, 'the input does not run the field in one go')
     assert.deepEqual(s.log, [])
     const active = s.flow.active
+    assert.equal(s.bars(), 1)
     s.finish()
     assert.deepEqual(s.log, ['settled', 'results'], 'the field is settled once, then the results show')
     assert.ok(active, 'the flow keeps the keys until the results show')
     assert.equal(s.flow.active, false)
+    assert.equal(s.bars(), 0, 'the bar goes when the results show')
     s.frames(120)
     s.flow.key('Escape')
     assert.deepEqual(s.log, ['settled', 'results'], 'nothing fires again')
     assert.deepEqual(outcome(s), unskipped(t))
   })
+
+test('a field that gets home during the run-out is settled once', (t) => {
+  const late = raced()
+  // All but the last second of the field's run, before the player's finish flow starts.
+  const last = Math.max(...heat.riders.map((r) => r.finishedAt))
+  finisher(late.heat).finish(last - late.heat.player.finishedAt - 1)
+  const s = staged(t, late)
+  assert.equal(s.run.settled, false, 'the last rival is still on the course')
+  while (!s.run.settled && s.flow.stage === 'runout') s.frames(1)
+  assert.equal(s.flow.stage, 'runout', 'the field is home before the run-out ends')
+  assert.deepEqual(s.log, ['settled'])
+  while (s.flow.stage === 'runout') s.frames(1)
+  s.press('Continue')
+  s.finish()
+  assert.deepEqual(s.log, ['settled', 'results'])
+  assert.deepEqual(outcome(s), unskipped(t))
+})
 
 test('more input while a skip waits for the field changes nothing', (t) => {
   const s = staged(t)
@@ -352,7 +399,9 @@ test('a finale closed while a skip waits for the field leaves the next heat clea
   const first = staged(t)
   first.flow.key('Escape')
   first.frames(1)
+  assert.equal(first.bars(), 1)
   first.flow.dispose()
+  assert.equal(first.bars(), 0, 'closing it takes the bar away')
   const second = staged(t)
   assert.ok(second.flow.active)
   assert.equal(second.flow.stage, 'runout')
