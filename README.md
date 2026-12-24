@@ -96,3 +96,7 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `marks-p0-skeptic-report.md`: the skeptic's report on the reading-distance experiment of work 7, word for word: marks read to 40 m save about two falls a heat on Rising Wolf; 25 m does nothing at two turns a second; the Iceberg Lake loss is a fault of the hold, shown by changing only the hold.
 - `p1-compare2-report.md`: the comparison-tool fixer's report on `claude/relate-p1-compare2` at 8166aff, word for word (claims): six findings settled, one new fault found and fixed (an engine trap in a heat of an arm let riders race on without minds and the job exit 0).
 - `pace-t-fix-verify-report-3.md`: the independent verifier's report on the third fix round of piece T (a6ca1d1), word for word: pass with findings, no blocker, two should-fix (S1 in piece B at the merge, S2 an unguarded helper) and seven notes.
+- `p1-marks3-report-3.md`: the judging-tool fixer's report on its third round (`claude/relate-p1-marks3` at 048d315), word for word (claims).
+- `p1-mind-report-3.md`: the mind fixer's report on its third round, tests only (`claude/relate-p1-mind` at 672cd20), word for word (claims).
+- `finish-review-report.md`: the independent reviewer's report on the finish-screen fix of pull request #438 (25a6f59): pass with findings, no blocker.
+- `forklines-report-2.md`: the fork-lines builder's report on its second round (`claude/relate-fork-lines` at 8c8ee21), word for word (claims).
