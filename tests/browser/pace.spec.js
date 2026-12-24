@@ -644,11 +644,16 @@ test('a replay with one answer a draw later, or one intent changed, is not the r
     return /the trace (does not expect message|answers message)/.test(error.message)
   })
   const changed = json(sample)
-  assert.ok(changed.intents.length, 'no intent to change')
-  changed.intents[0].reason = 'none'
+  // A short heat may have no intent. Then the recording gets one that no rider had.
+  const [intent] = changed.intents
+  if (intent) intent.reason = 'none'
+  else {
+    const { tick, clock: t, lengths } = changed.draws.at(-1)
+    lengths.intents = changed.intents.push({ tick, t, rider: changed.finishes[0].rider, reason: 'none' })
+  }
   const { first, text } = await replayComparison(changed)
   t.diagnostic(text)
-  assert.deepEqual([first?.part, first?.index, first?.field], ['intent', 0, 'reason'])
+  assert.deepEqual([first?.part, first?.index, first?.field], ['intent', 0, intent ? 'reason' : ''])
 })
 
 test(`late turns and committed records: ${settings}`, () => {
