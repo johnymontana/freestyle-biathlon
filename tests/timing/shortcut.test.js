@@ -22,8 +22,8 @@ import { engine, persona, proposal, trialMind } from '../shortcut.js'
 // calibration unit (scripts/calibration.mjs). The trial took 0.0116 to 0.0208 of it idle: the unit is
 // plain JavaScript and follows WASM speed loosely. That is why it is the outer limit.
 //
-// The old limit was 1.5 ms at p95. Stalls move p95, and an idle host here and CI's slowest runner both
-// missed it. But a median cannot see a slowdown of fewer than half the trials, so the third limit is on
+// There is no limit at p95, which this test only prints beside the desktop target of 1.5 ms. Stalls move
+// p95, and an idle host here and CI's slowest runner both missed that target. But a median cannot see a slowdown of fewer than half the trials, so the third limit is on
 // the share of trials that used over 2.5 times their median CPU time, less the same share of the
 // reference transactions. CPU time leaves out the waits for a busy core: by the clock the unslowed
 // share reached 0.064 with burners, too close to a real slowdown. By CPU time it was -0.014 to 0.006

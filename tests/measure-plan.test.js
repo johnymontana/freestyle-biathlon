@@ -155,16 +155,8 @@ test('a plan has no more cells than one matrix can start', () => {
     id,
     rules: [2],
     courses: ALL.toSorted((a, b) => b.length - a.length).slice(0, 8),
-    ablate: [
-      'trunks',
-      'knows-own',
-      'knows-down',
-      'knows-marks',
-      'teach-falls',
-      'present',
-      'placebo',
-      'repeat',
-    ],
+    // The longest list there can be: trunks is refused beside knows-own, as the same heats.
+    ablate: ['knows-own', 'knows-down', 'knows-marks', 'teach-falls', 'present', 'placebo', 'repeat'],
     flags: DEFAULTS,
     blocks: Array.from({ length: 16 }, (_, i) => ({
       label: 'b'.repeat(38) + i,

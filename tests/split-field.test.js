@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
-import { splitArms } from '../scripts/relate/comparison-plan.mjs'
+import { comparisonArms, racedSwitches, splitArms } from '../scripts/relate/comparison-plan.mjs'
 import { excludesZero, readEffects, render } from '../scripts/relate/effects.mjs'
 import {
   estimate,
@@ -196,8 +196,11 @@ test('compare.mjs reports the split heats it races, and effects.mjs reads them',
     ],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] },
   )
-  const { settings, report } = JSON.parse(text)
+  const { settings, switches, report } = JSON.parse(text)
   assert.equal(settings.split, 'payoffs')
+  const halved = splitArms(settings)
+  assert.deepEqual(switches, racedSwitches(comparisonArms(settings), halved))
+  assert.deepEqual([switches.mind.routes, switches.splitChanges], [true, { payoffs: { payoffs: false } }])
   const { seeds, effects, interval } = report[0].split.payoffs
   assert.match(interval, /t interval/)
   assert.deepEqual(
@@ -280,6 +283,33 @@ test('effects.mjs pools the blocks of a plan, marks what excludes zero and judge
   assert.match(stdout, /\| position \| n\/a \|  \| 0\.000 \[0\.000, 0\.000\] \| 3 \|/)
   // Counts of intents are no evidence, so none is shown.
   assert.doesNotMatch(stdout, /NaN|12345|payoff|intent|PASS|MISS/)
+})
+
+test('effects.mjs reads a folder whose cells race one course each', (t) => {
+  const dir = folder(t)
+  const course = (name) => (saved) => {
+    saved.report.settings.courses = name
+    saved.report.report[0].course = name
+  }
+  cell(dir, 'a', 1, course('rising-wolf'))
+  cell(dir, 'b', 1, course('logan-pass'))
+  cell(dir, 'c', 4, course('rising-wolf'))
+  const { effects } = readEffects(dir)
+  assert.deepEqual(
+    effects.map((e) => [e.course, e.whole.falls.seeds]),
+    [
+      ['rising-wolf', 6],
+      ['logan-pass', 3],
+    ],
+  )
+  // The same seed of the same course, ruleset and pacing in two cells, whatever arms they raced.
+  cell(dir, 'd', 3, (saved) => {
+    course('logan-pass')(saved)
+    saved.report.settings.ablate = 'placebo'
+    delete saved.report.settings.split
+    for (const row of saved.baseline.baseline[0]) row.placebo = row.map
+  })
+  assert.throws(() => readEffects(dir), /seed 3 was raced twice for rules 3, 30, logan-pass/)
 })
 
 test('effects.mjs leaves an interval without width unmarked and sets the placebo apart', (t) => {

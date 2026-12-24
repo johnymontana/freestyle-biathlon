@@ -10,7 +10,21 @@ permissions:
   contents: read
 
 jobs:
+  # A required check, for the job checks and every shard of unit. It always runs, because GitHub skips a
+  # job whose needs did not succeed and counts a skipped required check as passed. Its step fails it instead.
   verify:
+    needs: [checks, unit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Stop unless checks and every unit shard succeeded
+        if: needs.checks.result != 'success' || needs.unit.result != 'success'
+        run: |
+          echo "::error::checks: ${{ needs.checks.result }}, unit shards: ${{ needs.unit.result }}. Both must succeed."
+          exit 1
+
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -40,7 +54,7 @@ jobs:
         run: pnpm flight:report -- --rules 1
 
   # Flight rules 2 is the tour's default (ADR 0049). Its test pilot flies every drop at all three
-  # Handling levels, about 2.5 minutes, so it runs beside verify rather than inside its ceiling.
+  # Handling levels, about 2.5 minutes, so it runs beside checks rather than inside its ceiling.
   pilot:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -101,11 +115,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node --test --test-isolation=none tests/circuit/memory.test.js
 
-  # Run both built browser checks on isolated runners, each under the
-  # original 30-minute ceiling. Smoke tests cannot delay the frame probe.
+  # Run both built browser checks on isolated runners. Smoke tests cannot delay
+  # the frame probe. The probe needs one heat and may race three more for heats
+  # that were slowed too little. The slowest took 14.4 minutes in the logs of 31
+  # jobs up to 23 December 2026: 4 of them, 1 minute of setup and 0.2 a heat for
+  # reading the slowdown make 60.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -236,7 +253,7 @@ jobs:
   # in two CI runs, and an estimated 179, 193, 246, 314, 330 and 341 s in six
   # earlier ones: GitHub's runners differ by about two times. On 23 December 2026
   # another coverage shard ran at about half the speed it had in the next run and
-  # was cancelled at ten minutes, which skips the required coverage check. The
+  # was cancelled at ten minutes, so there was no combined coverage. The
   # tile cache cannot be split, so only a longer limit leaves it room. LIMIT
   # below is the same limit, for the warning at half of it.
   coverage-tests:
@@ -245,7 +262,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -284,7 +301,7 @@ jobs:
           pattern: coverage-*
           path: coverage
       - name: Combined test coverage (report only)
-        run: node scripts/coverage-summary.mjs coverage/coverage-{1,2,3,4,5,6,7,8,9,10}/lcov.info
+        run: node scripts/coverage-summary.mjs coverage/coverage-{1,2,3,4,5,6,7,8,9,10,11}/lcov.info
 
   # Gate 1 (#197): race-quality bands under rules 2, 100 seeds on three courses. Prints pass or
   # fail for each band; a fail stops the job only once its milestone is marked closed in

@@ -10,6 +10,6 @@
   "fps": ["unpaced", 60, 30],
   "courses": ["logan-pass", "rising-wolf", "lake-mcdonald"],
   "ablate": ["map", "knowledge", "payoffs", "what-if", "repeat"],
-  "flags": { "learning": "off" },
+  "flags": { "learning": "off", "mind": "present" },
   "frames": [1, 4, 6]
 }

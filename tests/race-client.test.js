@@ -42,6 +42,15 @@ async function connect(host, observe) {
   return { worker, engine: await connectRace(worker, observe) }
 }
 
+// Puts the page on a clock that moves only when the test says so. A session leaves its events for a
+// later flush once the page has spent 2 ms on messages (FLUSH_SKIP_MS), and on the real clock a slow
+// moment of the machine can look like that. Call it before connect. Returns the function that moves it.
+function pageClock(t) {
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  return (ms) => (now += ms)
+}
+
 const gate = (d) => ({ id: d, d, x: 0 })
 const load = (d) => ({ features: [{ ...gate(d), kind: 'gate', ax: 0, line: -1, width: 2, large: false }] })
 
@@ -242,6 +251,7 @@ test('a live story poll keeps each query deadline and can recover at the next po
 })
 
 test('a story window beyond committed passes and splits saves a worker poll without hiding new rows', async (t) => {
+  pageClock(t)
   const { worker, engine } = await connect()
   const riders = [
     { id: 'a', name: 'A' },
@@ -303,7 +313,50 @@ test('a story window beyond committed passes and splits saves a worker poll with
   assert.equal(polls, 3)
 })
 
+test('a flush waits for the next frame once the page has spent 2 ms on messages, and hides nothing', async (t) => {
+  const pass = pageClock(t)
+  // Every message costs the page this much.
+  let cost = 0
+  const { worker, engine } = await connect()
+  const post = worker.postMessage
+  worker.postMessage = (message) => {
+    pass(cost)
+    post(message)
+  }
+  const riders = ['a', 'b'].map((id) => ({ id, name: id }))
+  const heat = { riders, player: riders[0], splits: [], events: [] }
+  const session = await openHeatSession(engine, heat)
+  t.after(() => session.close())
+  const event = (t) =>
+    heat.events.push({
+      ...{ seq: heat.events.length, d: 20, x: 0, msg: 'pass', score: 0, t },
+      ...{ rider: 'a', passed: 'b', kind: 'overtake' },
+    })
+  const poll = () => session.ask('storyDuel', { since: 0, ranges: [] })
+
+  event(1)
+  assert.equal(await session.flush(0), true)
+  // One poll just inside the allowance leaves room for the write.
+  cost = 1.99
+  await poll()
+  cost = 0
+  event(2)
+  assert.equal(await session.flush(0), true)
+  assert.equal(session.events, 2)
+  // One at the allowance does not, whatever the caller says the frame has spent.
+  cost = 2
+  await poll()
+  cost = 0
+  event(3)
+  assert.equal(await session.flush(0), false)
+  assert.equal(session.events, 2)
+  // The next frame has spent nothing, so the event is written then.
+  assert.equal(await session.flush(0), true)
+  assert.equal(session.events, 3)
+})
+
 test('early splits save a poll while passes, range swings and comebacks match the live graph', async (t) => {
+  pageClock(t)
   let polls = 0
   const { engine } = await connect(undefined, (direction, name) => {
     if (direction === 'send' && name === 'stories') polls++
