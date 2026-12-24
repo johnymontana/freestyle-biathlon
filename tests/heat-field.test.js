@@ -7,12 +7,12 @@ import { FORMATS } from '../src/formats.js'
 import { fieldSetup } from '../scripts/relate/heat-field.mjs'
 import { heatSetup, linesFor, parFor } from '../scripts/relate/heat-runner.mjs'
 import { grid } from './grid.js'
-import { forbidHeldOut } from './held-out.js'
+import { onlySeeds } from './only-seeds.js'
 
 const course = makeCourse(grid, 'logan-pass')
 
 test('an event format sets the start, the win rule, the misses and a solo field', (t) => {
-  forbidHeldOut(t)
+  onlySeeds(t, 7)
   const expected = {
     race: ['mass', 'race', true, 8],
     showoff: ['mass', 'showoff', false, 8],
@@ -54,9 +54,26 @@ test('a scripted player takes the first rider’s place, mind and all', () => {
   assert.deepEqual([...made.brains.keys()], ids.slice(1))
 })
 
+test('a test that names its seeds can make a heat of no other', (t) => {
+  assert.throws(() => onlySeeds(t), /name the seeds of the test/)
+  const entries = heatSetup(course, { seed: 3, riders: 2 }).make()
+  const heats = onlySeeds(t, 3, 5)
+  for (const seed of [3, 5]) assert.equal(new Heat(course, entries, { seed }).seed, seed)
+  assert.equal(heats.callCount(), 2)
+  // Below, between and above the two.
+  for (const seed of [2, 4, 6])
+    assert.throws(
+      () => new Heat(course, entries, { seed }),
+      new RegExp(`made a heat of seed ${seed}, not of 3 or 5`),
+    )
+})
+
 test('a pursuit from par makes no other heat, and starts each rider by its par', (t) => {
-  const heats = forbidHeldOut(t)
-  assert.throws(() => heatSetup(course, { seed: 7, riders: 8, start: 'pursuit' }), /held-out seed 100007/)
+  const heats = onlySeeds(t, 7)
+  assert.throws(
+    () => heatSetup(course, { seed: 7, riders: 8, start: 'pursuit' }),
+    /made a heat of seed 100007, not of 7/,
+  )
   const made = heats.callCount()
   for (const { id } of courses) {
     const course = makeCourse(grid, id)

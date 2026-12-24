@@ -17,7 +17,7 @@ import { fieldSetup, needsLines } from '../scripts/relate/heat-field.mjs'
 import { fieldFor, heatSetup, linesFor, runHeat, startFor } from '../scripts/relate/heat-runner.mjs'
 import { checkTrace, firstDifference, messageDigest, traceWriter } from '../scripts/relate/turn-trace.mjs'
 import { grid } from './grid.js'
-import { forbidHeldOut } from './held-out.js'
+import { onlySeeds } from './only-seeds.js'
 import { fromMain } from './main-source.js'
 
 const none = new Set()
@@ -145,7 +145,7 @@ for (const [start, at] of [
   ['pursuit', 0],
 ])
   test(`a draw calls ticks, frame and story in the order of the game’s stepRace: ${start} start, player ${at}`, (t) => {
-    forbidHeldOut(t)
+    onlySeeds(t, 3)
     const setup = heatSetup(course, { seed: 3, riders: 8, rules: '3', policy: 'v3' })
     const make = () => {
       const entries = setup.make()
