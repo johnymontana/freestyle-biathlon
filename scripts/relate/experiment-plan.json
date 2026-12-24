@@ -1,6 +1,6 @@
 {
-  "id": "exp-arms-1",
-  "purpose": "Which features change outcomes once every turn is recorded: map, learned prices, payoffs and the trial, on against off, on tuning seeds 1 to 100, plus the frame checks, for the writes branch merged with the package branch.",
+  "id": "exp-lines-1",
+  "purpose": "The rider mind against the rule policy on the re-baked shortcut lines, with tree learning on against off, on tuning seeds 1 to 100: the five comparison courses and the three whose falls the new lines change most.",
   "blocks": [
     { "label": "tuning-a", "start": 1 },
     { "label": "tuning-b", "start": 51 }
@@ -8,8 +8,16 @@
   "seeds": 50,
   "rules": [2, 3],
   "fps": ["unpaced", 60, 30],
-  "courses": ["logan-pass", "rising-wolf", "lake-mcdonald"],
-  "ablate": ["map", "knowledge", "payoffs", "what-if", "repeat"],
-  "flags": { "learning": "off", "mind": "present" },
-  "frames": [1, 4, 6]
+  "courses": [
+    "logan-pass",
+    "rising-wolf",
+    "lake-mcdonald",
+    "garden-wall",
+    "numa-woods",
+    "reynolds-creek",
+    "mount-brown",
+    "bowman-lake"
+  ],
+  "ablate": ["trunks"],
+  "flags": { "learning": "off", "mind": "built" }
 }
