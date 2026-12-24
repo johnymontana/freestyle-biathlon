@@ -99,6 +99,12 @@ const CASES = [
     'the heat of logan-pass, seed 1, rules 2, unpaced, split trunks failed: ' + stopped,
   ],
   [
+    'a course whose world did not open, so that no rider would see the snow',
+    [[RUNNER, '=> openWorld(engine, course, {})', '=> null']],
+    [...ONE],
+    'the world of logan-pass did not open',
+  ],
+  [
     'a seed that a worker left out',
     [[COMPARE, '        rows.push(row)\n', '        if (seed !== 2) rows.push(row)\n']],
     ['--seeds', '2', '--workers', '1'],

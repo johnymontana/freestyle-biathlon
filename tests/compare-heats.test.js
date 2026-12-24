@@ -174,7 +174,10 @@ test('the arms and halves of a paced comparison are their own heats, for each se
     assert.deepEqual([one.on.riders, one.off.riders], [two.off.riders, two.on.riders])
     for (const { on, off } of [one, two]) {
       const perRider = ({ id }) => (off.riders.includes(id) ? { knows: 'none' } : {})
-      const { heat } = await race({ ...at, seed }, { ...MARKS, perRider })
+      const { heat, learned } = await race({ ...at, seed }, { ...MARKS, perRider })
+      // Only the half that learns of trees was held for any.
+      const held = new Set(learned.decided.map(({ rider }) => rider))
+      assert.ok(held.size > 0 && off.riders.every((id) => !held.has(id)))
       for (const half of [on, off]) {
         const riders = heat.riders.filter((r) => half.riders.includes(r.id))
         assert.equal(
