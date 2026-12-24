@@ -26,6 +26,8 @@ export const strikeSeq = statement(
 // One call per strike: two new strikes at one trunk in one UNWIND could each miss the other. That
 // also keeps every step at one row, which the MERGE on coalesce(known, $key) relies on: an inline
 // map that reads a row variable can match wrongly over many rows (relatedb/relate#2165).
+// tests/timing/record.test.js reads the budget: what a call may take at the median on a machine like the one
+// it was set on, and twice that before the test fails.
 export const recordStrike = statement(
   'mind.recordStrike',
   `MATCH (me:Self)
@@ -62,7 +64,8 @@ export const recordStrike = statement(
 // mind.turn and one column more, so a turn still sends one read: the trunks beyond $d and no
 // further than $to on the rider's run and $line. Each is a place to go round with its reason from
 // the same walk: the surest way the rider knows it, then the earliest strike. rider and t are null
-// where all it has seen is a mark. The first three columns must stay those of mind.turn.
+// where all it has seen is a mark. The first three columns must stay those of mind.turn. The budget is
+// read as that of mind.recordStrike is.
 export const turnAhead = statement(
   'mind.turnAhead',
   `MATCH (me:Self)
