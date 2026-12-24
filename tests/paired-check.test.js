@@ -1,7 +1,7 @@
 // The second computation of the on-against-off interval, from small made-up result folders.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -16,6 +16,7 @@ import {
 } from '../scripts/relate/paired-check.mjs'
 // The tool imports nothing of the repository. These tests take the plan code, to build the cells that the
 // workflow would race.
+import { fillPlan } from '../scripts/relate/fill-plan.mjs'
 import { checkPlan, planCells } from '../scripts/relate/measure-plan.mjs'
 
 const script = fileURLToPath(new URL('../scripts/relate/paired-check.mjs', import.meta.url))
@@ -37,17 +38,19 @@ const keyOf = ({ ablate, split, json, 'save-baseline': file, ...settings }) =>
 // Learning saves a fall in most heats and costs one in some.
 const helps = ({ seed, rules }) => ({ on: 9 + ((seed * 7 + rules) % 3), off: 11 })
 
-// Writes a folder as fetch-measure.mjs leaves it: rules 2 and 3 at each pacing, for each entry of
-// `courses` a plan of its own, which may name several courses with commas. `starts` are the first seeds
-// of its blocks. `falls` gives the falls of a pair. Only the arm trunks learns of no tree: any other
-// arm races what the mind does. `change(cell)` edits what one cell holds, before its plan and report are
-// made from it (`rows` are the heats of its first course), and `after(files)` edits the three files.
+// Writes a folder as fetch-measure.mjs leaves it: rules 2 and 3 at each pacing and each start, a cell for
+// each entry of `courses`, all of one plan. An entry with commas makes a cell of several courses, as older
+// plans had. `starts` are the first seeds of the blocks, and `blocks` what the plan says of them. `falls`
+// gives the falls of a pair. Only the arm trunks learns of no tree: any other arm races what the mind does.
+// `change(cell)` edits what one cell holds, before its report is made from it (`rows` are the heats of its
+// first course), and `after(files)` edits the three files. No heat is raced: the seeds are labels.
 function results(t, options = {}) {
   const {
     courses = ['rising-wolf'],
     from = FROM,
     starts = [from],
     count = 100,
+    blocks = starts.map((start, i) => ({ label: 'held-' + (i + 1), start })),
     fps = ['unpaced', '30'],
     ablate = 'trunks',
     falls = helps,
@@ -57,11 +60,11 @@ function results(t, options = {}) {
     id = 'demo',
   } = options
   t.after(() => rmSync(folder, { recursive: true, force: true }))
+  writeFileSync(join(folder, 'README.txt'), 'Made-up rows. No heat was raced: the seeds are labels.\n')
   for (const course of courses)
     for (const pacing of fps)
       for (const rules of [2, 3])
-        for (const start of starts) {
-          const plan = `${id}-${course.replaceAll(',', '-')}`
+        for (const [at, start] of starts.entries()) {
           const heats = course.split(',').map((course) =>
             Array.from({ length: count }, (_, i) => {
               const { on, off } = falls({ seed: start + i, i, rules, fps: pacing, course })
@@ -77,7 +80,7 @@ function results(t, options = {}) {
             }),
           )
           const cell = {
-            name: `${plan}-r${rules}-${pacing}-${start}-off`,
+            name: `${id}-r${rules}-${pacing}-${course}-${start}-off`,
             course,
             fps: pacing,
             rules,
@@ -111,24 +114,25 @@ function results(t, options = {}) {
           const average = (rows, key) => ({
             fallsPerHeat: thousandth(rows.reduce((s, r) => s + (r[key]?.falls ?? 0), 0) / rows.length),
           })
-          const given = ['seeds', 'seed-start', 'rules', 'fps', 'courses', 'ablate', 'learning']
+          const given = ['seeds', 'seed-start', 'rules', 'fps', 'courses', 'ablate', 'split', 'learning']
           const files = {
             'measure.json': {
               commit: cell.commit,
               plan: {
-                id: plan,
-                blocks: [{ label: 'held', start }],
-                seeds: Number(settings.seeds),
+                id,
+                blocks: structuredClone(blocks),
+                seeds: count,
                 rules: [2, 3],
                 fps: fps.map((f) => (f === 'unpaced' ? f : Number(f))),
-                courses: settings.courses.split(','),
-                ablate: arms,
+                courses: courses.flatMap((course) => course.split(',')),
+                ablate: ablate.split(','),
+                split: settings.split?.split(','),
                 flags: { learning: settings.learning },
               },
               cell: {
                 name: cell.name,
-                label: 'held',
-                args: given.filter((k) => settings[k]).flatMap((k) => ['--' + k, settings[k]]),
+                label: blocks[at].label,
+                args: given.filter((k) => settings[k] !== undefined).flatMap((k) => ['--' + k, settings[k]]),
               },
             },
             'report.json': {
@@ -158,10 +162,12 @@ function results(t, options = {}) {
 
 // The command's exit code and output, without a process of its own.
 const run = (...argv) => answer(argv)
-const spawned = (...argv) => {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [script, ...argv], { encoding: 'utf8' })
-  return { status, stdout, stderr }
-}
+const spawned = (...argv) =>
+  new Promise((resolve) =>
+    execFile(process.execPath, [script, ...argv], (error, stdout, stderr) =>
+      resolve({ status: error ? error.code : 0, stdout, stderr }),
+    ),
+  )
 const refused = ({ status, stdout, stderr }, message) => {
   assert.match(stderr, message)
   assert.match(stderr, /^No verdict: /)
@@ -289,20 +295,22 @@ test('swapping on and off mirrors the mean and the interval, and every interval 
   assert.deepEqual(b.interval, [-a.interval[1], -a.interval[0]])
 })
 
-test('a folder gives the same bytes twice, and the command prints and exits as the checks here read it', (t) => {
+test('a folder gives the same bytes twice, and the command prints and exits as the checks here read it', async (t) => {
   const from = ['--from', String(FROM)]
   const good = results(t, { courses: ['rising-wolf', 'garden-wall'] })
   const level = results(t, { falls: () => ({ on: 11, off: 11 }) })
   const crash = results(t, { after: (files) => (files['measure.json'].plan.ablate = 'trunks') })
-  for (const [status, ...argv] of [
+  const commands = [
     [0, good, ...from],
     [0, good, ...from, '--json'],
     [1, level, ...from],
     [2, good, ...from, '--arm', 'placebo'],
     [2, good],
     [2, crash, ...from],
-  ]) {
-    const result = spawned(...argv)
+  ]
+  const printed = await Promise.all(commands.map(([, ...argv]) => spawned(...argv)))
+  for (const [i, [status, ...argv]] of commands.entries()) {
+    const result = printed[i]
     assert.equal(result.status, status, result.stderr)
     const answered = run(...argv)
     // The lines of a stack below the first say who called.
@@ -398,6 +406,16 @@ test('other courses are printed and never change the verdict', (t) => {
   assert.equal(status, 0)
   assert.match(stdout, /garden-wall \(beside it, never judged\)\n {2}unpaced: 100 seeds/)
   assert.match(stdout, /30 fps: NOT COMPUTED\. .*was raced by commit a+ and cell .* by commit b+/)
+
+  // Pairs of another plan are not printed beside the judged ones either.
+  const folder = results(t)
+  results(t, { folder, courses: ['garden-wall'], id: 'other' })
+  const beside = check(folder)
+  assert.equal(beside.status, 0)
+  assert.match(
+    beside.stdout,
+    /unpaced: NOT COMPUTED\. cell demo-.* is of plan demo and cell other-.* of plan other/,
+  )
 })
 
 test('the off side is the arm asked for, wherever it stands among the arms', (t) => {
@@ -414,29 +432,40 @@ test('the off side is the arm asked for, wherever it stands among the arms', (t)
   }
 })
 
-test('each course of a cell is read by its place', (t) => {
-  // As planCells puts all courses of a plan in one cell. Each course has falls of its own.
+test('each course is read from the cells of its own', (t) => {
+  // As planCells puts each course of a plan in a cell of its own. Each has falls of its own.
   const own = { 'logan-pass': 30, 'garden-wall': 10, 'rising-wolf': 11, 'numa-woods': 12 }
   const falls = (heat) => ({ on: helps(heat).on, off: own[heat.course] })
-  const courses = [Object.keys(own).join(',')]
+  const courses = Object.keys(own)
   const result = direct(results(t, { courses, falls, fps: ['unpaced', '60', '30'] }))
   assert.equal(result.verdict, 'PASS')
   for (const { course, pacings } of [result, ...result.also])
     for (const { fps, sum } of pacings) assert.equal(sum, total(falls, fps, course))
-  const why = (part) => result.passedOver.find(({ name }) => name.includes(part)).why
-  assert.equal(why('-r2-30-'), 'only its other courses: logan-pass')
-  assert.equal(why('-r2-60-'), '60 fps')
+  const why = (cell) => result.passedOver.find(({ name }) => name === `demo-${cell}-${FROM}-off`)?.why
+  assert.equal(why('r2-30-logan-pass'), 'course logan-pass')
+  assert.equal(why('r2-60-rising-wolf'), '60 fps')
+  assert.equal(why('r2-60-garden-wall'), '60 fps')
+  assert.equal(why('r2-30-garden-wall'), undefined)
+})
 
-  // A cell of courses that nobody asked for is no reason to stop.
+test('a folder of an older plan is refused by name', (t) => {
+  // Older plans put all their courses in one cell. The judged run does not, so no such cell is read, even
+  // when nobody asked for its courses.
+  refused(
+    check(results(t, { courses: ['rising-wolf,garden-wall'] })),
+    /cell demo-.* has --courses rising-wolf,garden-wall, and a cell of the judged run holds one course/,
+  )
   const folder = results(t)
   results(t, { folder, courses: ['logan-pass,lake-mcdonald'] })
-  const beside = direct(folder)
-  assert.equal(beside.verdict, 'PASS')
-  assert.equal(beside.passedOver[0].why, 'course logan-pass, lake-mcdonald')
-
-  // The heats of the courses in another order than the report's.
-  const after = (files) => files['baseline.json'].baseline.reverse()
-  assert.throws(() => direct(results(t, { courses, falls, after })), /but its saved heats give/)
+  refused(check(folder), /has --courses logan-pass,lake-mcdonald, and a cell/)
+  // Nor did they name the course of a cell.
+  const change = (cell) => {
+    cell.name = cell.name.replace('-rising-wolf', '')
+  }
+  refused(
+    check(results(t, { change })),
+    /cell demo-r2-30-900001-off holds what a cell named demo-r2-30-rising-wolf-900001-off would/,
+  )
 })
 
 test('the arm is raced on the first block of the registered seeds alone', (t) => {
@@ -446,19 +475,32 @@ test('the arm is raced on the first block of the registered seeds alone', (t) =>
     delete settings.ablate
     for (const row of heats[0]) delete row.trunks
   }
-  const result = direct(results(t, { starts, change }))
+  const blocks = starts.map((start, i) => ({ label: 'held-' + i, start, ...(i && { ablate: [] }) }))
+  const result = direct(results(t, { starts, change, blocks }))
   assert.equal(result.verdict, 'PASS')
-  assert.equal(result.passedOver.length, 12)
+  assert.equal(result.passedOver.filter(({ why }) => why === 'does not race the arm trunks').length, 12)
   assert.throws(() => direct(results(t, { starts })), /seed 900101 is outside the block 900001 to 900100/)
+  // The arm at 60 frames is not judged. It may not race other seeds all the same.
+  const late = { starts: starts.slice(0, 2), fps: ['unpaced', '60', '30'] }
+  const elsewhere = (cell) => (cell.fps === '60') === (cell.start !== FROM)
+  assert.throws(
+    () => direct(results(t, { ...late, change: elsewhere })),
+    /rising-wolf, 60 fps, rules 2: seed 900101 is outside the block 900001 to 900100/,
+  )
   // A block of 100 may be two of 50.
   assert.equal(direct(results(t, { starts: [FROM, FROM + 50], count: 50 })).verdict, 'PASS')
 })
 
+// The keys of the code, as the ledger and measure.json name them. The tool does not read them.
+const keysOf = { code: 'c'.repeat(64), race: 'd'.repeat(64) }
 // A folder of every cell that planCells makes of a plan, once the repository's own check takes the plan.
-function planFolder(t, plan) {
+function planFolder(t, plan, ledger, falls) {
   const seeds = plan.blocks.reduce((n, block) => n + (block.seeds ?? plan.seeds), 0)
-  const entry = { start: FROM, seeds, date: '2026-12-23', plan: plan.id, measured: 'a test' }
-  checkPlan(plan, [entry])
+  const entry = { start: FROM, seeds, date: '2026-12-23', plan: plan.id, measured: 'a test', ...keysOf }
+  checkPlan(plan, ledger ?? [entry])
+  return cellFolder(t, plan, falls)
+}
+function cellFolder(t, plan, falls = helps) {
   let folder
   for (const cell of planCells(plan)) {
     const given = {}
@@ -470,13 +512,14 @@ function planFolder(t, plan) {
       count: Number(given.seeds),
       fps: [given.fps],
       ablate: given.ablate ?? 'none',
+      falls,
       change: (own) => {
         if (String(own.rules) !== given.rules) return false
         own.name = cell.name
         Object.assign(own.settings, given)
         if (!given.ablate) delete own.settings.ablate
       },
-      after: (files) => Object.assign(files['measure.json'], { plan, cell }),
+      after: (files) => Object.assign(files['measure.json'], keysOf, { plan, cell }),
     })
   }
   return folder
@@ -495,18 +538,20 @@ test('four blocks with the arm, the repeat and a split on the first alone', (t) 
   const starts = [0, 100, 200, 300].map((n) => FROM + n)
   const blocks = starts.map((start, i) => ({ label: 'held-' + (i + 1), start }))
   blocks[0].ablate = ['trunks', 'repeat']
-  const result = direct(planFolder(t, { ...plan, blocks, split: ['trunks'] }))
+  const folder = planFolder(t, { ...plan, blocks, split: ['trunks'] })
+  assert.doesNotThrow(() => direct(folder))
+  const result = direct(folder)
   assert.equal(result.verdict, 'PASS')
   for (const { course, pacings } of [result, result.also[0]])
     for (const { fps, sum } of pacings) assert.equal(sum, total(helps, fps, course))
   const why = (cell) =>
     result.passedOver.filter(({ name }) => name === `judged-${cell}-off`).map((p) => p.why)
   // Unpaced heats repeat exactly, so no cell of them races the repeat.
-  assert.deepEqual(why(`r2-unpaced-${FROM}`), ['only its other arms: split trunks'])
-  assert.deepEqual(why(`r3-30-${FROM}`), ['only its other arms: repeat, split trunks'])
-  assert.deepEqual(why(`r3-60-${FROM}`), ['60 fps'])
+  assert.deepEqual(why(`r2-unpaced-rising-wolf-${FROM}`), ['only its other arms: split trunks'])
+  assert.deepEqual(why(`r3-30-rising-wolf-${FROM}`), ['only its other arms: repeat, split trunks'])
+  assert.deepEqual(why(`r3-60-rising-wolf-${FROM}`), ['60 fps'])
   for (const start of starts.slice(1))
-    assert.deepEqual(why(`r2-30-${start}`), ['does not race the arm trunks'])
+    assert.deepEqual(why(`r2-30-rising-wolf-${start}`), ['does not race the arm trunks'])
 })
 
 test('blocks with seeds of their own, and one that leaves out the arm of the plan', (t) => {
@@ -518,6 +563,99 @@ test('blocks with seeds of their own, and one that leaves out the arm of the pla
   const result = direct(planFolder(t, { ...plan, blocks, fps: ['unpaced', 30], ablate: ['trunks'] }))
   assert.equal(result.verdict, 'PASS')
   for (const { fps, sum } of result.pacings) assert.equal(sum, total(helps, fps))
+})
+
+test('the first block, as the judged run makes it, is read to a verdict', (t) => {
+  const { plan, entry } = fillPlan('first', { id: 'judged', start: FROM, date: '2026-12-24', keys: keysOf })
+  // Learning helps on Rising Wolf, not on Garden Wall, and changes nothing on Numa Woods. At 60 frames, on
+  // the other courses and in the later blocks the falls would turn the verdict round.
+  const falls = (heat) => {
+    if (heat.fps === '60' || heat.seed >= FROM + 100) return { on: 30, off: 1 }
+    if (heat.course === 'rising-wolf') return helps(heat)
+    return heat.course === 'numa-woods' ? { on: 4, off: 4 } : { on: 12, off: 9 }
+  }
+  const folder = planFolder(t, plan, [entry], falls)
+  const { status, stdout, stderr } = check(folder, '--json')
+  assert.equal(status, 0, stderr)
+  const result = JSON.parse(stdout)
+  assert.equal(result.verdict, 'PASS')
+  assert.deepEqual(
+    result.also.map((p) => p.course),
+    ['garden-wall', 'numa-woods'],
+  )
+  for (const { course, pacings } of [result, ...result.also])
+    assert.deepEqual(
+      pacings.map(({ fps, pairs, sum }) => [fps, pairs, sum]),
+      ['unpaced', '30'].map((fps) => [fps, 200, total(falls, fps, course)]),
+    )
+  // 144 cells: 12 are read, 6 of the three courses are at 60 frames, 66 are of the eleven other courses, and
+  // 60 in the later blocks have no arm, 24 of them of other courses.
+  const reasons = {}
+  for (const { name, why } of result.passedOver)
+    if (name !== 'README.txt') {
+      const key = why.replace(/^course .*/, 'course')
+      reasons[key] = (reasons[key] ?? 0) + 1
+    }
+  assert.deepEqual(reasons, { course: 90, '60 fps': 6, 'does not race the arm trunks': 36 })
+})
+
+test('the second block and the 60-frame follow-up of the repository are refused by name', (t) => {
+  const given = { date: '2026-12-24', keys: keysOf }
+  const { entry } = fillPlan('first', { ...given, id: 'judged', start: FROM })
+  const cells = [
+    { course: 'rising-wolf', rules: 2, fps: 'unpaced' },
+    { course: 'garden-wall', rules: 3, fps: 30 },
+  ]
+  const second = fillPlan('second', { ...given, id: 'again', of: 'judged', start: FROM + 400, cells })
+  const sixty = fillPlan('sixty', { id: 'late', of: 'judged', ledger: [entry] })
+  for (const [plan, ledger, message] of [
+    [
+      second.plan,
+      [entry, second.entry],
+      /cell again-r2-unpaced-rising-wolf-900401-off is of plan again, a second block,/,
+    ],
+    [sixty.plan, [entry], /cell late-r2-60-\S+ is of plan late, a 60-frame follow-up, which races no pair/],
+  ])
+    for (const from of [FROM, plan.blocks[0].start])
+      refused(run(planFolder(t, plan, ledger), '--from', String(from)), message)
+})
+
+test('a rehearsal is read, and is information only', (t) => {
+  // The first block's shape on fewer seeds. `rehearsal` is newer than the plan check these tests may stand
+  // beside, so only the cells are made by the repository.
+  const { plan } = fillPlan('first', { id: 'try', start: FROM, date: '2026-12-24', keys: keysOf })
+  let start = FROM
+  for (const [i, seeds] of [3, 3, 2, 2].entries()) {
+    Object.assign(plan.blocks[i], { label: 'rehearsal-' + (i + 1), start, seeds })
+    start += seeds
+  }
+  const folder = cellFolder(t, { ...plan, rehearsal: true })
+  const { status, stdout, stderr } = check(folder, '--seeds', '3')
+  assert.equal(status, 2, stderr)
+  assert.match(
+    stdout,
+    /^INFORMATION ONLY, .*\n {2}3 seeds, .*\n {2}plan try is a rehearsal, which judges nothing\n/,
+  )
+  assert.match(stdout, /unpaced: 3 seeds, 6 pairs/)
+  // The word alone is enough, whatever its size.
+  const after = (files) => (files['measure.json'].plan.rehearsal = true)
+  const { verdict, information } = direct(results(t, { after }))
+  assert.deepEqual([verdict, information], [null, ['plan demo is a rehearsal, which judges nothing']])
+})
+
+test("a block's own pacings and courses come before the plan's", (t) => {
+  const blocks = (own) => ({ blocks: [{ label: 'held-1', start: FROM, ...own }] })
+  const wider = blocks({ fps: ['unpaced', 30], courses: ['rising-wolf'] })
+  const planned = (edit) => ({ after: (files) => edit(files['measure.json'].plan) })
+  // The plan leaves them out, and the block has them.
+  const plan = planned((p) => Object.assign(p, { fps: [60], courses: ['logan-pass'] }))
+  assert.equal(direct(results(t, { ...wider, ...plan })).verdict, 'PASS')
+  // The plan has them, and the block leaves them out.
+  for (const [own, message] of [
+    [{ fps: ['unpaced', 60] }, /has no cell of rules 2, 30 fps, rising-wolf, block held-1 at 900001/],
+    [{ courses: ['logan-pass'] }, /has no cell of rules 2, 30 fps, rising-wolf, block held-1 at 900001/],
+  ])
+    refused(check(results(t, blocks(own))), message)
 })
 
 test('60 frames, other arms and other courses are passed over and listed', (t) => {
@@ -532,11 +670,42 @@ test('60 frames, other arms and other courses are passed over and listed', (t) =
   const { status, stdout, stderr } = check(folder)
   assert.equal(status, 0, stderr)
   const over = stdout.slice(stdout.indexOf('Passed over:'))
-  assert.match(over, /rising-wolf-r2-60-900001-off: 60 fps/)
-  assert.match(over, /logan-pass-r2-30-900001-off: course logan-pass/)
-  assert.match(over, /rising-wolf-r2-30-900001-off: only its other arms: placebo/)
+  assert.match(over, /demo-r2-60-rising-wolf-900001-off: 60 fps/)
+  assert.match(over, /demo-r2-30-logan-pass-900001-off: course logan-pass/)
+  assert.match(over, /demo-r2-30-rising-wolf-900001-off: only its other arms: placebo/)
   assert.match(over, /\.part-x: hidden/)
   assert.match(over, /notes\.txt: not a folder/)
+})
+
+test('the judged course at 60 frames is not judged, but a fault in it leaves no verdict', (t) => {
+  const given = { courses: ['rising-wolf', 'garden-wall'], count: 10, fps: ['unpaced', '60', '30'] }
+  for (const rules of [2, 3]) {
+    // `edit` gets what the cell holds, and `after` the files made from it.
+    const ask = (course, edit, after = () => {}) => {
+      const is = (cell) => cell.course === course && cell.rules === rules && cell.fps === '60'
+      const change = (cell) => {
+        if (is(cell)) edit(cell)
+      }
+      const made = (files, cell) => is(cell) && after(files)
+      return check(results(t, { ...given, change, after: made }), '--seeds', '10')
+    }
+    const wrong = ({ 'report.json': r }) => (r.report[0].mind.fallsPerHeat = 2)
+    const another = ({ 'measure.json': m }) => (m.plan.purpose = 'another')
+    const none = () => {}
+    for (const [edit, after, message] of [
+      [none, wrong, 'reports 2 falls a heat with learning on'],
+      [none, another, 'hold different plans under the id demo'],
+      [(cell) => (cell.commit = 'b'.repeat(40)), none, 'by commit b'],
+      [(cell) => (cell.settings.knows = 'own'), none, 'raced --knows own'],
+    ])
+      refused(
+        ask('rising-wolf', edit, after),
+        new RegExp(`cell demo-r${rules}-60-rising-wolf-900001-off ${message}`),
+      )
+    // The other courses are not read at 60 frames.
+    for (const after of [wrong, another])
+      assert.match(ask('garden-wall', none, after).stdout, /^INFORMATION ONLY/)
+  }
 })
 
 test('held-out seeds begin at 100001', (t) => {
@@ -601,7 +770,8 @@ const elsewhere = {
   teach: 'falls',
 }
 const other = (key, value) =>
-  only((cell) => {
+  // Learning stands in the plan too, so it is changed in every cell.
+  (key === 'learning' ? (change) => ({ change }) : only)((cell) => {
     cell.settings[key] = value
     // A cell is named for its learning. Its heats have the field it says.
     if (key === 'learning') cell.name = cell.name.replace(/off$/, value)
@@ -611,11 +781,12 @@ const other = (key, value) =>
 const refusals = [
   [
     'a seed under one rule set and not the other',
-    only((cell) => {
-      cell.rows.pop()
-      cell.settings.seeds = '99'
-    }),
-    /seed 900100 was raced under rules 3 and not under rules 2/,
+    {
+      starts: [FROM, FROM + 50],
+      count: 50,
+      change: (cell) => !(first(cell) && cell.start > FROM),
+    },
+    /seed 900051 was raced under rules 3 and not under rules 2/,
   ],
   [
     'a seed left out of a cell',
@@ -656,7 +827,13 @@ const refusals = [
   ],
   ['no commit', only((cell) => (cell.commit = 'main')), /does not name its commit/],
   ['a commit cut short', { change: (cell) => (cell.commit = 'aaaaaaa') }, /not name its commit/],
-  ['a course named twice', { courses: ['rising-wolf,rising-wolf'] }, /names a course twice/],
+  ['a course named twice', { courses: ['rising-wolf,rising-wolf'] }, /courses rising-wolf,rising-wolf, and/],
+  ['a cell without a course', { courses: [''] }, /has --courses , and a cell of the judged run holds one/],
+  [
+    'a course and a comma',
+    { courses: ['rising-wolf,'] },
+    /has --courses rising-wolf,, and a cell of the judged run/,
+  ],
   ...Object.entries(elsewhere).map(([key, value]) => [
     `another setting: ${key} ${value}`,
     other(key, value),
@@ -668,7 +845,7 @@ const refusals = [
     only((cell) => (cell.rows[0].trunks.riders = 7)),
     /seed 900001, learning off: a field of 7, not 8/,
   ],
-  ['another rule set', setting('rules', '4'), /raced rules 4/],
+  ['another rule set', setting('rules', '4'), /raced rules 4: only rules 2 and 3 can be read/],
   ['an unknown pacing', setting('fps', '45'), /unknown pacing: 45/],
   ...[-1, 1.5, '9', null].map((falls) => [
     `falls of ${JSON.stringify(falls)}`,
@@ -683,7 +860,7 @@ const refusals = [
           if (first(cell)) files[file] = value
         },
       },
-      new RegExp(`cannot read ${file} of cell demo-rising-wolf-r2-unpaced`),
+      new RegExp(`cannot read ${file} of cell demo-r2-unpaced-rising-wolf`),
     ]),
   ),
   [
@@ -704,6 +881,15 @@ const refusals = [
     },
     /raced --rules 2, not 3/,
   ],
+  ...[0, -1, '900001', null].map((seed) => [
+    `heats with the seed ${JSON.stringify(seed)}`,
+    {
+      after: (files, cell) => {
+        if (first(cell)) files['baseline.json'].baseline[0][3].seed = seed
+      },
+    },
+    /cell demo-r2-unpaced-.* has a heat without a seed/,
+  ]),
   [
     'a report of other seeds',
     {
@@ -789,6 +975,40 @@ const planted = [
     /cell .* and cell .* raced different heats, but their baseline\.json have one key/,
     true,
   ],
+  ['the control of other rules', (cell, { 'report.json': r }) => (r.control = 'v9'), /control v9/, true],
+  [
+    'a plan of other seeds',
+    (cell, { 'measure.json': m }) => (m.plan.seeds = 5),
+    /raced --seeds 10, not 5 as its plan says/,
+    true,
+  ],
+  [
+    'the name of another plan',
+    (cell, { 'measure.json': m }) => (m.plan.id = 'other'),
+    /holds what a cell named other-/,
+    true,
+  ],
+  [
+    'heats in another order than their seeds',
+    (cell, { 'baseline.json': b }) => b.baseline[0].reverse(),
+    /reports other seeds than it saved/,
+    true,
+  ],
+  [
+    'a cell of another plan',
+    (cell, { 'measure.json': m }) => {
+      m.plan.id = 'other'
+      m.cell.name = cell.name = cell.name.replace('demo', 'other')
+    },
+    /cell .* is of plan (demo|other) and cell .* of plan (?!\1$)/m,
+    true,
+  ],
+  [
+    'another plan under one id',
+    (cell, { 'measure.json': m }) => (m.plan.purpose = 'another'),
+    /cell .* and cell .* hold different plans under the id demo/,
+    true,
+  ],
   ['no key', (cell, { 'baseline.json': b }) => delete b.key, /baseline\.json of cell .* has no key/, true],
 ]
 test('a fault in any one cell, on either side, leaves no verdict', async (t) => {
@@ -805,22 +1025,25 @@ test('a fault in any one cell, on either side, leaves no verdict', async (t) => 
           // Ten seeds are read as a hundred are, and sooner.
           const result = check(results(t, { count: 10, ...options }), '--seeds', '10')
           refused(result, message)
-          assert.match(result.stderr, new RegExp(`cell demo-rising-wolf-r${rules}-${fps}-`))
+          assert.match(result.stderr, new RegExp(`cell (demo|other)-r${rules}-${fps}-rising-wolf-`))
         })
 })
 
 test('a seed raced by two cells has no verdict', (t) => {
-  const folder = results(t)
-  results(t, { folder, id: 'again' })
-  assert.throws(() => direct(folder), /rules 2: seed 900001 is there twice/)
+  const twice = (fps) => () => {
+    const change = (cell) => cell.fps === fps || cell.start === FROM
+    return direct(results(t, { starts: [FROM, FROM + 99], fps: ['unpaced', '60', '30'], change }))
+  }
+  for (const fps of ['unpaced', '30', '60'])
+    assert.throws(twice(fps), new RegExp(`${fps}.*, rules 2: seed 900100 is there twice`))
 })
 
 test('a baseline.json of another cell is known by its key, though its falls fit', (t) => {
   // The same falls in every cell, so nothing but the key tells one file from another.
   const falls = ({ i }) => ({ on: 9 + (i % 3), off: 11 })
-  const swap = (from, to, options) => {
+  const swap = (from, to, options, name = (cell) => `r${cell.rules}-${cell.fps}`) => {
     const files = {}
-    const after = (own, cell) => (files[`r${cell.rules}-${cell.fps}`] = { own, cell })
+    const after = (own, cell) => (files[name(cell)] = { own, cell })
     const folder = results(t, { count: 10, falls, after, ...options })
     const { cell } = files[to]
     writeFileSync(join(folder, cell.name, 'baseline.json'), JSON.stringify(files[from].own['baseline.json']))
@@ -831,7 +1054,40 @@ test('a baseline.json of another cell is known by its key, though its falls fit'
   assert.throws(swap('r3-unpaced', 'r3-30'), fault)
   // Heats of 60 frames equal the unpaced ones, and are passed over. Their file is not another's all the same.
   assert.throws(swap('r2-60', 'r2-unpaced', { fps: ['unpaced', '60', '30'] }), fault)
+  // The courses of a plan stand side by side, and their falls may agree.
+  const courses = ['rising-wolf', 'garden-wall']
+  const name = (cell) => `r${cell.rules}-${cell.fps}-${cell.course}`
+  assert.throws(swap('r2-30-garden-wall', 'r2-30-rising-wolf', { courses }, name), fault)
   assert.equal(swap('r2-30', 'r2-30')().pacings.length, 2)
+})
+
+test('the key of a baseline.json covers every setting of its heats', (t) => {
+  for (const [key, usual, value] of [
+    ['courses', 'rising-wolf', 'logan-pass'],
+    ['riders', '8', '4'],
+    ['difficulty', 'normal', 'none'],
+    ['senses', 'on', 'off'],
+    ['map', 'on', 'off'],
+    ['learning', 'off', 'on'],
+  ]) {
+    // Beside the four cells, others that are passed over and differ from them in this setting alone.
+    const beside = (after) => {
+      const folder = results(t, { count: 2 })
+      const change = (cell) => {
+        cell.settings[key] = value
+        if (key === 'learning') cell.name = cell.name.replace(/off$/, value)
+      }
+      const courses = [key === 'courses' ? value : 'rising-wolf']
+      results(t, { count: 2, folder, id: 'beside', ablate: 'placebo', courses, change, after })
+      return () => direct(folder, { count: 2 })
+    }
+    assert.equal(beside()().pacings.length, 2, key)
+    assert.throws(
+      beside(({ 'baseline.json': b }, { settings }) => (b.key = keyOf({ ...settings, [key]: usual }))),
+      /cell beside-.* and cell demo-.* raced different heats, but their baseline\.json have one key/,
+      key,
+    )
+  }
 })
 
 test('cells that raced the same heats beside other arms have one key', (t) => {
@@ -843,6 +1099,18 @@ test('cells that raced the same heats beside other arms have one key', (t) => {
   const odd = ({ 'baseline.json': b }) => (b.key = [...b.key].reverse().join(''))
   assert.equal(beside()().pacings.length, 2)
   assert.throws(beside({ after: odd }), /raced the same heats, but their baseline\.json have two keys/)
+  // What is in no key: a split, and what was written where.
+  for (const [key, value] of [
+    ['split', 'trunks'],
+    ['json', false],
+    ['save-baseline', 'other.json'],
+  ]) {
+    const change = ({ settings }) => {
+      settings[key] = value
+    }
+    assert.equal(beside({ change })().pacings.length, 2)
+    assert.throws(beside({ after: odd, change }), /raced the same heats, but their baseline\.json have two/)
+  }
   // The key covers the seeds too.
   const stale = ({ 'baseline.json': b }, { settings }) =>
     (b.key = keyOf({ ...settings, 'seed-start': String(FROM) }))
@@ -854,7 +1122,7 @@ test('cells that raced the same heats beside other arms have one key', (t) => {
   const change = (cell) => {
     cell.commit = 'b'.repeat(40)
   }
-  assert.equal(beside({ after: odd, change })().pacings.length, 2)
+  assert.doesNotThrow(beside({ after: odd, change }))
 })
 
 test('a report is rounded to a thousandth', (t) => {
@@ -906,16 +1174,20 @@ const contradictions = [
   ['another first seed', both('seed-start', '5'), /the 100 seeds from 5 that/],
   ['another number of seeds', both('seeds', '12'), /the 12 seeds from 900001 that/],
   ['a report of 12 seeds', saved(({ report }) => (report[0].seeds = 12)), /does not report 100 seeds/],
-  ['a report of another course', saved(({ report }) => (report[0].course = 'logan-pass')), /of exactly its/],
+  [
+    'a report of another course',
+    saved(({ report }) => (report[0].course = 'logan-pass')),
+    /does not report 100 seeds of rising-wolf and/,
+  ],
   [
     'a report of one course more',
     saved(({ report }) => report.push({ ...report[0], course: 'logan-pass' })),
-    /of exactly its courses/,
+    /does not report 100 seeds of rising-wolf and/,
   ],
   [
     'heats of one course more',
     ({ 'baseline.json': b }) => b.baseline.push(b.baseline[0]),
-    /did not save the heats of exactly its courses/,
+    /did not save the heats of one course/,
   ],
   [
     'the control of other rules',
@@ -951,7 +1223,7 @@ const contradictions = [
   [
     'a plan of another course',
     planOf((p) => (p.courses = ['logan-pass'])),
-    /not logan-pass as its plan says/,
+    /has no cell of rules 2, 30 fps, rising-wolf, block/,
   ],
   ['a plan of other seeds', planOf((p) => (p.seeds = 5)), /not 5 as its plan says/],
   ['a plan without the arm', planOf((p) => (p.ablate = [])), /raced --ablate trunks, not undefined as/],
@@ -989,7 +1261,7 @@ test('no verdict on cells that contradict themselves', async (t) => {
     }
     assert.throws(
       () => direct(results(t, { after })),
-      /-r2-unpaced-900001-off holds what a cell named .*-r3-30-/,
+      /-r2-unpaced-rising-wolf-900001-off holds what a cell named .*-r3-30-/,
     )
   })
 })
@@ -1045,6 +1317,8 @@ test('no verdict: a command that is not complete', (t) => {
   const folder = results(t, { count: 2 })
   for (const [args, message] of [
     [[folder], /--from is not given/],
+    [[folder, folder, '--from', '900001'], /name exactly one results folder/],
+    [['--from', '900001'], /name exactly one results folder/],
     [[folder, '--from', '9e5'], /--from must be a whole number/],
     [[folder, '--from', '900001', '--seeds', '1'], /--seeds must be a whole number of 2 or more/],
     [[folder, '--from', '4294967296'], /--from must be a whole number/],
@@ -1061,5 +1335,8 @@ test('no verdict: a command that is not complete', (t) => {
   }
   const { status, stdout } = run(folder, '--json')
   assert.equal(status, 2)
-  assert.deepEqual(Object.keys(JSON.parse(stdout)), ['verdict', 'fault'])
+  assert.deepEqual(JSON.parse(stdout), {
+    verdict: null,
+    fault: '--from is not given: name the first seed of the registered block',
+  })
 })
