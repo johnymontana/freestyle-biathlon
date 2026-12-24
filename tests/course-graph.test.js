@@ -206,13 +206,21 @@ test('the edge statement seeks cell_id and loads 2,000 rows in one call', () => 
   assert.match(plan, /RANGE INDEX a:Cell\(id\)/)
   assert.match(plan, /RANGE INDEX b:Cell\(id\)/)
 
-  // Alternate the forms so machine load hits both alike; keep each one's best of five.
-  let [where, inline] = [Infinity, Infinity]
-  for (let i = 0; i < 5; i++) {
-    where = Math.min(where, load(course.loadGlides))
-    inline = Math.min(inline, load(inlineGlides))
+  // Compare the forms load by load and judge the median of seven ratios. The two loads of a pair
+  // run back to back, and the form that goes first swaps, so machine load that comes or goes
+  // spoils a pair or two and not the median. Each form's best time would not do: one quiet moment
+  // that only the inline form catches makes it look over twice as fast.
+  const ratios = []
+  for (let i = 0; i < 7; i++) {
+    const first = load(i % 2 ? inlineGlides : course.loadGlides)
+    const second = load(i % 2 ? course.loadGlides : inlineGlides)
+    ratios.push(i % 2 ? second / first : first / second)
   }
-  assert.ok(where <= 2 * inline, `WHERE ${where.toFixed(1)} ms, inline ${inline.toFixed(1)} ms`)
+  const { median } = sampleStats(ratios)
+  assert.ok(
+    median <= 2,
+    `WHERE over inline: median ${median.toFixed(2)} of ${ratios.map((r) => r.toFixed(2)).join(', ')}`,
+  )
 })
 
 test.after(() => {
