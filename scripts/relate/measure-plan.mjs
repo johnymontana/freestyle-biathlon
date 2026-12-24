@@ -221,20 +221,18 @@ export const heardFirsts = (own, ledger, history) =>
 export function firstBlock(race, ledger, history) {
   // The ledger comes first and history is newest first, so this takes the last word on each plan.
   const latest = [...Map.groupBy([...ledger, ...(history?.entries ?? [])], ({ plan }) => plan).values()]
-  const judged = latest
-    .map(([entry]) => entry)
-    .filter(
-      (entry) => isFirst(entry) && entry.after === undefined && (!isKey(entry.race) || entry.race === race),
-    )
-    .filter((entry) => {
-      try {
-        heardFirsts({ ...entry, race }, ledger, history)
-        return true
-      } catch {
-        return false
-      }
-    })
-  return judged.length === 1 ? judged[0] : null
+  const isJudged = (entry) => {
+    try {
+      heardFirsts({ ...entry, race }, ledger, history)
+      return true
+    } catch {
+      return false
+    }
+  }
+  // Of two blocks for the same code at most one is judged without a reason: history can't list both first.
+  const mine = ({ race: key }) => !isKey(key) || key === race
+  const first = latest.find(([e]) => isFirst(e) && e.after === undefined && mine(e) && isJudged(e))
+  return first?.[0] ?? null
 }
 
 // The rehearsals on the racing code of a first block, one line each. They judge nothing and bar nothing, but

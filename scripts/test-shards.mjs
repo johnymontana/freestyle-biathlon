@@ -15,9 +15,11 @@ import { pathToFileURL } from 'node:url'
 // experiment-plan, which tests a tool. Replace them when they can be measured. The runner of
 // timing/shortcut was slow, so its time is that of the log divided by 0.72. minds-equal was timed
 // alone on a machine with four cores, all of which it uses, and its coverage time is an estimate too.
-// mind-trees, compare-arms, compare-control, learn, learning-mark, marks, marks-real, measure-plan,
-// record-abort and timing/record were timed alone on such machines, with coverage estimated in the same way. mind-trees
+// mind-trees, compare-arms, compare-control, learn, record-abort and timing/record were timed alone on such
+// machines, with coverage estimated in the same way. mind-trees
 // took 113 to 178 s on three of them.
+// first-block, learning-mark, marks, marks-real, measure-plan and paired-check were measured there under
+// coverage as well.
 export const SECONDS = {
   'autopilot.test.js': [6, 28],
   'calls.test.js': [3, 15],
@@ -30,6 +32,7 @@ export const SECONDS = {
   'distribution.test.js': [15, 2],
   'experiment-plan.test.js': [5, 11],
   'feelings.test.js': [2, 12],
+  'first-block.test.js': [6, 8],
   'flight-audio.test.js': [3, 16],
   'flight-motion.test.js': [4, 16],
   'flight-mountain.test.js': [4, 13],
@@ -46,12 +49,12 @@ export const SECONDS = {
   'holds.test.js': [33, 38],
   'intent.test.js': [39, 45],
   'learn.test.js': [5, 6],
-  'learning-mark.test.js': [20, 23],
+  'learning-mark.test.js': [18, 26],
   'map-cache.test.js': [46, 267],
   'map-golden.test.js': [3, 15],
-  'marks.test.js': [55, 121],
-  'marks-real.test.js': [20, 25],
-  'measure-plan.test.js': [36, 79],
+  'marks.test.js': [51, 62],
+  'marks-real.test.js': [18, 23],
+  'measure-plan.test.js': [36, 37],
   'mind-history.test.js': [7, 8],
   'mind-holds.test.js': [12, 14],
   'mind-loop.test.js': [57, 74],
@@ -61,6 +64,7 @@ export const SECONDS = {
   'mind.test.js': [16, 16],
   'minds-equal.test.js': [105, 135],
   'packs.test.js': [12, 6],
+  'paired-check.test.js': [7, 12],
   'payoff-choice.test.js': [13, 15],
   'perceive.test.js': [8, 9],
   'poses.test.js': [36, 84],

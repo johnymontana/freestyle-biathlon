@@ -189,6 +189,14 @@ test('a rehearsal gets no verdict from either tool and is never the first block'
       /^Error: plan rehearsal has no registered range of 400 seeds\./,
     )
   }
+  // It names the block that history listed first, beside a retry that the gate refused.
+  const late = fillPlan('first', { id: 'late', start: 999003001, date, keys: KEYS })
+  repo.list(tried.entry, late.entry, one.entry)
+  const { ledger, history } = repo.known()
+  assert.throws(
+    () => readLearning(folder, ledger, history),
+    /The first block of this racing code is plan first, /,
+  )
   // What the guide says it prints.
   assert.match(
     readFileSync(join(root, 'CONTRIBUTING.md'), 'utf8'),
