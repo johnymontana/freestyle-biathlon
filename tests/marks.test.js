@@ -1,7 +1,9 @@
 // The verdict on the outcome marks, from small made-up result folders.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { once } from 'node:events'
+import { text } from 'node:stream/consumers'
 import {
   cpSync,
   mkdirSync,
@@ -137,6 +139,18 @@ const run = (dir, ...args) =>
   spawnSync(process.execPath, [script, dir, '--ledger', join(dir, 'ledger.json'), ...args], {
     encoding: 'utf8',
   })
+// The same in each of the forms at once, as most of the time here goes into starting the tool.
+const runForms = (dir, ...forms) =>
+  Promise.all(
+    forms.map(async (form) => {
+      const args = [script, dir, '--ledger', join(dir, 'ledger.json'), ...form]
+      const child = spawn(process.execPath, args, { stdio: ['ignore', 'pipe', 'pipe'] })
+      const ended = once(child, 'close')
+      const [stdout, stderr] = await Promise.all([text(child.stdout), text(child.stderr)])
+      const [status] = await ended
+      return { status, stdout, stderr }
+    }),
+  )
 const refused = (dir, message, ...args) => {
   const { status, stdout, stderr } = run(dir, ...args)
   assert.equal(status, 2, stdout + stderr)
@@ -229,45 +243,44 @@ test('one cell a hair past either mark fails the verdict and shows why', (t) => 
   }
 })
 
-test('a plan short of the full shape gives its ratios and no verdict', (t) => {
-  const short = (changes, missing, l = fullLedger) => {
+test('a plan short of the full shape gives its ratios and no verdict', async (t) => {
+  const short = async (changes, missing, l = fullLedger) => {
     const p = { ...full, ...changes }
     const dir = results(t, { plan: p, ledger: l })
-    const { status, stdout, stderr } = run(dir)
+    const [{ status, stdout, stderr }, json, markdown] = await runForms(dir, [], ['--json'], ['--markdown'])
     assert.equal(status, 2, stdout + stderr)
     assert.match(stdout, /1\.0500/)
     assert.match(stdout, /These ratios are information only/)
     assert.match(stdout, /^No verdict: the marks also need /m)
     assert.ok(stdout.includes(missing), stdout)
     assert.doesNotMatch(stdout, /PASS|MISS/)
-    const json = run(dir, '--json')
     assert.equal(json.status, 2)
     assert.equal(JSON.parse(json.stdout).pass, null)
-    assert.equal(run(dir, '--markdown').status, 2)
+    assert.equal(markdown.status, 2)
   }
-  short({ rules: [3] }, 'rules 2.')
-  short(
+  await short({ rules: [3] }, 'rules 2.')
+  await short(
     { fps: ['unpaced'], blocks: full.blocks.map(({ fps, ...block }) => block) },
     '30 fps, 60 fps on the first 100 held-out seeds of',
   )
   for (const course of COMPARISON_COURSES) {
     const others = (courses) => courses.filter((c) => c !== course)
     const blocks = full.blocks.map((b) => ({ ...b, ...(b.courses && { courses: others(b.courses) }) }))
-    short({ courses: others(COMPARISON_COURSES), blocks }, `need ${course}.`)
+    await short({ courses: others(COMPARISON_COURSES), blocks }, `need ${course}.`)
   }
-  short({ flags: { riders: 4 } }, 'riders 8 (this plan sets 4)')
-  short({ flags: { map: 'off' } }, 'map on (this plan sets off)')
-  short({ flags: { senses: 'off' } }, 'senses on (this plan sets off)')
-  short({ flags: { difficulty: 'none' } }, 'difficulty normal (this plan sets none)')
-  short({ blocks: full.blocks.slice(0, 4) }, '400 held-out seeds (this plan has 300)', [
+  await short({ flags: { riders: 4 } }, 'riders 8 (this plan sets 4)')
+  await short({ flags: { map: 'off' } }, 'map on (this plan sets off)')
+  await short({ flags: { senses: 'off' } }, 'senses on (this plan sets off)')
+  await short({ flags: { difficulty: 'none' } }, 'difficulty normal (this plan sets none)')
+  await short({ blocks: full.blocks.slice(0, 4) }, '400 held-out seeds (this plan has 300)', [
     { ...fullLedger[0], seeds: 300 },
   ])
-  short({}, 'one registered range (this plan has 2)', [
+  await short({}, 'one registered range (this plan has 2)', [
     { ...fullLedger[0], seeds: 200 },
     { ...fullLedger[0], start: 940201, seeds: 200 },
   ])
   // Everything it lacks is named at once.
-  short(
+  await short(
     {
       rules: [2],
       fps: [60],

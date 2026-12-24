@@ -52,7 +52,7 @@ export const SECONDS = {
   'learning-mark.test.js': [18, 26],
   'map-cache.test.js': [46, 267],
   'map-golden.test.js': [3, 15],
-  'marks.test.js': [51, 62],
+  'marks.test.js': [44, 50],
   'marks-real.test.js': [18, 23],
   'measure-plan.test.js': [36, 37],
   'mind-history.test.js': [7, 8],
