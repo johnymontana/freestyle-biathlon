@@ -130,15 +130,16 @@ function printTrees({ seed, through, strikes, trunks, met, holds }) {
     trunks,
     decisions: holds.length,
     riders: riders(holds),
-    // A decision that took effect more than IN_TIME seconds, by estimate, before the rider reached the
-    // tree. A later one may have been in time too, but the log cannot tell.
-    inTimeOver: IN_TIME,
-    ridersInTime: riders(inTime),
+    // Those with a decision more than IN_TIME seconds, by estimate, before the rider reached the tree.
+    ridersInTimeAtLeast: riders(inTime),
     // A rider coming to a tree that another had struck before it got there.
     met: met.length,
-    metHeld: met.filter((m) => m.held !== null).length,
+    metHeldAtLeast: met.filter((m) => m.held !== null).length,
     metStruck: met.filter((m) => m.struck).length,
   })
+  console.log(
+    `TOO LOW ON PURPOSE: ridersInTimeAtLeast, metHeldAtLeast and inTime leave out every decision that came less than about ${IN_TIME} s before the tree, though it may have been in time. Over whole heats that was about a quarter of those in time. The times are estimates and can be off by a second.`,
+  )
   const about = (x, unit) => (x === null ? null : `~${x.toFixed(1)} ${unit}`)
   if (holds.length)
     console.table(holds.map((h) => ({ ...h, before: about(h.before, 's'), metres: about(h.metres, 'm') })))
