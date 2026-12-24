@@ -387,6 +387,31 @@ test('an upper end above zero or at zero at one pacing alone misses, and exits 1
   }
 })
 
+test('rules 2 and rules 3 are judged as one sample, not each alone', (t) => {
+  // Every seed has the same difference, so each interval is a point. Rules `level` alone would miss and the
+  // other rules alone would pass. The mean of the two decides, at both pacings or at one of them.
+  for (const level of [2, 3])
+    for (const [others, own, at, verdict] of [
+      [-4, 0, ['unpaced', '30'], 'PASS'],
+      [-1, 3, ['unpaced'], 'MISS'],
+      [-1, 3, ['30'], 'MISS'],
+    ]) {
+      const falls = (heat) =>
+        at.includes(heat.fps) ? { on: 9 + (heat.rules === level ? own : others), off: 9 } : helps(heat)
+      const result = check(results(t, { falls }), '--json')
+      const { verdict: said, pacings } = json(result)
+      assert.deepEqual([said, result.status], [verdict, verdict === 'PASS' ? 0 : 1])
+      const mean = (others + own) / 2
+      for (const p of pacings.filter(({ fps }) => at.includes(fps))) {
+        assert.deepEqual([p.mean, ...p.interval, p.belowZero], [mean, mean, mean, verdict === 'PASS'])
+        assert.deepEqual(
+          p.alone.map((a) => a.mean),
+          level === 2 ? [own, others] : [others, own],
+        )
+      }
+    }
+})
+
 test('other courses are printed and never change the verdict', (t) => {
   const courses = ['rising-wolf', 'garden-wall']
   const worse = (course) => (heat) => (heat.course === course ? { on: 20, off: 11 } : helps(heat))
@@ -400,22 +425,78 @@ test('other courses are printed and never change the verdict', (t) => {
 
   // A fault in one of them takes the place of its figures.
   const change = (cell) => {
-    if (cell.course === 'garden-wall' && cell.fps === '30') cell.commit = 'b'.repeat(40)
+    if (cell.course === 'garden-wall' && cell.fps === '30') cell.settings.knows = 'own'
   }
   const { status, stdout } = check(results(t, { courses, change }))
   assert.equal(status, 0)
   assert.match(stdout, /garden-wall \(beside it, never judged\)\n {2}unpaced: 100 seeds/)
-  assert.match(stdout, /30 fps: NOT COMPUTED\. .*was raced by commit a+ and cell .* by commit b+/)
+  assert.match(stdout, /30 fps: NOT COMPUTED\. cell .*-garden-wall-.* raced --knows own, and the rule is/)
+})
 
-  // Pairs of another plan are not printed beside the judged ones either.
-  const folder = results(t)
-  results(t, { folder, courses: ['garden-wall'], id: 'other' })
-  const beside = check(folder)
-  assert.equal(beside.status, 0)
-  assert.match(
-    beside.stdout,
-    /unpaced: NOT COMPUTED\. cell demo-.* is of plan demo and cell other-.* of plan other/,
-  )
+test('every cell of the folder is of one commit and one plan, read or not', (t) => {
+  // Two blocks of the plan, the second without the arm, three courses and all pacings.
+  const starts = [FROM, FROM + 100]
+  const blocks = [
+    { label: 'held-1', start: FROM },
+    { label: 'held-2', start: FROM + 100, ablate: [] },
+  ]
+  const change = ({ start, settings }) => {
+    if (start !== FROM) delete settings.ablate
+  }
+  const made = {}
+  const after = (files, cell) => (made[cell.name] = files['measure.json'])
+  const courses = ['rising-wolf', 'garden-wall', 'logan-pass']
+  const fps = ['unpaced', '60', '30']
+  const folder = results(t, { starts, blocks, change, after, courses, fps })
+  assert.equal(check(folder).status, 0)
+  const edits = [
+    [(m) => (m.commit = 'b'.repeat(40)), /raced by commit (a|b)+ and cell .* by commit (?!\1+$)/m],
+    [(m) => (m.plan.purpose = 'another'), /hold different plans under the id demo/],
+    [(m) => (m.code = 'e'.repeat(64)), /are of one commit and have different code keys/],
+    [(m) => (m.race = 'e'.repeat(64)), /are of one commit and have different code keys/],
+  ]
+  // One cell of each kind that is printed or passed over. The first is the first of the folder.
+  for (const cell of [
+    `r2-30-garden-wall-${FROM}`,
+    `r3-unpaced-garden-wall-${FROM}`,
+    `r2-60-garden-wall-${FROM}`,
+    `r2-unpaced-logan-pass-${FROM + 100}`,
+    `r3-30-rising-wolf-${FROM + 100}`,
+  ]) {
+    const name = `demo-${cell}-off`
+    const file = join(folder, name, 'measure.json')
+    for (const [edit, message] of edits) {
+      const own = structuredClone(made[name])
+      edit(own)
+      writeFileSync(file, JSON.stringify(own))
+      const result = check(folder)
+      refused(result, message)
+      assert.match(result.stderr, new RegExp(`cell ${name} `))
+    }
+    writeFileSync(file, JSON.stringify(made[name]))
+  }
+  assert.equal(check(folder).status, 0)
+})
+
+test('cells of a second plan beside a whole first block leave no verdict', (t) => {
+  const beside = (options) => {
+    const folder = results(t)
+    results(t, { folder, count: 2, ...options })
+    return check(folder)
+  }
+  for (const id of ['other', 'an-other'])
+    for (const options of [
+      { ablate: 'placebo', from: FROM + 100 },
+      { courses: ['garden-wall'] },
+      { courses: ['logan-pass'] },
+      { fps: ['60'], from: FROM + 100 },
+    ])
+      refused(
+        beside({ id, ...options }),
+        id === 'other'
+          ? /cell demo-.* is of plan demo and cell other-.* of plan other$/m
+          : /cell an-other-.* is of plan an-other and cell demo-.* of plan demo$/m,
+      )
 })
 
 test('the off side is the arm asked for, wherever it stands among the arms', (t) => {
@@ -491,7 +572,7 @@ test('the arm is raced on the first block of the registered seeds alone', (t) =>
   assert.equal(direct(results(t, { starts: [FROM, FROM + 50], count: 50 })).verdict, 'PASS')
 })
 
-// The keys of the code, as the ledger and measure.json name them. The tool does not read them.
+// The keys of the code, as the ledger and measure.json name them.
 const keysOf = { code: 'c'.repeat(64), race: 'd'.repeat(64) }
 // A folder of every cell that planCells makes of a plan, once the repository's own check takes the plan.
 function planFolder(t, plan, ledger, falls) {
@@ -692,6 +773,12 @@ test('the judged course at 60 frames is not judged, but a fault in it leaves no 
     const wrong = ({ 'report.json': r }) => (r.report[0].mind.fallsPerHeat = 2)
     const another = ({ 'measure.json': m }) => (m.plan.purpose = 'another')
     const none = () => {}
+    // A control of other rules is refused at 60 frames too, whatever the course.
+    for (const course of given.courses)
+      refused(
+        ask(course, none, ({ 'report.json': r }) => (r.control = 'v9')),
+        new RegExp(`cell demo-r${rules}-60-${course}-900001-off raced rules ${rules} against the control v9`),
+      )
     for (const [edit, after, message] of [
       [none, wrong, 'reports 2 falls a heat with learning on'],
       [none, another, 'hold different plans under the id demo'],
@@ -702,9 +789,8 @@ test('the judged course at 60 frames is not judged, but a fault in it leaves no 
         ask('rising-wolf', edit, after),
         new RegExp(`cell demo-r${rules}-60-rising-wolf-900001-off ${message}`),
       )
-    // The other courses are not read at 60 frames.
-    for (const after of [wrong, another])
-      assert.match(ask('garden-wall', none, after).stdout, /^INFORMATION ONLY/)
+    // The falls of the other courses are not read at 60 frames.
+    assert.match(ask('garden-wall', none, wrong).stdout, /^INFORMATION ONLY/)
   }
 })
 
@@ -935,6 +1021,18 @@ const planted = [
     (cell) => (cell.commit = 'b'.repeat(40)),
     /raced by commit (a|b)+ and cell .* by commit/,
   ],
+  [
+    'another code key',
+    (cell, { 'measure.json': m }) => (m.code = 'e'.repeat(64)),
+    /are of one commit and have different code keys/,
+    true,
+  ],
+  [
+    'the mark of an experiment',
+    (cell, { 'measure.json': m }) => (m.experiment = true),
+    /is of an experiment, not of a comparison/,
+    true,
+  ],
   ['another mind', (cell) => (cell.settings.knows = 'own'), /raced --knows own/],
   ['a setting the rule does not know', (cell) => (cell.settings.payoffs = 'on'), /not know: payoffs on/],
   [
@@ -1070,7 +1168,8 @@ test('the key of a baseline.json covers every setting of its heats', (t) => {
     ['map', 'on', 'off'],
     ['learning', 'off', 'on'],
   ]) {
-    // Beside the four cells, others that are passed over and differ from them in this setting alone.
+    // Beside the four cells, others that differ from them in this setting alone. No plan can hold both, so
+    // the folder is refused for its two plans once the keys are found sound.
     const beside = (after) => {
       const folder = results(t, { count: 2 })
       const change = (cell) => {
@@ -1081,7 +1180,7 @@ test('the key of a baseline.json covers every setting of its heats', (t) => {
       results(t, { count: 2, folder, id: 'beside', ablate: 'placebo', courses, change, after })
       return () => direct(folder, { count: 2 })
     }
-    assert.equal(beside()().pacings.length, 2, key)
+    assert.throws(beside(), /is of plan beside and cell demo-.* of plan demo/, key)
     assert.throws(
       beside(({ 'baseline.json': b }, { settings }) => (b.key = keyOf({ ...settings, [key]: usual }))),
       /cell beside-.* and cell demo-.* raced different heats, but their baseline\.json have one key/,
@@ -1097,7 +1196,9 @@ test('cells that raced the same heats beside other arms have one key', (t) => {
     return () => direct(folder, { count: 10 })
   }
   const odd = ({ 'baseline.json': b }) => (b.key = [...b.key].reverse().join(''))
-  assert.equal(beside()().pacings.length, 2)
+  // One plan has no two such cells. Where the keys are sound, the two plans are what is refused.
+  const sound = /is of plan arms and cell demo-.* of plan demo/
+  assert.throws(beside(), sound)
   assert.throws(beside({ after: odd }), /raced the same heats, but their baseline\.json have two keys/)
   // What is in no key: a split, and what was written where.
   for (const [key, value] of [
@@ -1108,7 +1209,7 @@ test('cells that raced the same heats beside other arms have one key', (t) => {
     const change = ({ settings }) => {
       settings[key] = value
     }
-    assert.equal(beside({ change })().pacings.length, 2)
+    assert.throws(beside({ change }), sound)
     assert.throws(beside({ after: odd, change }), /raced the same heats, but their baseline\.json have two/)
   }
   // The key covers the seeds too.
@@ -1122,7 +1223,7 @@ test('cells that raced the same heats beside other arms have one key', (t) => {
   const change = (cell) => {
     cell.commit = 'b'.repeat(40)
   }
-  assert.doesNotThrow(beside({ after: odd, change }))
+  assert.throws(beside({ after: odd, change }), /raced by commit b+ and cell demo-.* by commit a+/)
 })
 
 test('a report is rounded to a thousandth', (t) => {

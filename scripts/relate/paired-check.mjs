@@ -15,8 +15,9 @@
 // before those of its plan. Folders of older plans, with several courses in a cell or no course in its name,
 // are refused, and so are a second block and a 60-frame follow-up, which race no pair of on and off.
 // Race the arm on the first 100 seeds of the block only. Blocks without it are passed over, but a judged
-// course that races it on any other seed has no verdict, at 60 frames too. The cells of the judged course
-// with the arm must be of one commit and one plan.
+// course that races it on any other seed has no verdict, at 60 frames too. Every cell of the folder must be
+// of one commit, with one pair of code keys, and of one plan, whether it is judged, printed or passed over.
+// An experiment's cell is refused.
 // Every cell of the folder must agree with itself in its name, plan and arguments (measure.json), its
 // settings, control and seeds (report.json) and the shape of baseline.json. The heats are held against the
 // seeds and falls of the report in the cells with the arm: at every pacing for the judged course, unpaced
@@ -37,7 +38,8 @@
 // SplitMix32 from 20261223, and starts anew for every interval, so none depends on what else is printed.
 // Two sound bootstraps differ by chance: an end has a standard deviation of about 0.01 falls on ordinary
 // data, and up to about 0.05 when a few heats have very many falls. The rule lets the two differ by 0.05,
-// so on such data they may lie further apart with neither at fault.
+// so on such data they may lie further apart with neither at fault. An end that is nearer to zero than this
+// noise may fall on either side of it. The rule gives no verdict when the two upper ends do.
 // The ends are order statistics of the resampled means: the 250th smallest and the 250th largest. That is
 // 2.5% of 10,000 counted from each end, so at least 2.5% of the resamples lie at or beyond each end and
 // swapping on and off mirrors the interval exactly. Nothing is interpolated: each end is the mean of a
@@ -47,10 +49,9 @@
 // miss and 2 without a verdict: when the pairs are not exactly those of the block, when the folder is read
 // for information only (--from below 100001, --seeds other than 100, another --arm or --course, the plan of
 // a rehearsal), or when anything unforeseen happens, such as output that cannot be written.
-// The figures of the courses of --also never change the verdict. A fault in their pairs, a setting that the
-// rule is not for, or another commit or plan than the judged cells have, is printed in their place. Any
-// other contradiction named above, within a cell or between the keys of two, stops everything, whatever the
-// course.
+// The figures of the courses of --also never change the verdict. A fault in their pairs, or a setting that
+// the rule is not for, is printed in their place. Any other contradiction named above, within a cell or
+// between two, stops everything, whatever the course.
 import { readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -213,6 +214,7 @@ function readCell(folder, name) {
   const saved = load(folder, name, 'report.json')
   const heats = load(folder, name, 'baseline.json')
   need(/^[0-9a-f]{40}$/.test(measure?.commit), `cell ${name} does not name its commit`)
+  need(!measure.experiment, `cell ${name} is of an experiment, not of a comparison`)
   need(
     measure.cell?.name === name,
     `folder ${name} holds the cell ${measure.cell?.name}, not the one it is named for`,
@@ -294,8 +296,9 @@ function readCell(folder, name) {
   need(/^[0-9a-f]{64}$/.test(key), `the baseline.json of cell ${name} has no key as compare.mjs makes it`)
   const arms = typeof settings.ablate === 'string' ? settings.ablate.split(',') : []
   need(new Set(arms).size === arms.length, `cell ${name} names an arm twice: ${settings.ablate}`)
+  const { commit, code, race } = measure
   return {
-    ...{ name, commit: measure.commit, plan, settings, course, rules, fps, seeds, arms, key },
+    ...{ name, commit, code, race, plan, settings, course, rules, fps, seeds, arms, key },
     report: report[0],
     rows: rows[0],
   }
@@ -440,12 +443,17 @@ function figures(cells, asked) {
   return { fps, ...pairedInterval(block.map((seed) => [two.get(seed), three.get(seed)])), alone }
 }
 
-// Every cell that is read together must be of one commit and one plan.
+// Every cell of the folder must be of one commit and one plan, read or not.
 function checkRun([first, ...rest]) {
-  for (const { name, commit, plan } of rest) {
+  for (const { name, commit, code, race, plan } of rest) {
     need(
       commit === first.commit,
       `cell ${first.name} was raced by commit ${first.commit} and cell ${name} by commit ${commit}`,
+    )
+    // Both keys are worked out from the files of the commit.
+    need(
+      code === first.code && race === first.race,
+      `cell ${first.name} and cell ${name} are of one commit and have different code keys`,
     )
     need(
       plan.id === first.plan.id,
@@ -469,7 +477,7 @@ export function pairedCheck(folder, { from, count, arm, course, also }) {
   const passedOver = []
   const all = []
   const cells = []
-  // The judged course at 60 frames: not judged, and held to the same block and plan.
+  // Cells at 60 frames are not judged. Those of the judged course are held to the same block.
   const sixty = []
   for (const entry of entries) {
     const over = (why) => passedOver.push({ name: entry.name, why })
@@ -483,7 +491,7 @@ export function pairedCheck(folder, { from, count, arm, course, also }) {
       if (![course, ...also].includes(cell.course)) over('course ' + cell.course)
       else if (cell.fps === '60') {
         over('60 fps')
-        if (cell.course === course && cell.arms.includes(arm)) sixty.push(cell)
+        if (cell.arms.includes(arm)) sixty.push(cell)
       } else if (!cell.arms.includes(arm)) over(`does not race the arm ${arm}`)
       else {
         cells.push(cell)
@@ -494,9 +502,9 @@ export function pairedCheck(folder, { from, count, arm, course, also }) {
     }
   }
   checkKeys(all)
+  checkRun(all)
   const judgedCells = cells.filter((cell) => cell.course === course)
   need(judgedCells.length, `no cell of ${folder} races ${course} with the arm ${arm}`)
-  checkRun([...judgedCells, ...sixty])
   const judged = PACINGS.map((fps) => figures(cells, { course, fps, arm, from, count }))
   differences(sixty, { course, fps: '60', arm, from, count })
 
@@ -505,7 +513,6 @@ export function pairedCheck(folder, { from, count, arm, course, also }) {
     if (!own.length) return { course: name, absent: true }
     const pacings = PACINGS.map((fps) => {
       try {
-        checkRun([judgedCells[0], ...own.filter((cell) => cell.fps === fps)])
         return figures(cells, { course: name, fps, arm, from, count })
       } catch (error) {
         if (error instanceof Fault) return { fps, fault: error.message }
