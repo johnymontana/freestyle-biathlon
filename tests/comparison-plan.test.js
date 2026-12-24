@@ -17,6 +17,7 @@ import {
 import { PLAN as EXPERIMENT } from '../scripts/relate/experiment-plan.mjs'
 import { LEDGER, PLAN } from '../scripts/relate/measure-plan.mjs'
 import { trunkMemory } from '../scripts/relate/stand-in.mjs'
+import { MIND } from '../src/relate/minds.js'
 import { PRESENT as NAMED } from './present-mind.js'
 
 test('comparison ranges and explicit lists preserve their declared order without duplicate seeds', () => {
@@ -155,17 +156,84 @@ test('two arms that would race the same heats as each other are refused, and the
     assert.equal(Object.keys(comparisonArms({ ...base, mind: 'built', ablate: names })).length, 3)
 })
 
+// Every arm that some mind has, and every setting of the mind column.
+const ALL =
+  'trunks,knows-own,knows-saw,knows-down,knows-marks,knows-heard,teach-falls,teach-strikes,late-on,late-off,entry,entry-all,entry-clear,entry-chase,entry-off,hazards,present,map,knowledge,payoffs,what-if,placebo'
+const columns = () => {
+  const out = [{ mind: 'present' }]
+  for (const knows of ['none', 'own', 'saw', 'marks'])
+    for (const teach of ['falls', 'strikes']) out.push({ mind: 'built', knows, teach })
+  for (const knows of ['own', 'saw', 'marks', 'heard'])
+    for (const [payoffs, late, entry] of [
+      ['on', 'on', 'all'],
+      ['off', 'off', 'clear'],
+      ['on', 'off', 'off'],
+    ])
+      out.push({ candidate: 'on', knows, payoffs, late, entry })
+  return out
+}
+const accepted = (race) => {
+  try {
+    return race()
+  } catch {
+    return null
+  }
+}
+
+test('no two arms of any mind come to the same switches, unless one is the repeat', () => {
+  const base = { learning: 'off', map: 'on' }
+  const same = (a, b) => assert.notDeepEqual(racedSwitches({ mind: a }).mind, racedSwitches({ mind: b }).mind)
+  let pairs = 0
+  for (const over of columns()) {
+    const alone = ALL.split(',').filter((ablate) =>
+      accepted(() => comparisonArms({ ...base, ...over, ablate })),
+    )
+    for (const [i, one] of alone.entries())
+      for (const two of alone.slice(i + 1)) {
+        const arms = accepted(() => comparisonArms({ ...base, ...over, ablate: `${one},${two}` }))
+        if (!arms) continue
+        pairs++
+        same(arms[one], arms[two])
+        for (const name of [one, two]) same(arms[name], arms.mind)
+        // The repeat may stand beside any of them.
+        assert.ok(comparisonArms({ ...base, ...over, ablate: `repeat,${one},${two}` }))
+      }
+  }
+  assert.ok(pairs > 300, String(pairs))
+  // Two names for one switch, which no message of its own names.
+  for (const names of ['entry,entry-off', 'entry-off,trunks,entry'])
+    assert.throws(
+      () => comparisonArms({ ...base, candidate: 'on', ablate: names }),
+      /--ablate entry and entry-off race the same heats twice\. Keep entry and leave out entry-off/,
+    )
+  // The present mind's arms have none, and still take the repeat in both kinds.
+  const present = { ...base, mind: 'present' }
+  assert.ok(comparisonArms({ ...present, ablate: 'map,knowledge,payoffs,what-if,placebo,repeat' }))
+  assert.ok(splitArms({ ...present, split: 'map,knowledge,payoffs,what-if,placebo,repeat' }))
+})
+
+test('learning across heats is refused for every mind, with or without an arm', () => {
+  const why =
+    /--learning on cannot race: no mind in this build keeps what it learned from one heat to the next/
+  for (const over of [{ mind: 'built' }, { mind: 'present' }, { candidate: 'on' }])
+    for (const ablate of [undefined, 'repeat', 'learning']) {
+      assert.throws(() => comparisonArms({ map: 'on', ...over, ablate, learning: 'on' }), why)
+      if (ablate !== 'learning') assert.ok(comparisonArms({ map: 'on', ...over, ablate, learning: 'off' }))
+    }
+})
+
 test('a report names every switch of the minds that raced, read from what is raced', () => {
   const plan = { learning: 'off', map: 'on', mind: 'built' }
   const of = (over) => racedSwitches(comparisonArms({ ...plan, ...over }), splitArms({ ...plan, ...over }))
   assert.deepEqual(of({ ablate: 'trunks', split: 'knows-marks' }), {
-    mind: { ...BUILT, learning: false },
-    arms: { trunks: { ...BUILT, learning: false, knows: 'none' } },
+    mind: { ...BUILT, learning: false, history: true, luck: 0 },
+    arms: { trunks: { ...BUILT, learning: false, history: true, luck: 0, knows: 'none' } },
     splitChanges: { 'knows-marks': { knows: 'marks' } },
   })
   const present = of({ mind: 'present', ablate: 'map' })
   assert.deepEqual(present.mind, {
     ...{ map: true, learning: false, trunks: null, entry: null },
+    ...{ teach: 'strikes', history: true, luck: 0 },
     ...PRESENT,
   })
   assert.deepEqual(present.arms, { map: { ...present.mind, routes: false } })
@@ -176,12 +244,18 @@ test('a report names every switch of the minds that raced, read from what is rac
   assert.equal(candidate.mind.routes, false)
   assert.equal(candidate.arms.trunks.trunks, 'stand-in trunks, none read')
   assert.equal(candidate.arms.entry.entry, null)
+  // Each holds every switch there is, also the ones an arm leaves to the mind's own default.
+  const every = [...Object.keys(MIND), 'learning'].sort()
+  for (const { mind, arms } of [present, candidate, of({ ablate: 'trunks,placebo,present' })])
+    for (const switches of [mind, ...Object.values(arms)])
+      assert.deepEqual(Object.keys(switches).sort(), every)
+  assert.ok(of({ ablate: 'placebo' }).arms.placebo.luck)
   // It survives being written, and follows the arms and no copy of them.
   assert.deepEqual(JSON.parse(JSON.stringify(candidate)), candidate)
   const arms = comparisonArms(plan)
   arms.mind.veto = true
   assert.equal(racedSwitches(arms).mind.veto, true)
-  const learning = comparisonArms({ ...plan, learning: 'on' })
+  const learning = comparisonArms({ ...plan, mind: undefined, learning: 'on' })
   assert.equal(racedSwitches(learning).mind.learning, true)
 })
 
