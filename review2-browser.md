@@ -44,7 +44,8 @@ The first round's report of this area is `review-r1-browser-report.md`; its find
      in `review2-common.md`. Is every limit in the test the mark's limit?
    - Try to make the test pass on a broken game. In your copy, one at a time: make every second decision
      read fail; never count a late turn; make records fail; slow only the page. Rebuild after a change under
-     `src/`. `RACE_SECONDS=15` shortens a heat for such trials; a mark needs the full 60.
+     `src/`. `RACE_SECONDS=15` shortens a heat for such trials; a mark needs the full 60. Run the unchanged build at
+     that length first; if it fails there (the 4x check needs 150 finished turns), lengthen the heat.
    - How and when is the slowdown of page and worker measured, and what happens to a sample that falls
      short? Can a sample be dropped because its result was bad? Does the job's time limit leave room for all
      the samples the test may ask for, at the speed GitHub's log shows?
