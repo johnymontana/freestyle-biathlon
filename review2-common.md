@@ -68,7 +68,8 @@ gh api repos/johnymontana/freestyle-biathlon/issues/430 --jq .body |
   awk '/^## Maintainer/{p=1} /^## Work, in order/{p=0} /^## Rules that are easy/{p=1} p'
 ```
 
-Decisions 5 to 15 and 22 to 24 bear on this pull request. Whole sentences in italics there were added by
+Decisions 5 to 15 and 22 to 24 bear on this pull request. Decisions 17, 18 and 25 change later work and
+leave this pull request's marks as registered. Whole sentences in italics there were added by
 the authors. What they say was measured, found, done, corrected or filed is a claim, never evidence.
 
 The rules by which held-out seeds will be judged are registered on that issue. Read the copy:
@@ -128,7 +129,7 @@ do something different, and would anyone notice?
    turn's record is either all there or absent, and the counts say which.
 4. **Honest tests.** The shortcut timing test has a calibrated limit with measurements behind it. No
    test was skipped, deleted or loosened to get green. CI's required `verify` check must fail unless every
-   unit shard passed (decision 24).
+   unit shard passed (decision 24, in the form the authors added to it; treat it as a criterion here).
 5. **Tools that cannot mislead.** `compare.mjs` races the control, the mind the game opens, and arms
    that differ from it in one thing. An arm that would switch off nothing, and two arms that race the
    same heats, are refused (`repeat` excepted: it is meant to equal the mind). A report says which mind
