@@ -103,11 +103,11 @@ const runs = {
   trees: compare('trees', TREES),
   paced: compare(
     'paced',
-    '--seed-list 5,2 --riders 4 --rules 3 --fps 30 --workers 2 --knows marks --ablate teach-falls --split trunks',
+    '--seed-list 5,2,3 --riders 4 --rules 3 --fps 30 --workers 2 --knows marks --ablate teach-falls --split trunks',
   ),
   candidate: compare(
     'candidate',
-    '--seed-start 3 --seeds 1 --riders 4 --workers 1 --candidate on --teach strikes --ablate trunks,entry',
+    '--seed-start 3 --seeds 1 --riders 4 --workers 1 --candidate on --teach strikes --ablate trunks,entry,hazards',
   ),
   blind: compare(
     'blind',
@@ -158,20 +158,17 @@ test('the arms and halves of a paced comparison are their own heats, for each se
   const at = { riders: 4, rules: '3', fps: '30' }
   const MARKS = { ...BUILT, knows: 'marks' }
   const { rows, seeds, report } = await runs.paced
-  assert.deepEqual(
-    [seeds, rows.map((row) => row.seed)],
-    [
-      [5, 2],
-      [5, 2],
-    ],
-  )
-  for (const row of rows) {
+  // Two workers take turns with three seeds, so the rows come back out of order.
+  const order = [5, 2, 3]
+  assert.deepEqual([seeds, rows.map((row) => row.seed)], [order, order])
+  for (const row of rows.slice(0, 2)) {
     const { seed } = row
     assertHeat(row.mind, await race({ ...at, seed }, MARKS), true, `mind, seed ${seed}`)
-    // The second seed is there for the order of the rows alone.
     if (row === rows[1]) continue
     const falls = await race({ ...at, seed }, { ...MARKS, teach: 'falls' })
     assertHeat(row['teach-falls'], falls, true, `teach-falls, seed ${seed}`)
+    // Both races come through runMindHeat, so a switch it drops shows only as a heat that stays the same.
+    assert.notDeepEqual(row['teach-falls'].trunksKnown, row.mind.trunksKnown)
 
     const [one, two] = row.split.trunks
     assert.deepEqual([one.on.riders, one.off.riders], [two.off.riders, two.on.riders])
@@ -189,10 +186,10 @@ test('the arms and halves of a paced comparison are their own heats, for each se
       }
     }
   }
-  assert.equal(report[0].seeds, 2)
+  assert.equal(report[0].seeds, 3)
 })
 
-test('the candidate races on its stand-ins, and each of its arms without the one it names', async () => {
+test('the candidate races on its stand-ins, and each of its arms changes the one thing it names', async () => {
   const at = { seed: 3, riders: 4, rules: '2' }
   const memory = (read) => (heat) => trunkMemory(heat, { teach: 'strikes', read, asRaced: true })
   const CANDIDATE = { ...OFF, knows: 'none', payoffs: true, trunks: memory(true), entry: entrances }
@@ -201,9 +198,10 @@ test('the candidate races on its stand-ins, and each of its arms without the one
     mind: await race(at, CANDIDATE),
     trunks: await race(at, { ...CANDIDATE, trunks: memory(false) }),
     entry: await race(at, { ...CANDIDATE, entry: null }),
+    hazards: await race(at, { ...CANDIDATE, hazards: true }),
   }
   for (const [name, { did }] of Object.entries(heats)) assert.deepEqual(pick(row[name], did), did, name)
-  assert.equal(new Set(Object.values(heats).map(({ did }) => JSON.stringify(did.finishes))).size, 3)
+  assert.equal(new Set(Object.values(heats).map(({ did }) => JSON.stringify(did.finishes))).size, 4)
   // Its store is told of trees in either case. Only the arm named entry lines nobody up.
   assert.ok(row.mind.trunksKnown.saw > 0 && row.trunks.trunksKnown.saw > 0)
   assert.deepEqual([row.mind.linedUp > 0, row.trunks.linedUp > 0, row.entry.linedUp], [true, true, 0])
