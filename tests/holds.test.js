@@ -428,6 +428,27 @@ test('a hold outlives its intent’s expiry, a null and other intents, and ends 
   assert.equal(field.holds(r), null)
 })
 
+test('the side a rider took round a trunk is forgotten with the heat', () => {
+  // The path of one rider that comes at the same held place from the offset x.
+  const path = (x) => {
+    const heat = new Heat(course, entries(1), { seed: 1, rules: '2' })
+    const [r] = heat.riders
+    Object.assign(r.race, { phase: 'ski', d: 22, x, speed: 15 })
+    tapedMinds(heat, [{ tick: 1, t: 0, rider: r.id, ...carrying(null, [trunk({ d: 60, x: -5 })], 0) }])
+    const places = []
+    while (r.race.d < 60) {
+      heat.update(dt, new Set(), 0)
+      places.push(r.race.x)
+    }
+    return places
+  }
+  const first = path(-6.5)
+  const other = path(-1)
+  // They pass it on opposite sides, so a side left over from one would turn the other.
+  assert.ok(first.at(-1) < -5 && other.at(-1) > -5, `${first.at(-1)} ${other.at(-1)}`)
+  assert.deepEqual(path(-6.5), first)
+})
+
 const candidate = comparisonArms({ ablate: 'trunks', learning: 'off', map: 'on', candidate: 'on' })
 const kindsOf = (heat) => new Set(heat.intents.flatMap((e) => e.holds ?? []).map((h) => h.kind))
 
