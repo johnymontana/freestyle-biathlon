@@ -81,3 +81,4 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `p1-join-stage4-report.md`: report of the fixer that joins the fix branches of pull request #432, stage 4 (head 5adb802), word for word. Claims, not facts.
 - `pace-b-report-3.md`: report of the builder of work 2, piece B (the simulated worker), on its head fb7cde8, word for word. Claims, not facts.
 - `pace-a-verify.md`, `pace-a-verify-claims.md` and `start-pace-a-verify.md`: the job brief, the list of the builder's claims and the start prompt for the independent verifier of work 2 piece A, part 1 (branch `claude/relate-pace-a` at d2f22e0).
+- `p1-browser-verify-report-2.md`: the same verifier's addition on the one later commit of that branch (81db891, the tree log), word for word: pass with findings U1 to U3; its fail on the countdown check stands.
