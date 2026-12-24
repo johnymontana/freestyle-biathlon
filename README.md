@@ -87,3 +87,4 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `pace-b-verify.md`, `pace-b-verify-claims.md`, `start-pace-b-verify.md`: the job brief, the list of the builder's claims and the start file of the independent verifier of work 2, piece B (branch `claude/relate-pace-b` at f892644), read-only.
 - `pace-t-fix-report-3.md`: report of the fixer of work 2, piece T, on its third round (head a6ca1d1), word for word. Claims, not facts.
 - `start-pace-t-fix-verify-3.md`: start file of the verifier of that third round, read-only.
+- `ties-p0-skeptic-report.md`: the skeptic's report on the ties experiment (`ties-p0-report.md`), word for word: two claims hold, four hold with a caveat; the pair of rules cuts falls on fresh seeds, a list makes the same choices, and the mild grudge against the player does nothing while a stronger one shows at a price.
