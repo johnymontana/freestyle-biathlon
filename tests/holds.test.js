@@ -79,6 +79,240 @@ test('no aim round a trunk lies beyond the edge, and each of several trunks coun
   assert.ok(heldSteer(race({ x: 0 }), 0, next, follower) < 0)
 })
 
+// A course that is only its trees, in the bins of the snowpack. Each { d, x, line? } with x across the
+// rider's own snow, as a hold's is.
+const among = (...trees) => {
+  const bins = Array.from({ length: 40 }, () => [])
+  for (const { d, x, line = null } of trees) {
+    const t = { d, x: x + (line ? line.offset(d) : 0), line, trunk: 0.7 }
+    for (let i = Math.floor((d - 5) / 8); i <= Math.floor((d + 5) / 8); i++) bins[i].push(t)
+  }
+  return { snow: { bins } }
+}
+
+// What a rider asked for round a held trunk before it looked at any other tree, as it was written then:
+// it shows that a trunk on its own is still passed in the same way.
+function roundAlone({ d, x, v, speed: pace, line }, own, trunk) {
+  const cut = line ? 9 : 13
+  const speed = Math.max(pace, 5)
+  const ahead = Math.min(30, Math.max(8, pace * 0.6))
+  const want = x + (((own * cut + follower.damping * v) / (follower.gain + follower.damping)) * ahead) / speed
+  if (trunk.d - d > 60 || d > trunk.d + 5) return null
+  if (Math.abs(x + (want - x) * Math.min(1, Math.max(0, trunk.d - d) / ahead) - trunk.x) >= 1.7) return null
+  const cost = (at) => (Math.abs(at) > (line ? 5 : 9.3) ? 99 : Math.abs(at - x) + 0.3 * Math.abs(at - want))
+  const sides = [trunk.x - 2.2, trunk.x + 2.2]
+  let aim = cost(sides[0]) <= cost(sides[1]) ? sides[0] : sides[1]
+  if (trunk.side && cost(trunk.x + trunk.side * 2.2) < 99) aim = trunk.x + trunk.side * 2.2
+  const wanted = (speed * (aim - x)) / Math.max(6, Math.min(ahead, trunk.d - d))
+  return Math.min(1, Math.max(-1, (follower.gain * wanted - follower.damping * (v - wanted)) / cut))
+}
+
+// Rides a rider with these holds past the trees, its own steer making for the offset `want`, with the
+// lag of the skis and nothing else of the snow. -> how far from the middle of each tree it passed, and
+// how often it changed the side of the last one that it steered for.
+function rideBy(trees, holds, { want, x = want, d = 100, speed = 25 }) {
+  const r = race({ d, x, speed, course: among(...trees) })
+  const clear = []
+  let sides = 0
+  let last = 0
+  while (r.d < trees.at(-1).d + 6) {
+    const wanted = (r.speed * (want - r.x)) / 15
+    const own = Math.max(-1, Math.min(1, (1.35 * wanted - 0.35 * r.v) / 13))
+    const asked = heldSteer(r, own, holds, follower)
+    if (asked !== null && r.d < trees.at(-1).d) {
+      const side = Math.sign(r.x + r.v / 8 - trees.at(-1).x)
+      if (last && side !== last) sides++
+      last = side
+    }
+    r.v += ((asked ?? own) * 13 - r.v) * 0.125
+    const before = r.d
+    r.x += r.v / 60
+    r.d += r.speed / 60
+    for (const [i, t] of trees.entries()) if (t.d > before && t.d <= r.d) clear[i] = Math.abs(r.x - t.x)
+  }
+  return { clear, sides }
+}
+
+// Three trees almost in line down the piste, as on Iceberg Lake, where the third is struck again and
+// again and the way round it is on the side of the other two.
+const inLine = [
+  { d: 112, x: 7.2 },
+  { d: 134, x: 7.5 },
+  { d: 160, x: 8.44 },
+]
+
+test('the way round a held trunk clears the trees beside it as well', () => {
+  const held = [trunk({ d: 160.2, x: 8.44 })]
+  for (const want of [8.4, 8.8, 9.2]) {
+    const { clear, sides } = rideBy(inLine, held, { want })
+    // The widest trunk is 0.73 m from its middle to its bark.
+    for (const [i, off] of clear.entries()) assert.ok(off > 0.9, `${want}: tree ${i} by ${off} m`)
+    assert.ok(sides <= 1, `${want}: ${sides} changes of side`)
+  }
+  // It is across by the first tree it must clear and not by the held one, even where its own way led
+  // into that first tree and it was told late.
+  for (const speed of [15, 25, 40]) {
+    const [off] = rideBy(inLine.slice(1), held, { want: 7.7, d: 122, speed }).clear
+    assert.ok(off > 1.7, `${speed} m/s: by ${off} m`)
+  }
+  // Its own way passes the first two and strikes the third.
+  assert.ok(rideBy(inLine, [], { want: 8.8 }).clear[2] < 0.7)
+})
+
+test('on Iceberg Lake a rider told of the tree at 1794 m passes all three that stand in line', () => {
+  const lake = makeCourse(grid, 'iceberg-lake')
+  const trees = lake.snow.trees.filter((t) => !t.line && t.d > 1740 && t.d < 1800)
+  assert.deepEqual(
+    trees.map((t) => t.d),
+    [1746, 1768, 1794],
+  )
+  // Where the strikes there leave a rider standing, on the outer side of the trunk.
+  const holds = [trunk({ d: 1794.2, x: trees[2].x + trees[2].trunk })]
+  const strikes = (rules, { want, from }) => {
+    const heat = new Heat(lake, [{ ...entries(1)[0], drive() {} }], { seed: 1, rules })
+    const r = heat.riders[0].race
+    Object.assign(r, { phase: 'ski', d: 1700, x: want, speed: 26, next: 2 })
+    const hits = []
+    while (r.d < 1800) {
+      const own = Math.max(-1, Math.min(1, ((1.35 * r.speed * (want - r.x)) / 15 - 0.35 * r.v) / 13))
+      const had = r.treeHits
+      r.update(dt, new Set(), (r.d >= from ? heldSteer(r, own, holds, follower) : null) ?? own)
+      if (r.treeHits > had) hits.push(trees.findLast((t) => t.d <= r.d).d)
+    }
+    return hits
+  }
+  for (const rules of ['2', '3'])
+    for (const want of [8.7, 8.9]) {
+      assert.deepEqual(strikes(rules, { want, from: Infinity }), [1794])
+      // Told in good time, or only between the first tree and the second.
+      for (const from of [0, 1747]) assert.deepEqual(strikes(rules, { want, from }), [], `${want} ${from}`)
+    }
+})
+
+test('a held trunk with no tree in its way is passed exactly as before', () => {
+  const fork = { i: 0, offset: () => 20 }
+  let asked = 0
+  for (const line of [null, fork])
+    for (const [x, side] of [
+      [0.5, undefined],
+      [0.5, 1],
+      [4.4, -1],
+      [8.44, undefined],
+      [-8, -1],
+    ]) {
+      const it = trunk({ x, side, line: line ? 0 : -1 })
+      // The course's own tree there, a hand from where the strike left the rider, and none that counts:
+      // one just out of the stretch, one behind, one on other snow and one that is far enough aside.
+      const itself = { d: 129.8, x: x - 0.6, line }
+      const aside = x > 0 ? x - 6.2 : x + 6.2
+      const others = [
+        { d: 135.1, x: x - 2, line },
+        { d: 135.1, x: x + 2, line },
+        { d: 100, x, line },
+        { d: 128, x: aside, line },
+      ]
+      // On the other snow, where the way round would pass them.
+      const there = [-2, 2].map((off) => ({
+        d: 125,
+        x: x + off + (line ? 20 : -20),
+        line: line ? null : fork,
+      }))
+      for (const d of [69, 71, 100, 118, 127, 131, 136])
+        for (const from of [-2.5, -1, -0.1, 0, 0.4, 1.2, 3])
+          for (const own of [-0.6, -0.05, 0, 0.3])
+            for (const speed of [12, 27]) {
+              const at = { d, x: x + from, v: own * 4, speed, line }
+              const want = roundAlone(at, own, it)
+              if (want !== null) asked++
+              const ask = (...trees) =>
+                heldSteer(race({ ...at, course: among(...trees) }), own, [it], follower)
+              assert.equal(ask(itself), want)
+              if (d >= 100) assert.equal(ask(itself, ...others.filter((t) => t.d <= d || t.d > 130)), want)
+              assert.equal(ask(itself, ...there), want)
+              if (side === undefined && d <= 100) assert.equal(ask(itself, others[3]), want)
+            }
+    }
+  assert.ok(asked > 500, `${asked} cases steer`)
+})
+
+test('a tree the way round would pass too near is passed on the same side', () => {
+  const at = { d: 100, x: 0.2 }
+  const ask = (holds, ...trees) => heldSteer(race({ ...at, course: among(...trees) }), 0, holds, follower)
+  const held = [trunk({ x: 0 })]
+  const alone = ask(held)
+  assert.ok(alone > 0)
+  // Beside the way to the right, it turns the rider left, which is now the shorter way.
+  assert.ok(ask(held, { d: 122, x: 2.6 }) < 0)
+  // Unless the hold names the right: then further right.
+  const right = [trunk({ x: 0, side: 1 })]
+  assert.ok(ask(right, { d: 122, x: 2.6 }) > ask(right))
+  // Just past the trunk counts too, to HOLDS.past.
+  assert.ok(ask(held, { d: 135, x: 2.6 }) < 0)
+  // In a fork the trees are measured from its middle.
+  const fork = { i: 0, offset: (d) => 20 + d / 10 }
+  const inFork = (...trees) =>
+    heldSteer(race({ ...at, line: fork, course: among(...trees) }), 0, [trunk({ x: 0, line: 0 })], follower)
+  assert.ok(inFork() > 0 && inFork({ d: 122, x: 2.6, line: fork }) < 0)
+})
+
+test('with no way round all of them inside the edge a rider goes round the held trunk alone', () => {
+  const wall = [-7.5, -5.5, -3, 3, 5.5, 7.5].map((x, i) => ({ d: 121 + (i % 3) * 3, x }))
+  const held = [trunk({ x: 0 })]
+  for (const x of [-0.3, 0.3]) {
+    const ask = (course) => heldSteer(race({ x, course }), 0, held, follower)
+    assert.equal(ask(among(...wall)), roundAlone(race({ x }), 0, held[0]))
+    // With one half of the wall gone there is a way, on that side.
+    assert.ok(ask(among(...wall.slice(0, 3))) > 0)
+    assert.ok(ask(among(...wall.slice(3))) < 0)
+  }
+})
+
+test('two held trunks close together are gone round one after the other, each clear of both', () => {
+  // The two on Rising Wolf, fifteen metres apart.
+  const pair = [
+    { d: 150, x: 3.01 },
+    { d: 165, x: 0.29 },
+  ]
+  const holds = pair.map((t) => trunk(t))
+  for (const held of [holds, holds.toReversed(), [holds[1]]])
+    for (const want of [-1, 0, 0.5, 1.2, 1.6]) {
+      const { clear, sides } = rideBy(pair, held, { want })
+      for (const off of clear) assert.ok(off > 0.9, `${want}: ${clear}`)
+      // Round the first on the left and the second on the right is a turn out and a turn back.
+      assert.ok(sides <= (held.length > 1 ? 2 : 1), `${want}: ${sides} changes of side`)
+    }
+})
+
+test('a rider too late to get across in front of a tree keeps to its own way until it is past it', () => {
+  const held = [trunk({ d: 160.2, x: 8.44 })]
+  const ask = (d, x = 9, v = 0) => heldSteer(race({ d, x, v, course: among(...inLine) }), 0, held, follower)
+  assert.ok(ask(113) < 0)
+  assert.equal(ask(129), null)
+  assert.ok(ask(134.1) < 0)
+  // Already on the inner side it has nothing to get across.
+  assert.ok(ask(129, 7) !== null)
+  // Nor does it give up halfway, in front of the tree.
+  assert.ok(ask(129, 8.3, -4) < 0)
+  // Wherever it is told, at any speed of a race.
+  for (const speed of [10, 25, 45])
+    for (let d = 112; d < 134; d += 2) {
+      const { clear } = rideBy(inLine.slice(1), held, { want: 9, d, speed })
+      for (const off of clear) assert.ok(off > 0.8, `from ${d} at ${speed} m/s: ${clear}`)
+    }
+})
+
+test('in the air, in a run-in and down, the trees beside a held trunk change nothing', () => {
+  const held = [trunk({ d: 160.2, x: 8.44 })]
+  const ask = (over) =>
+    heldSteer(race({ d: 101, x: 8.8, course: among(...inLine.slice(1)), ...over }), 0, held, follower)
+  assert.equal(ask({ runIn: true }), null)
+  assert.equal(ask({ down: { t: 0 } }), null)
+  assert.equal(ask({ phase: 'range' }), null)
+  assert.ok(ask({ air: {} }) < 0)
+  // Without a hold in force the trees are not there.
+  assert.equal(ask({ x: 7.2, d: 90 }), null)
+})
+
 test('a band draws the rider in and keeps it in, but not past a gate or into a trunk', () => {
   const ask = (over, steer = 0, holds = [band()]) => heldSteer(race(over), steer, holds, follower)
   assert.ok(ask({ x: 0 }) < 0)
