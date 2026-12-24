@@ -83,3 +83,7 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `pace-a-verify.md`, `pace-a-verify-claims.md` and `start-pace-a-verify.md`: the job brief, the list of the builder's claims and the start prompt for the independent verifier of work 2 piece A, part 1 (branch `claude/relate-pace-a` at d2f22e0).
 - `p1-browser-verify-report-2.md`: the same verifier's addition on the one later commit of that branch (81db891, the tree log), word for word: pass with findings U1 to U3; its fail on the countdown check stands.
 - `start-finish-review.md`: the start file of the independent reviewer of the finish-skip fix (branch `claude/relate-finish-skip`), read-only.
+- `pace-b-report-4.md`: report of the builder of work 2, piece B, on its head f892644, word for word. Claims, not facts.
+- `pace-b-verify.md`, `pace-b-verify-claims.md`, `start-pace-b-verify.md`: the job brief, the list of the builder's claims and the start file of the independent verifier of work 2, piece B (branch `claude/relate-pace-b` at f892644), read-only.
+- `pace-t-fix-report-3.md`: report of the fixer of work 2, piece T, on its third round (head a6ca1d1), word for word. Claims, not facts.
+- `start-pace-t-fix-verify-3.md`: start file of the verifier of that third round, read-only.
