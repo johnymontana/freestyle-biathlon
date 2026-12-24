@@ -20,7 +20,7 @@ const { createMind, freeMind, intend } = await import('../src/relate/mind.js')
 const { openMinds, tapedMinds } = await import('../src/relate/minds.js')
 const { lattice } = await import('./minds.js')
 
-test('the nine tactic names are the executor’s tactics, the seeded Tactic nodes and frozen', async () => {
+test('the nine tactic names are the executor’s tactics and frozen, and a mind has a node for each and for the range’s', async () => {
   assert.equal(TACTIC_NAMES.length, 9)
   assert.ok(Object.isFrozen(TACTIC_NAMES))
   assert.deepEqual([...TACTIC_NAMES].sort(), Object.keys(tactics).sort())
@@ -28,7 +28,9 @@ test('the nine tactic names are the executor’s tactics, the seeded Tactic node
   const mind = await createMind(engine, p, { lattice, lines, rivals: [{ id: 'r1', name: 'R1' }], seed: 3 })
   try {
     const names = read(mind.handle, 'MATCH (t:Tactic) RETURN t.name AS name').map((r) => r.name)
-    assert.deepEqual(names.sort(), [...TACTIC_NAMES].sort())
+    // The rule also takes range tactics. No intent names one, and what they earned is recorded.
+    assert.deepEqual(names.sort(), [...TACTIC_NAMES, 'charge', 'ease'].sort())
+    assert.throws(() => intent({ tactic: 'charge', reason: 'rule' }), /unknown tactic charge/)
     // The mind ontology of #207 joins this comparison when it lands.
   } finally {
     await freeMind(engine, mind)

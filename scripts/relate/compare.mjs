@@ -14,7 +14,8 @@
 // --ablate races each named arm beside it, the mind column with one thing changed: trunks learns of no
 // tree, knows-own, knows-saw, knows-down, knows-marks, teach-falls and teach-strikes set how it learns,
 // and present is the mind before this one, which steered by its map, its snow, its trials of shortcuts and
-// what its tactics earned. An arm equal to the mind column as flagged is refused.
+// what its tactics earned. An arm equal to the mind column as flagged is refused, and so are trunks and
+// knows-own together: a rider is past every tree it struck itself, so they race the same heats.
 // placebo switches nothing off and gives the minds other random draws: what it changes is chance. repeat
 // reruns the mind and must change nothing.
 // --mind present puts that earlier mind in the mind column. Only then does --ablate or --split take
@@ -39,9 +40,8 @@
 //                                      way clear, one that also has a rival to catch, or nobody (all)
 // and the arms knows-<level>, teach-falls, teach-strikes, late-on, late-off, entry-all, entry-clear,
 // entry-chase and entry-off, each the candidate with that one thing set. The arm entry is entry-off. An
-// arm equal to the candidate as flagged is refused. A rider is past what it struck itself, so knows-own
-// races the same heats as trunks: leave it out of plans. present always acts on payoffs and tries
-// shortcuts, so under --payoffs off it changes that too.
+// arm equal to the candidate as flagged is refused, and so are trunks and knows-own together. present
+// always acts on payoffs and tries shortcuts, so under --payoffs off it changes that too.
 // trunksKnown counts trunks learned, from the riders' graphs or the stand-in's store, n/a for a mind that
 // learns of none, linedUp the riders given an entrance and startFalls the falls in the
 // first 100 m. They are diagnostics, and no evidence of an effect. So are two fields of each heat in a
@@ -56,6 +56,8 @@
 // compare it with fresh minds in every heat.
 // --split races two more heats a seed for each named arm. Half the minds have the mind column's setting
 // and half the arm's, then the halves swap (split-field.mjs). Read both kinds of arm with effects.mjs.
+// --json also gives switches: what the mind column and each arm had on or off, as they were raced. Under
+// splitChanges is only what a split arm changes for half the field.
 // --senses off races the minds without the course's world relate, so they see no snow.
 // --map off keeps sightings and learned tactics but omits the private routes.
 // --rules 3 races the graded range, where both sides shoot as policy v3 and the first races v3 (#328).
@@ -68,7 +70,9 @@ import {
   BUILT_FLAGS,
   CANDIDATE_FLAGS,
   baselineKey,
+  columnMind,
   comparisonArms,
+  racedSwitches,
   seedList,
   splitArms,
 } from './comparison-plan.mjs'
@@ -351,9 +355,10 @@ for (const key of ['senses', 'map', 'learning', 'candidate'])
   if (!['on', 'off'].includes(values[key])) throw new Error(`--${key} must be on or off`)
 if (!['unpaced', '30', '60'].includes(values.fps)) throw new Error('--fps expects unpaced, 60 or 30')
 const ids = values.courses.split(',')
-if (values.candidate === 'off') values.mind ??= 'built'
+if (values.candidate === 'off') values.mind = columnMind(values)
 const arms = comparisonArms(values)
 const halved = splitArms(values)
+const switches = racedSwitches(arms, halved)
 const usual = { candidate: CANDIDATE_FLAGS, built: BUILT_FLAGS, present: {} }[values.mind ?? 'candidate']
 for (const [flag, value] of Object.entries(usual)) values[flag] ??= value
 const features = Object.keys(arms).filter((name) => name !== 'mind')
@@ -447,7 +452,8 @@ else {
   const table = (head, body) =>
     [head, head.map(() => '---'), ...body].map((cells) => `| ${cells.join(' | ')} |`).join('\n')
 
-  if (values.json) console.log(JSON.stringify({ control: RULE_POLICY, settings: values, seeds, report }))
+  if (values.json)
+    console.log(JSON.stringify({ control: RULE_POLICY, settings: values, switches, seeds, report }))
   else
     for (const r of report) {
       console.log(

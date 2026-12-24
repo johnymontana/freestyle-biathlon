@@ -18,7 +18,7 @@ import {
   plain,
   planCells,
 } from '../scripts/relate/experiment-plan.mjs'
-import { comparisonArms } from '../scripts/relate/comparison-plan.mjs'
+import { columnMind, comparisonArms, splitArms } from '../scripts/relate/comparison-plan.mjs'
 import { findCells, selectCells } from '../scripts/relate/fetch-measure.mjs'
 
 const root = new URL('../', import.meta.url)
@@ -77,7 +77,8 @@ test('a plan can set how the candidate learns of trunks and race the other ways 
     entry: 'off',
     learning: 'off',
   }
-  const levels = ['knows-own', 'knows-saw', 'knows-marks', 'knows-heard']
+  // knows-own races the heats of trunks, so it has a plan of its own below.
+  const levels = ['knows-saw', 'knows-marks', 'knows-heard']
   const ablate = [
     'trunks',
     ...levels,
@@ -95,6 +96,9 @@ test('a plan can set how the candidate learns of trunks and race the other ways 
       return comparisonArms({ map: 'on', ...Object.fromEntries(pairs) })
     })
   for (const arms of armsOf({ flags, ablate })) assert.deepEqual(Object.keys(arms), ['mind', ...ablate])
+  const own = ['knows-own', ...ablate.slice(1)]
+  for (const arms of armsOf({ flags, ablate: own })) assert.deepEqual(Object.keys(arms), ['mind', ...own])
+  assert.throws(() => armsOf({ flags, ablate: ['trunks', 'knows-own'] }), /Keep trunks/)
   for (const wrong of [
     { flags: { ...flags, knows: 'marks,heard;' } },
     { flags: { ...flags, entry: 'clear;off' } },
@@ -431,9 +435,11 @@ test('another script must be in the commit and take the seeds it is given', (t) 
   const path = 'scripts/relate/split.mjs'
   repo.commit({ [PLAN]: plan({ id: 'exp-a', script: 'split' }) })
   assert.throws(() => at(repo), /split\.mjs is not in this commit/)
-  repo.commit({ [path]: 'race()', [PLAN]: plan({ id: 'exp-b', script: 'split' }) })
+  repo.commit({ [path]: 'race()' })
+  repo.commit({ [PLAN]: plan({ id: 'exp-b', script: 'split' }) })
   assert.throws(() => at(repo), /does not take --seed-start/)
-  repo.commit({ [path]: "'seed-start'", [PLAN]: plan({ id: 'exp-c', script: 'split' }) })
+  repo.commit({ [path]: "'seed-start'" })
+  repo.commit({ [PLAN]: plan({ id: 'exp-c', script: 'split' }) })
   assert.equal(at(repo).run, true)
 
   // git shows a link's target and a folder's file names, which can hold the text too.
@@ -456,8 +462,69 @@ test('another script must be in the commit and take the seeds it is given', (t) 
   repo.commit({ [PLAN]: plan({ id: 'exp-h' }) })
   assert.throws(() => at(repo), /compare\.mjs is not in this commit as an ordinary file/)
   repo.git('rm', '--quiet', compare)
-  repo.commit({ ...COMPARE, [PLAN]: plan({ id: 'exp-i' }) })
+  repo.commit(COMPARE)
+  repo.commit({ [PLAN]: plan({ id: 'exp-i' }) })
   assert.equal(at(repo).run, true)
+})
+
+test('a plan starts only from a commit of its own, and the refusal names the other file', (t) => {
+  const repo = history(t)
+  const think = 'src/relate/think.js'
+  repo.commit({ [PLAN]: plan(), [think]: '1', ...COMPARE })
+  const refused = (id, files, name) => {
+    repo.commit({ [PLAN]: plan({ id }), ...files })
+    assert.throws(
+      () => at(repo),
+      ({ message }) => message.includes(`changes ${name} beside the plan`),
+    )
+    // The same commit starts nothing elsewhere, so an ordinary push of it must not fail.
+    assert.equal(at(repo, { BRANCH: 'claude/relate-other' }).run, false)
+  }
+  refused('exp-code', { [think]: '2' }, think)
+  refused('exp-new', { 'notes.txt': 'n' }, 'notes.txt')
+  // A file that only moved or went changes the code too.
+  repo.git('mv', think, 'src/relate/thought.js')
+  refused('exp-moved', {}, think)
+  repo.git('rm', '--quiet', 'notes.txt')
+  refused('exp-gone', {}, 'notes.txt')
+  // Code beside a plan that keeps its id, or beside the example, starts nothing and is no error.
+  repo.commit({ [PLAN]: plan({ id: 'exp-gone', seeds: 5 }), 'a.txt': '1' })
+  assert.match(at(repo).why, /kept its id/)
+  repo.commit({ [PLAN]: plan({ id: EXAMPLE }), 'a.txt': '2' })
+  assert.match(at(repo).why, /example/)
+  repo.commit({ [PLAN]: plan({ id: 'exp-alone' }) })
+  assert.equal(at(repo).run, true)
+})
+
+test('a plan cannot ask for a pursuit start, which races a held-out seed', () => {
+  for (const flags of [
+    { start: 'pursuit' },
+    { start: 'mass' },
+    { pursuit: 'par' },
+    { 'with-pursuit': 'on' },
+    { starts: 'mass,pursuit' },
+    { formats: 'Pursuit' },
+  ])
+    assert.throws(
+      () => checkPlan(plan({ flags }), BRANCH),
+      /could ask for a pursuit start/,
+      JSON.stringify(flags),
+    )
+  for (const flags of [{ learning: 'off' }, { starts: 'mass' }, { 'start-gap': 2 }])
+    assert.ok(checkPlan(plan({ flags }), BRANCH))
+})
+
+test('every cell of the committed plan names arms that compare.mjs races', () => {
+  const committed = checkPlan(JSON.parse(readFileSync(new URL(PLAN, root), 'utf8')), BRANCH)
+  const races = planCells(committed).filter((cell) => cell.script === 'compare')
+  assert.ok(races.length)
+  for (const { name, args } of races) {
+    const pairs = args.flatMap((a, i) => (i % 2 ? [] : [[a.slice(2), args[i + 1]]]))
+    const given = { map: 'on', ...Object.fromEntries(pairs) }
+    const values = { ...given, mind: columnMind(given) }
+    assert.deepEqual(Object.keys(comparisonArms(values)), ['mind', ...values.ablate.split(',')], name)
+    splitArms(values)
+  }
 })
 
 test('the results of a race cell must hold exactly its seeds', () => {

@@ -9,6 +9,7 @@ import { STEP, clamp } from '../terrain.js'
 import { lineSteps } from './lines.js'
 import { closeOnce, isOpen, openSeeded } from './seed.js'
 import { TACTIC_NAMES } from '../rivals/intent.js'
+import { rangeTactics } from '../rivals/tactics.js'
 import { BLIND_MAP, mapGrid, mapSteps } from './map.js'
 import { shortcutSpots } from './shortcut.js'
 import { crewSteps } from './feelings.js'
@@ -19,6 +20,10 @@ import * as catalog from './statements/mind.js'
 
 // What a turn records lives apart from the seeding, for the race worker (record.js).
 export { BELIEF_KINDS, BELIEF_SOURCES, beliefKey, crashed, disprove, intend, perceive } from './record.js'
+
+// The tactics a mind has a node for: those an intent can name, and the range's, which only the rule takes
+// but which earn something too. mind.report writes nothing for a tactic without a node.
+const SEEDED_TACTICS = [...TACTIC_NAMES, ...Object.keys(rangeTactics)]
 
 const clamp01 = (v) => clamp(v, 0, 1)
 
@@ -101,7 +106,7 @@ export function seedSteps(
   const { id, name, skill, risk, aggression, accuracy, flair } = persona
   return [
     ...[...catalog.schema, ...learningSchema, ...holdsSchema].map((s) => [s]),
-    [catalog.seedTactics, { names: TACTIC_NAMES }],
+    [catalog.seedTactics, { names: SEEDED_TACTICS }],
     [catalog.createSelf, { id, name, skill, risk, aggression, accuracy, flair }],
     [
       catalog.loadRivals,

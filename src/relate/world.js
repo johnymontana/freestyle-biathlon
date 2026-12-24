@@ -1,7 +1,8 @@
 // The world graph for the course being skied (#44): opened on the loading screen, the last
 // course's freed. The pack module loads on the first open, through `loadPack`: the caller's
-// import of src/relate/pack.js, which main.js compiles out of the offline file.
-import { loadRelate } from './engine.js'
+// import of src/relate/pack.js, which main.js compiles out of the offline file. Without ?relate=1
+// an open loads nothing.
+import { enabled, loadRelate } from './engine.js'
 
 async function release(world) {
   try {
@@ -95,7 +96,10 @@ export function relateWorld(loadPack, engine = loadRelate) {
     // Resolves to { source: 'pack' | 'built', ms } when this call opened the course's world, and
     // to null when it was already open, is unavailable, or was freed or aborted meanwhile. It
     // never rejects. `signal` is the caller's: aborting it frees a world that is still opening.
+    // With Relate off it is null before the pack module or the engine is asked for: main.js opens
+    // the world of every run, whatever the address says.
     async open(course, signal) {
+      if (!enabled) return null
       return (await (worlds ??= load())).open(course, signal)
     },
     free: () => worlds?.then((loaded) => loaded.free()),

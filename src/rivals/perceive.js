@@ -30,17 +30,22 @@ export function strikeOf(events, fall) {
 }
 const treeFall = (e) => e.kind === 'fall' && e.cause === 'tree'
 
+// Where a rider was when an event happened. places: { to, d, line } in order, each for the events before
+// number `to` that no earlier one covers, with line as an event has it, or null where nobody noted the place.
+const placeAt = (places, { seq }) => places.find((p) => p.to > seq)
+
 // What a look tells the rider of trunks on the piste that were struck, in the order they were:
 // { seq, how, mine, rider, line, d, x, t, fall }. seq and the place are the strike's own, and fall is
 // the event number of the fall it led to, or null. how is the surest this look gives:
 //   crashed  the rider struck it itself
-//   saw      another rider struck it in view, or came down in view after striking it. With `down`,
-//            also one that lies in view ahead from a tree fall, whenever it fell
+//   saw      another rider struck it in view, or came down in view after striking it: in view of where the
+//            rider was then (places) and not of where it is now. With `down`, also one that lies in view
+//            ahead now from a tree fall, whenever it fell
 //   mark     with `marks`: the scar of a strike in view ahead. It says neither who nor when
 // teach: 'falls' waits for the fall that a strike led to. 'strikes' reports every strike, and again
 // with its fall once the rider knows of that. A strike can be reported on many looks: this keeps no
 // memory. The places come from the heat's events, never from the course's trees.
-function strikesIn(rider, heat, inView, { since, teach, down, marks }) {
+function strikesIn(rider, heat, inView, { since, places, teach, down, marks }) {
   const { events } = heat
   const key = lineKey(rider.race)
   const isAhead = (d) => d >= rider.race.d && d - rider.race.d <= VIEW.ahead
@@ -69,10 +74,12 @@ function strikesIn(rider, heat, inView, { since, teach, down, marks }) {
   for (let i = since; i < events.length; i++) {
     const e = events[i]
     const own = e.rider === rider.id
-    if (!own && !inView(e)) continue
+    const fell = treeFall(e)
+    if (!fell && (e.kind !== 'tree' || teach !== 'strikes')) continue
+    if (!own && !inView(e, placeAt(places, e))) continue
     const how = own ? 'crashed' : 'saw'
-    if (treeFall(e)) report(strikeOf(events, e), how, e.seq)
-    else if (e.kind === 'tree' && teach === 'strikes') report(e, how)
+    if (fell) report(strikeOf(events, e), how, e.seq)
+    else report(e, how)
   }
   if (down)
     for (const o of heat.riders) {
@@ -92,11 +99,13 @@ function strikesIn(rider, heat, inView, { since, teach, down, marks }) {
 
 // -> { situation, near, seen, strikes, next }. `since` is the first event seq not yet perceived, from the
 // last turn's `next`. `behind` widens the view behind, as the look-back tactic does. teach, down and
-// marks change `strikes` alone (strikesIn).
+// marks change `strikes` alone (strikesIn), and so does places, where the rider was at each event from
+// `since` on: a look at another rider's strike or tree fall needs it, and fails without. `seen` is judged
+// from where the rider is now.
 export function perceive(
   rider,
   heat,
-  { since = 0, behind = VIEW.behind, teach = 'falls', down = false, marks = false } = {},
+  { since = 0, behind = VIEW.behind, places, teach = 'falls', down = false, marks = false } = {},
 ) {
   const race = rider.race
   const key = lineKey(race)
@@ -143,12 +152,13 @@ export function perceive(
     penalties: round(race.penalties ?? 0),
     view: VIEW.ahead + behind,
   }
-  // Whether the rider sees an event: on its own snow and within its view.
-  const inView = (e) => e.line === key && e.d - race.d <= VIEW.ahead && race.d - e.d <= behind
+  // Whether the rider sees an event from a place: on its own snow and within its view.
+  const inView = (e, { d, line }) => e.line === line && e.d - d <= VIEW.ahead && d - e.d <= behind
+  const here = { d: race.d, line: key }
   const seen = []
   for (let i = since; i < heat.events.length; i++) {
     const e = heat.events[i]
-    if (!WITNESSED.includes(e.kind) || !inView(e)) continue
+    if (!WITNESSED.includes(e.kind) || !inView(e, here)) continue
     seen.push({
       seq: e.seq,
       kind: e.kind,
@@ -164,7 +174,7 @@ export function perceive(
     situation,
     near: near.slice(0, VIEW.near),
     seen: seen.slice(-VIEW.seen),
-    strikes: strikesIn(rider, heat, inView, { since, teach, down, marks }),
+    strikes: strikesIn(rider, heat, inView, { since, places, teach, down, marks }),
     next: heat.events.length,
   }
 }

@@ -3,6 +3,7 @@ import { captureHeat } from '../../src/heat-capture.js'
 import { startHeat } from '../../src/rivals/field.js'
 import { minded } from '../../src/rivals/minded.js'
 import { v2 } from '../../src/rivals/policy.js'
+import { guardSeed } from './held-out.mjs'
 import { openSeeded } from '../../src/relate/seed.js'
 import { loadLines } from '../../src/relate/lines.js'
 import { LANES } from '../../src/relate/lattice.js'
@@ -142,6 +143,7 @@ export function mindReads(active, heat, rider, revision) {
 
 // Follow minds-runner.mjs until just past the gate, then hold the field still for inspection.
 async function snapshot(engine, course, { source, seed, count, index }) {
+  guardSeed(seed, 'the graph explorer')
   const lines = await loadLines(course)
   const heat = startHeat(course, count, { seed, rules: '2', policy: minded, lines })
   const world = await openWorld(engine, course)
@@ -217,6 +219,7 @@ export async function openGraph(engine, course, options) {
   if (source === 'capture') {
     let log = options.log
     if (!log) {
+      guardSeed(seed, 'the graph explorer')
       // The duel example also works before anyone has saved a capture.
       const heat = startHeat(course, count, { seed, rules: '2', policy: v2, lines: await loadLines(course) })
       const keys = new Set()

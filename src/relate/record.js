@@ -114,7 +114,7 @@ export async function perceive(engine, mind, { situation, near, seen }, saw, t, 
     const changes = await engine.call(mind.handle, placed ? recordSnow : catalog.sawSnow, {
       saw: placed || rows,
     })
-    if (!changes) return null
+    if (changes?.length !== rows.length) return null
     progress?.looked?.()
     // Assign sequence numbers in cell order regardless of graph return order.
     mind.unpriced = { beliefs: placed ? null : changes, revision: [changes.toSorted(byKey('key')), 'saw', t] }
@@ -149,13 +149,16 @@ export function recordChange(engine, mind, row, station, lane, kind, ...reason) 
   return finishChange(engine, mind)
 }
 
+// recordChange for callers whose false means that there was nothing to change: null unless it is whole.
+const wholeChange = async (...change) => (await recordChange(...change)) || null
+
 // Reaching a spot and seeing no such hazard invalidates a prior tip or scouting.
 export async function disprove(engine, mind, { kind, spot, station, lane, t }) {
   if (!isOpen(mind)) return null
   if (mind.unpriced && !(await finishChange(engine, mind))) return null
   const rows = await engine.call(mind.handle, absent, { key: beliefKey(kind, spot), t })
   if (!rows?.length) return rows && false
-  return recordChange(engine, mind, rows[0], station, lane, kind, 'nothing-there', t)
+  return wholeChange(engine, mind, rows[0], station, lane, kind, 'nothing-there', t)
 }
 
 // A crash can establish a new belief or restore one the rider dismissed.
@@ -165,9 +168,11 @@ export async function crashed(engine, mind, { kind, spot, station, lane, t, even
   if (mind.unpriced && !(await finishChange(engine, mind))) return null
   const params = { key: beliefKey(kind, spot), spot, run: mind.run, st: station, lane, kind, t }
   const rows = await engine.call(mind.handle, catalog.crashed, params)
-  if (rows) progress?.crashed()
-  if (!rows?.length || rows[0].from === rows[0].conf) return rows && false
-  return recordChange(engine, mind, rows[0], station, lane, kind, 'crashed', t, null, event)
+  // The statement always answers with the belief, so no row is a failed write.
+  if (!rows?.length) return null
+  progress?.crashed()
+  if (rows[0].from === rows[0].conf) return false
+  return wholeChange(engine, mind, rows[0], station, lane, kind, 'crashed', t, null, event)
 }
 
 // Metres between stations: STEP in src/terrain.js, which the worker must not load.

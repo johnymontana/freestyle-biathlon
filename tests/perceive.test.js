@@ -110,6 +110,9 @@ test('a rider witnesses events in its view since its last turn, not a shove 200 
   )
 })
 
+// The places of a rider that has not moved since the heat began.
+const stoodAt = ({ race }) => [{ to: Infinity, d: race.d, line: race.line ? race.line.i : -1 }]
+
 // The fixture heat with a log to write struck trees in, and what its first rider, at 1,000 m, is told of
 // them. A strike lies 1.2346 m across, and events come a second apart.
 function struck() {
@@ -132,7 +135,7 @@ function struck() {
   }
   const tree = (rider, d, extra) => log('tree', rider, d, extra)
   const fall = (rider, d, extra) => log('fall', rider, d, { cause: 'tree', ...extra })
-  const look = (options) => perceive(me, heat, options).strikes
+  const look = (options) => perceive(me, heat, { places: stoodAt(me), ...options }).strikes
   return { heat, me, other, third, tree, fall, look }
 }
 const strikes = { teach: 'strikes' }
@@ -386,12 +389,13 @@ test('no option changes anything else a rider perceives, and the same look twice
     for (const rider of heat.riders) {
       if (rider.race.phase !== 'ski') continue
       const from = since.get(rider) ?? 0
-      const { strikes: usual, ...plain } = perceive(rider, heat, { since: from })
+      const places = stoodAt(rider)
+      const { strikes: usual, ...plain } = perceive(rider, heat, { since: from, places })
       assert.deepEqual(Object.keys(plain), ['situation', 'near', 'seen', 'next'])
       LEVELS.forEach((options, i) => {
-        const { strikes: some, ...rest } = perceive(rider, heat, { since: from, ...options })
+        const { strikes: some, ...rest } = perceive(rider, heat, { since: from, places, ...options })
         assert.deepEqual(rest, plain)
-        assert.deepEqual(perceive(rider, heat, { since: from, ...options }).strikes, some)
+        assert.deepEqual(perceive(rider, heat, { since: from, places, ...options }).strikes, some)
         // Each option adds: what the usual look tells is told under every one.
         for (const s of usual)
           assert.deepEqual(
@@ -423,7 +427,7 @@ test('over a heat a rider is told of the strikes the stand-in teaches it, from t
       // Called in the tick of the look, so the heat is as the rider saw it.
       observe(rider, witnessed) {
         for (const { teach, marks, memory, told } of kinds) {
-          const got = perceive(rider, heat, { since: witnessed.from, teach, marks })
+          const got = perceive(rider, heat, { since: witnessed.from, places: witnessed.places, teach, marks })
           assert.equal(got.next, witnessed.to)
           assert.deepEqual(got.seen, witnessed.seen)
           for (const { seq, how } of got.strikes) {

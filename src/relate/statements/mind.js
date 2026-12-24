@@ -71,7 +71,7 @@ export const schema = [
   ...historySchema,
 ]
 
-// $names: TACTIC_NAMES from src/rivals/intent.js (#201), one :Tactic each.
+// $names: SEEDED_TACTICS from ../mind.js, one :Tactic each.
 export const seedTactics = statement(
   'mind.seedTactics',
   'UNWIND $names AS name CREATE (:Tactic {name: name})',

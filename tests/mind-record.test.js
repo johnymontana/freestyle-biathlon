@@ -347,7 +347,10 @@ async function faulty(t, failing, { failRead, ...options } = {}) {
   return { field, heat, patch, messages, step, mind: field.minds()[0].mind }
 }
 
-test('a failed record joins the next turn’s, and the rider’s bookkeeping waits for the commit', async (t) => {
+// The next turn starts from the newest record that waits, so nothing here shows when the rider's bookkeeping
+// moves on. For the strikes it does matter: tests/mind-trees.test.js holds that no turn asks for a tree, and
+// no source hears of one, before the record is written.
+test('a failed record is sent again before the next turn’s, unchanged, until it is written', async (t) => {
   const { field, messages, step, mind, patch } = await faulty(t, (n) => n <= 2)
   for (let i = 0; i < 300 && messages.length < 4; i++) await step()
   const { records, errors, finished } = field.stats

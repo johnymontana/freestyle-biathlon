@@ -404,6 +404,41 @@ for (const [course, query] of [
   }
 }
 
+// Relate loads only with ?relate=1. Without it no run may fetch a file under assets/relate/, where
+// vite.config.js puts every lazy Relate chunk, course pack and the WebAssembly. Each page is
+// followed to its countdown, past the loading screen that opens the course's world, then into the
+// race. The page with the flag shows that the check can see those files.
+const RELATE_FILES = [/\/pack-[\w-]+\.js$/, /\/rising-wolf\.rl-[\w-]+\.gz$/, /\.wasm$/]
+for (const [name, query, wanted] of [
+  ['a run alone', '?run=1&e2e', []],
+  ['a heat on Logan Pass', '?run=1&rivals=3&e2e', []],
+  ['a heat on Rising Wolf', '?run=13&rivals=3&e2e', []],
+  ['a Pursuit', '?run=1&format=pursuit&e2e', []],
+  ['a heat with ?relate=1', '?run=13&rivals=3&relate=1&e2e', RELATE_FILES],
+])
+  test(`${name} requests ${wanted.length ? 'its Relate files' : 'no Relate file'}`, async () => {
+    const { page, errors, requests, close } = await open(origin + query)
+    try {
+      await startField(page)
+      let s
+      for (let i = 0; i < 20 && (s = await advance(page, 0.5)).phase === 'count'; i++);
+      assert.equal(s.phase, 'ski', 'the countdown ends')
+      await advance(page, 3)
+      const files = () => requests.map((r) => r.url).filter((url) => /\/assets\/relate\/|\.wasm$/.test(url))
+      // Time for a request the last steps might have queued, and for a slow runner to ask for each
+      // wanted file.
+      await page.waitForTimeout(500)
+      const missing = () => wanted.filter((file) => !files().some((url) => file.test(url)))
+      for (const end = Date.now() + WAIT; missing().length && Date.now() < end;)
+        await page.waitForTimeout(100)
+      assert.deepEqual(missing(), [])
+      if (!wanted.length) assert.deepEqual(files(), [])
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
+  })
+
 // The pre-race flow (#185) with ?prerace: the rider select, then the line-up card holding the start.
 const prerace = (course) => field(course, '&prerace')
 const lineupRows = (page) => page.locator('#panel .lineupCard li').allTextContents()
