@@ -153,9 +153,6 @@ test('a rider that believes in ice on its lane ahead rides another lane there', 
           await observe(engine, mind, belief)
         }
       },
-      // The first seed that brings the rider to the ice near enough to a lane's edge, and free of
-      // others, for its two metres of diversion to cross into the next lane.
-      seed: 1,
       each: (h) => {
         const r = h.riders[i].race
         const k = Math.floor(r.d / STEP) - from
