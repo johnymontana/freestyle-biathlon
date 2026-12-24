@@ -8,20 +8,31 @@
 // THROTTLE slows the page and the race worker, which above 1 runs in a renderer of its own;
 // SLOW_RACE_WORKER=1 puts it there at 1 too. RACE_SECONDS stops each heat early, on its own clock. With no
 // COURSES or SEEDS it races one short heat to show that the page works.
+// Each heat is then replayed in Node behind the simulated worker of scripts/relate/slow-worker.mjs and must
+// be the same, messages and answers included. GAME=1 does that for the built game too: run pnpm build first.
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism, cpus, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
-import { makeCourse } from '../../src/geo.js'
+import { pilotPersona } from '../../src/e2e.js'
+import { lines as courseLines, makeCourse } from '../../src/geo.js'
 import { Heat } from '../../src/heat.js'
-import { tapedMinds } from '../../src/relate/minds.js'
-import { fieldLoop } from '../../scripts/relate/field-loop.mjs'
-import { grid, heatSetup } from '../../scripts/relate/heat-runner.mjs'
+import { SUBSTEP, rulesetOf } from '../../src/race.js'
+import { openHeatSession } from '../../src/relate/heat-session.js'
+import { LAG, openMinds, tapedMinds } from '../../src/relate/minds.js'
+import { FRAME_CALL_MS, rateFor } from '../../src/relate/scheduler.js'
+import { rulesFor, startHeat } from '../../src/rivals/field.js'
+import { mindedField, rival } from '../../src/rivals/minded.js'
+import { heatRun } from '../../src/rivals/run.js'
+import { fieldLoop, storyTurn } from '../../scripts/relate/field-loop.mjs'
+import { grid, heatSetup, linesFor } from '../../scripts/relate/heat-runner.mjs'
+import { slowWorker } from '../../scripts/relate/slow-worker.mjs'
 import { checkTrace, compareTraces, traceWriter } from '../../scripts/relate/turn-trace.mjs'
+import { courseWorld, mindEngine, runMindHeat } from '../../scripts/relate/minds-runner.mjs'
 import { calibrate, raceFrame } from './race-worker-cpu.js'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -43,6 +54,12 @@ const port = 4193
 const origin = `http://127.0.0.1:${port}/`
 const harness = origin + 'tests/browser/pace.html'
 const WAIT = 1_800_000
+
+// Proof 2 races the built game, so it runs only when asked for with GAME=1, after `pnpm build`.
+const GAME = { run: 13, seed: 1, rivals: 7, seconds: Number(env.GAME_SECONDS ?? 20) }
+const PLAY_GAME = env.GAME === '1'
+const gamePort = 4195
+const game = `http://127.0.0.1:${gamePort}/`
 
 // A page keeps real time if few of its draws took much longer than they should.
 const LONG_DRAW = 1.5
@@ -170,7 +187,65 @@ function nodeComparison(trace) {
     again.draw(dt, ticks)
     step(dt, ticks)
   }
-  return compareTraces(trace, JSON.parse(JSON.stringify(again.finish())), { minds: false })
+  return compareTraces(trace, json(again.finish()), { minds: false })
+}
+
+const json = (value) => JSON.parse(JSON.stringify(value))
+
+// Proof 1: races the recorded heat again in Node with real queries, behind a simulated worker that gives
+// each answer in its recorded gap and place, with its recorded error, `took` and page costs. A message the
+// recording does not hold throws. -> compareTraces of the two, answers included.
+async function replayComparison(trace) {
+  const { seed, rules, course: id, options } = trace.heat
+  const { riders, difficulty, policy, rate, fps } = options
+  const course = makeCourse(grid, id)
+  const setup = heatSetup(course, { seed, riders, rules, difficulty, policy })
+  const entries = setup.make()
+  const engine = await mindEngine({ worker: true })
+  const world = await courseWorld(engine, course)
+  try {
+    const { device } = await runMindHeat(course, entries, {
+      ...{ seed, rules, rate, engine, world, fps: String(fps) },
+      ...{ start: setup.start, lines: setup.lines, brains: entries.brains },
+      ...setup.options,
+      device: { replay: trace },
+    })
+    const again = json(device.trace)
+    const found = compareTraces(trace, again, { answers: true })
+    // The tool's word is checked against the lists themselves.
+    if (!found.first)
+      for (const key of ['intents', 'events', 'splits', 'finishes', 'counts'])
+        assert.deepEqual(again[key], trace[key], key)
+    return found
+  } finally {
+    await world.free()
+  }
+}
+
+// The recording with one answer handled a draw later than it was: of a decision that then misses its tick,
+// if the heat has one, or else of one whose record went out as it came. -> { moved, i, late }
+function answerMoved(trace) {
+  const moved = json(trace)
+  const { messages, draws } = moved
+  const decisions = [...messages.keys()].filter((k) => {
+    const m = messages[k]
+    return isDecision(m) && m.error === null && m.gap + 1 < draws.length
+  })
+  const misses = ({ draw, gap }) => {
+    const due = draws[draw].tick + LAG
+    return draws[gap].tick < due && draws[gap + 1].tick >= due
+  }
+  const recorded = (k) => {
+    const next = messages.slice(k + 1).find((m) => m.graph === messages[k].graph)
+    return next?.op === 'record' && next.draw === messages[k].gap
+  }
+  const late = decisions.find((k) => misses(messages[k]))
+  const i = late ?? decisions.find(recorded)
+  assert.ok(i !== undefined, 'no decision with a record')
+  const { gap, place } = messages[i]
+  for (const m of messages) if (m.gap === gap && m.place > place) m.place--
+  Object.assign(messages[i], { gap: gap + 1, place: messages.filter((m) => m.gap === gap + 1).length })
+  return { moved, i, late: late !== undefined }
 }
 
 test('a draw takes the time since the last one, and none is made of no time', async () => {
@@ -194,8 +269,10 @@ test('a draw takes the time since the last one, and none is made of no time', as
   }
 })
 
-let server, browser, out, machine
+let server, preview, browser, out, machine
 const kept = []
+// The first heat kept, for the tests that proof 1 can fail.
+let sample = null
 const refused = []
 
 before(async () => {
@@ -216,6 +293,13 @@ before(async () => {
       if ((await fetch(harness)).ok) break
     } catch {}
     await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  if (PLAY_GAME) {
+    assert.ok(existsSync(join(root, 'dist/index.html')), 'GAME=1 races the built game: run pnpm build first')
+    const args = [vite, 'preview', '--host', '127.0.0.1', '--port', String(gamePort), '--strictPort']
+    preview = spawn(process.execPath, args, { cwd: root, stdio: 'ignore' })
+    for (let i = 0; i < 100 && !(await fetch(game).catch(() => null))?.ok; i++)
+      await new Promise((resolve) => setTimeout(resolve, 100))
   }
   browser = await chromium.launch({ args: FRAME ? ['--site-per-process'] : [] })
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim()
@@ -242,6 +326,7 @@ before(async () => {
 after(async () => {
   await browser?.close()
   server?.kill()
+  preview?.kill()
 })
 
 // Races one heat on a fresh page and worker -> { trace, measure, errors }.
@@ -362,9 +447,209 @@ for (const { course, seed } of heats)
     assert.deepEqual(incomplete(trace, measure), [])
     const { first, text } = nodeComparison(trace)
     assert.equal(first, null, text)
-    kept.push(trace.counts)
     t.diagnostic(`Node raced the same heat from its intents: ${text}`)
+    const replayed = await replayComparison(trace)
+    assert.equal(replayed.first, null, replayed.text)
+    t.diagnostic(`Node replayed the heat through the simulated worker: ${replayed.text}`)
+    kept.push(trace.counts)
+    sample ??= trace
   })
+
+// Runs in the game's page before its scripts: puts itself between the race client and the worker, and
+// writes down each message, what it cost the page and when its answer came.
+function watchGame() {
+  if (window !== window.top) return
+  const log = (window.paceLog = [])
+  const now = { message: null, ms: 0, open: 0 }
+  window.paceOpen = () => now.open
+  // The client calls this where its own timer has stopped, so the copy costs the minds' budget nothing.
+  window.glacierRaceProbe = {
+    sample(direction, _, ms) {
+      if (direction === 'receive') now.ms = ms
+      else log.push({ sent: structuredClone(now.message), ms })
+    },
+  }
+  window.Worker = new Proxy(Worker, {
+    construct(Worker, args) {
+      const port = new Worker(...args)
+      if (!/race-worker/.test(String(args[0]))) return port
+      const client = {
+        postMessage(message) {
+          now.message = message
+          now.open++
+          port.postMessage(message)
+        },
+        terminate: () => port.terminate(),
+      }
+      port.onerror = (event) => client.onerror(event)
+      port.onmessageerror = (event) => client.onmessageerror(event)
+      port.onmessage = (event) => {
+        client.onmessage(event)
+        now.open--
+        const { id, error = null, took } = event.data
+        log.push({ handled: id, error, took, ms: now.ms })
+      }
+      return client
+    },
+  })
+}
+
+// Proof 2: `seconds` of the built game's own stepRace, one tick a call, with the pilot as the player.
+// -> what the page sent and was answered, the race as the game shows it, and the messages of the loading.
+async function recordGame(seconds) {
+  const context = await browser.newContext({ viewport: { width: 320, height: 180 } })
+  try {
+    // A level at which the riders think five times a second.
+    await context.addInitScript(() =>
+      localStorage.setItem('glacier.controls.v1', JSON.stringify({ quality: 1, adaptive: false })),
+    )
+    await context.addInitScript(watchGame)
+    const page = await context.newPage()
+    page.setDefaultTimeout(WAIT)
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
+    await page.goto(`${game}?e2e&seed=${GAME.seed}&relate=1&rivals=${GAME.rivals}&run=${GAME.run}`)
+    await page.locator('#start').click()
+    await page.waitForFunction(() => window.__rush?.state()?.phase === 'count')
+    const recorded = await page.evaluate(
+      async ([seconds, dt]) => {
+        const log = window.paceLog
+        // Under ?e2e the frame loop draws and never steps the race. Software drawing would take all the
+        // time there is, so the page draws no more.
+        window.requestAnimationFrame = () => 0
+        const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+        // The game does not wait for its heat graph or its world. This does, so that they are not opened
+        // in the middle of the countdown: nothing open, and nothing new, for half a second.
+        const open = window.paceOpen()
+        for (let still = 0, seen = -1; still < 50; await pause(10)) {
+          still = window.paceOpen() === 0 && log.length === seen ? still + 1 : 0
+          seen = log.length
+        }
+        const loading = log.splice(0).filter((entry) => entry.sent).length
+        const { phase } = window.__rush.state()
+        let steps = 0
+        for (; window.__rush.state().elapsed < seconds; steps++) {
+          log.push({ draw: steps })
+          window.__rush.advance(dt, { pilot: true })
+          await pause(steps % 8)
+        }
+        while (window.paceOpen()) await pause(1)
+        await pause(20)
+        return { open, phase, steps, loading, log: log.slice(), state: window.__rush.state() }
+      },
+      [seconds, SUBSTEP],
+    )
+    return { ...recorded, errors }
+  } finally {
+    await context.close()
+  }
+}
+
+// The game's heat built again from the parts startSki in src/main.js builds it from, stepped as its
+// stepRace steps it, behind a simulated worker that answers as the game's did.
+async function replayGame({ log }) {
+  const course = makeCourse(grid, courseLines.find((line) => line.run === GAME.run).id)
+  const lines = linesFor(course)
+  const rules = rulesFor(`?rivals=${GAME.rivals}`, GAME.rivals)
+  const brains = new Map()
+  const { seed } = GAME
+  const policy = mindedField(brains, { graded: rulesetOf(rules).range === 2 })
+  const heat = startHeat(course, GAME.rivals, { seed, rules, policy, lines, difficulty: 'normal' })
+  const drive = rival(pilotPersona, lines)
+  // The page's log as a trace: its writer needs a heat, of which the page shows too little.
+  const still = { course, seed, rules, ticks: 0, clock: 0, events: [], splits: [], riders: [] }
+  const writer = traceWriter(still, { options: {} })
+  for (const { draw, sent, handled, ms, ...answer } of log) {
+    if (draw !== undefined) writer.draw(SUBSTEP, 1)
+    else if (sent) writer.sent(sent).send = ms
+    else writer.handled(handled, { ...answer, receive: ms })
+  }
+  const recorded = json(writer.finish())
+  const engine = await mindEngine({ worker: true })
+  const world = await courseWorld(engine, course)
+  const sim = await slowWorker(engine, heat, { replay: recorded })
+  let field, session
+  try {
+    field = await sim.during(
+      openMinds(sim.client, heat, {
+        ...{ lines, event: null, world: () => world, rate: rateFor(1), callMs: FRAME_CALL_MS, brains },
+      }),
+    )
+    session = await sim.during(openHeatSession(sim.client, heat))
+    const story = storyTurn(sim.client, heat)
+    story.attach(session)
+    sim.start(field.minds())
+    let keys, steer
+    const step = fieldLoop(heat, {
+      tick: (dt) => heat.update(dt, keys, steer),
+      frame: () => field.frame(),
+      stop: () => field.stopTurns(),
+      story: () => story.tell(),
+    })
+    for (const { dt, ticks } of recorded.draws) {
+      await sim.draw(dt, ticks)
+      // pilotInput of src/e2e.js, which makes fresh keys for each call.
+      const input = { keys: new Set(), steer: 0 }
+      heat.player.input = input
+      drive(heat.player, heat, SUBSTEP)
+      ;({ keys, steer } = heat.player.input)
+      step(dt, ticks)
+    }
+    const replayed = json(await sim.finish(field.stats))
+    return { recorded, replayed, state: json(shown(heat)), stats: field.stats }
+  } finally {
+    sim.stop()
+    await sim.during(Promise.all([field?.close(), session?.close()]))
+    sim.close()
+    await world.free()
+  }
+}
+
+// What window.__rush.state() gives of a heat that Node has too.
+function shown(heat) {
+  const race = heat.player.race
+  const events = {}
+  for (const { kind } of heat.events) events[kind] = (events[kind] ?? 0) + 1
+  const { phase, d, elapsed, speed, tuck, hits, score } = race
+  const standings = heatRun(heat).results()
+  return { phase, d, elapsed, speed, tuck, hits, score, seed: heat.seed, events, standings }
+}
+
+if (PLAY_GAME)
+  test('Node replays the game itself: the same messages and the same race', { timeout: WAIT }, async (t) => {
+    const recorded = await recordGame(GAME.seconds)
+    writeFileSync(join(out, 'game.json'), JSON.stringify(recorded))
+    const { errors, phase, steps, loading, open } = recorded
+    assert.deepEqual(errors, [])
+    assert.equal(phase, 'count')
+    const { recorded: page, replayed, state, stats } = await replayGame(recorded)
+    const sent = ({ op, name, digest, graph, tx, pair, draw, gap, place, error }) =>
+      json({ op, name, digest, graph, tx, pair, draw, gap, place, error })
+    assert.deepEqual(replayed.messages.map(sent), page.messages.map(sent))
+    for (const [key, value] of Object.entries(state)) assert.deepEqual(value, json(recorded.state[key]), key)
+    const records = page.messages.filter((m) => m.op === 'record').length
+    assert.ok(records > 0 && stats.worker && !stats.failed, 'the minds recorded nothing')
+    t.diagnostic(
+      `${steps} steps, ${page.messages.length} messages with their answers, ${records} of them records, and ` +
+        `the race after them are the same. ${loading} messages loaded it, ${open} of them open as it was ready`,
+    )
+  })
+
+test('a replay with one answer a draw later, or one intent changed, is not the recorded heat', async (t) => {
+  assert.ok(sample, 'no heat to change')
+  const { moved, i, late } = answerMoved(sample)
+  await assert.rejects(replayComparison(moved), (error) => {
+    t.diagnostic(`answer ${i} a draw later${late ? ', past its tick' : ''}: ${error.message}`)
+    return /the trace (does not expect message|answers message)/.test(error.message)
+  })
+  const changed = json(sample)
+  assert.ok(changed.intents.length, 'no intent to change')
+  changed.intents[0].reason = 'none'
+  const { first, text } = await replayComparison(changed)
+  t.diagnostic(text)
+  assert.deepEqual([first?.part, first?.index, first?.field], ['intent', 0, 'reason'])
+})
 
 test(`late turns and committed records: ${settings}`, () => {
   assert.ok(kept.length, 'no heat to judge')
