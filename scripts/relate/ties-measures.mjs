@@ -4,12 +4,11 @@
 import { contact } from '../../src/heat.js'
 import { shove } from '../../src/race.js'
 import { towShare } from '../../src/speed.js'
-import { TIES, createTies, grudges, mates, rivals } from './stand-in-ties.mjs'
+import { PLAYER, TIES, createTies, grudges, lineKey, mates, rivals, skis } from './stand-in-ties.mjs'
+import { PURSUIT, beside, together } from './stand-in-pursuit.mjs'
 import { passObserver, riderOutcomes } from './split-field.mjs'
 
 const dt = 1 / 60
-const lineKey = (race) => (race.line ? race.line.i : -1)
-const skis = (race) => race.phase === 'ski' && !race.down
 // Decisions this many seconds apart belong to one episode.
 const EPISODE = 1
 
@@ -107,6 +106,86 @@ export function tieObserver() {
           suffered: r.overtakesSuffered,
           passes: r.passesOnSnow,
         })),
+      }
+    },
+  }
+}
+
+// What a player sees of the riders ahead: this far down the course, on the same snow.
+const SEEN = 40
+// A pass between a pursuer and its target counts as a swap until this long after the pursuit.
+const SWAP = 1
+
+// What passed between any two riders and what of it the player could see, whether a pursuit runs or not.
+// near: seconds beside, within 5 m along and 3 m across, and beside in the player's view, by pair, and under
+// 'last' for each rider and the last to shove it who is no crew-mate. shoves: [t, actor, victim, seen, last],
+// where last is the time of the victim's own shove on the actor if that was the last on it by no crew-mate.
+// felled: the same for knockdowns, without last. unsteady: [actor, rider] of falls from lost balance that
+// name another rider.
+export function pursuitObserver() {
+  const near = {}
+  const last = new Map()
+  const [shoves, felled, unsteady] = [[], [], []]
+  let next = 0
+  let pairs = null
+  const short = (id) => (id === PLAYER ? id : id.slice(-2))
+  const add = (key, slot) => ((near[key] ??= [0, 0, 0])[slot] += 1)
+  return {
+    each(heat) {
+      const you = heat.riders.find((r) => r.id === PLAYER)?.race
+      const inView = (line, d) =>
+        !!you && skis(you) && line === lineKey(you) && d >= you.d && d - you.d <= SEEN
+      for (; next < heat.events.length; next++) {
+        const e = heat.events[next]
+        const other = e.actor !== PLAYER && (e.victim ?? e.rider) !== PLAYER
+        const seen = other && inView(e.line, e.d) ? 1 : 0
+        if (e.kind === 'shove') {
+          const [a, b] = [e.actor, e.victim].map((id) => heat.riders.find((r) => r.id === id))
+          const was = last.get(a.id)
+          shoves.push([
+            Math.round(e.t * 1000) / 1000,
+            short(a.id),
+            short(b.id),
+            seen,
+            was?.by === b ? was.t : null,
+          ])
+          if (!mates(a, b)) last.set(b.id, { by: a, t: e.t })
+        } else if (e.kind === 'fall' && e.actor) {
+          const two = [short(e.actor), short(e.rider)]
+          if (e.cause === 'knockdown') felled.push([e.t, ...two, seen])
+          else if (e.cause === 'balance') unsteady.push(two)
+        }
+      }
+      pairs ??= heat.riders.flatMap((a, i) => heat.riders.slice(i + 1).map((b) => [a, b]))
+      for (const [a, b] of pairs) {
+        if (!together(a.race, b.race, PURSUIT.near)) continue
+        const by = beside(a.race, b.race)
+        const seen = by && a.id !== PLAYER && b.id !== PLAYER && inView(lineKey(a.race), a.race.d)
+        const keys = [short(a.id) + '-' + short(b.id)]
+        if (last.get(a.id)?.by === b) keys.push('last')
+        if (last.get(b.id)?.by === a) keys.push('last')
+        for (const key of keys) {
+          add(key, 1)
+          if (by) add(key, 0)
+          if (seen) add(key, 2)
+        }
+      }
+    },
+    // pursuits: the log of createPursuits.
+    result(heat, pursuits) {
+      const swap = (e) =>
+        pursuits.some(
+          (p) =>
+            [p.rider, p.target].includes(e.rider) &&
+            [p.rider, p.target].includes(e.passed) &&
+            e.t >= p.start.t &&
+            e.t <= p.end.t + SWAP,
+        )
+      const seconds = ([key, ticks]) => [key, ticks.map((n) => Math.round(n * dt * 1000) / 1000)]
+      return {
+        near: Object.fromEntries(Object.entries(near).map(seconds)),
+        ...{ shoves, felled, unsteady, pursuits },
+        swaps: heat.events.filter((e) => e.kind === 'overtake' && swap(e)).length,
       }
     },
   }

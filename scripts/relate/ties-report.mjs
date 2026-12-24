@@ -1,5 +1,6 @@
 // Reads the rows of ./ties.mjs and prints what each arm changed, on minus off on the same seeds.
 //   node scripts/relate/ties-report.mjs FILE... --arm NAME [--off none] [--measures falls,pairs] [--cells] [--fps 30]
+//   ... --arm NAME --off OTHER --base control --level average [--player shoving] [--rules 3]     a pursuit's arm
 //   node scripts/relate/ties-report.mjs FILE... --control     the heats without ties, by course and rules
 //   node scripts/relate/ties-report.mjs FILE... --ground      how often a tie could act
 // An interval is the 95% t interval of a paired difference over seeds. Pooled over courses and rules,
@@ -11,6 +12,7 @@ import { cast } from '../../src/rivals/personas.js'
 import { MARKS, judge } from './marks.mjs'
 import { estimate } from './split-field.mjs'
 import { PLAYER, mates, rivals, shams } from './stand-in-ties.mjs'
+import { readArm } from './ties.mjs'
 
 const personas = new Map(cast.map((persona) => [persona.id, { id: persona.id, persona }]))
 const rider = (id) => personas.get(id) ?? { id, persona: null }
@@ -28,6 +30,103 @@ const KINDS = {
   youByOthers: (a, b) => b === PLAYER && !three(a),
 }
 const DONE = ['shoves', 'knockdowns', 'block', 'front', 'tow', 'bumps', 'passed']
+
+const long = (id) => (id === PLAYER ? id : 'rider-' + id)
+// The pairs a pursuit may name in advance: each of the player's rivals with the player, any rider with the
+// player, and listed rivals.
+const NAMED = {
+  three: (a, b) => b === PLAYER && three(a),
+  anyone: (a, b) => b === PLAYER && a !== PLAYER,
+  rivals: KINDS.rivals,
+}
+const EITHER = (is) => (a, b) => is(a, b) || is(b, a)
+const WITHIN = [5, 10]
+
+// The longest run of shoves between any one pair, each within `most` seconds of the one before.
+function longestChain(shoves, most) {
+  const runs = new Map()
+  let longest = 0
+  for (const { t, a, b } of shoves) {
+    const key = [a, b].sort().join()
+    const run = runs.get(key)
+    const n = run && t - run.t <= most ? run.n + 1 : 1
+    runs.set(key, { t, n })
+    longest = Math.max(longest, n)
+  }
+  return longest
+}
+
+// What a row of the second round adds (pursuitObserver in ./ties-measures.mjs).
+function pursuitMeasures(row) {
+  const out = {}
+  const some = (key, n) => ((out[key] = n), (out['some.' + key] = Number(n > 0)))
+  const near = Object.entries(row.near).map(([key, s]) => [...key.split('-').map(long), s])
+  const shoves = row.shoves.map(([t, a, b, seen, last]) => ({ t, a: long(a), b: long(b), seen, last }))
+  const felled = row.felled.map(([t, a, b, seen]) => ({ t, a: long(a), b: long(b), seen }))
+  const byLast = (s) => s.last !== null
+  for (const [kind, is] of Object.entries(NAMED)) {
+    const both = EITHER(is)
+    const mine = near.filter(([a, b]) => b && both(a, b))
+    out['beside.' + kind] = sum(mine.map(([, , s]) => s[0]))
+    out['near.' + kind] = sum(mine.map(([, , s]) => s[1]))
+    out['seen.beside.' + kind] = sum(mine.map(([, , s]) => s[2]))
+    some('did.' + kind, shoves.filter((s) => is(s.a, s.b)).length)
+    some('felled.' + kind, felled.filter((s) => is(s.a, s.b)).length)
+    out['unsteady.' + kind] = row.unsteady.filter(([a, b]) => both(long(a), long(b))).length
+    out['touch.' + kind] = sum(
+      Object.entries(row.pairs).map(([key, did]) => (both(...key.split('>')) ? (did.bumps ?? 0) : 0)),
+    )
+    const passed = Object.entries(row.pairs).map(([key, did]) =>
+      both(...key.split('>')) ? (did.passed ?? 0) : 0,
+    )
+    out['overtakesWithout.' + kind] = (row.overtakes - sum(passed)) / row.km
+  }
+  const last = row.near.last ?? [0, 0, 0]
+  Object.assign(out, { 'beside.last': last[0], 'near.last': last[1], 'seen.beside.last': last[2] })
+  for (const T of WITHIN) {
+    const given = shoves.filter((s) =>
+      shoves.some((w) => w.a === s.b && w.b === s.a && w.t < s.t && s.t - w.t <= T),
+    )
+    some(`returned.you.${T}`, given.filter((s) => s.b === PLAYER).length)
+    some(`returned.last.${T}`, shoves.filter((s) => byLast(s) && s.t - s.last <= T).length)
+  }
+  some('seen.shoves.all', shoves.filter((s) => s.seen).length)
+  some('seen.shoves.rivals', shoves.filter((s) => s.seen && KINDS.rivals(s.a, s.b)).length)
+  some('seen.shoves.last', shoves.filter((s) => s.seen && byLast(s)).length)
+  some('seen.felled.all', felled.filter((s) => s.seen).length)
+  some('seen.felled.rivals', felled.filter((s) => s.seen && KINDS.rivals(s.a, s.b)).length)
+  some('gave.you', shoves.filter((s) => s.a === PLAYER).length)
+  out.chain = longestChain(shoves, 10)
+  out.swaps = row.swaps
+  out['overtakesWithout.swaps'] = (row.overtakes - row.swaps) / row.km
+  out.hunts = row.pursuits.length
+  out['hunts.s'] = sum(row.pursuits.map((p) => p.s))
+  const listed = row.riders.filter((r) => row.riders.some((o) => KINDS.rivals(r.id, o.id)))
+  const group = { three: row.riders.filter((r) => three(r.id)), listed }
+  group.you = row.riders.filter((r) => r.id === PLAYER)
+  for (const [name, riders] of Object.entries(group)) {
+    out[`price.${name}.time`] = mean(riders.map((r) => r.time))
+    out[`price.${name}.place`] = mean(riders.map((r) => r.position))
+    out[`price.${name}.falls`] = mean(riders.map((r) => r.falls))
+    out[`price.${name}.falls.fork`] = mean(riders.map((r) => r.forkFalls))
+  }
+  return out
+}
+
+// The first rider to start a pursuit and its target: the heats are the same until then. As they fared in the
+// heats with a pursuit, and over all heats, where one without counts as no difference.
+function firstHunt(on, off, side) {
+  const [first] = on.pursuits ?? []
+  const out = {}
+  for (const who of ['rider', 'target'])
+    for (const key of ['time', 'position', 'falls', 'forkFalls']) {
+      const row = side === 'on' ? on : off
+      const value = first ? row.riders.find((r) => r.id === first[who])[key] : null
+      out[`first.${who}.${key}`] = value
+      out[`firstAll.${who}.${key}`] = value ?? 0
+    }
+  return out
+}
 
 // Every measure of a row, flat.
 export function measures(row) {
@@ -66,6 +165,7 @@ export function measures(row) {
     )
     for (const key of ['time', 'position', 'falls']) out[`${name}.${key}`] = mean(spared.map((r) => r[key]))
   }
+  if (row.near) Object.assign(out, pursuitMeasures(row))
   const you = row.riders.find((r) => r.id === PLAYER)
   if (you) {
     out['you.falls'] = you.falls
@@ -86,21 +186,30 @@ export const readRows = (files) =>
       .map((line) => JSON.parse(line)),
   )
 
-const cellOf = (r) => [r.course, r.rules, r.fps].join(' ')
+// The player in a heat, its level, the difficulty and whether it shoves, told apart so that the heats of one
+// never stand for another's.
+const playerOf = (r) =>
+  [r.level ?? 'nobody', r.difficulty ?? 'normal', ...(r.player ? [r.player] : [])].join(' ')
+const cellOf = (r) => [r.course, r.rules, r.fps, playerOf(r)].join(' ')
 
 // The heats of an arm beside those without it, by cell and seed. Seeds that only one side has are out.
 export function paired(rows, arm, off = 'none', { offBase, base } = {}) {
   const pick = (name, at) => rows.filter((r) => r.arm === name && r.swap === null && (!at || r.base === at))
   // The control has no pacing: it stands beside every one of the minds.
   const loose = offBase === 'control' && base === 'mind'
-  const key = (r) => (loose ? [r.course, r.rules].join(' ') : cellOf(r)) + ' ' + r.seed
-  const before = new Map(pick(off, offBase).map((r) => [key(r), measures(r)]))
+  const key = (r) => (loose ? [r.course, r.rules, playerOf(r)].join(' ') : cellOf(r)) + ' ' + r.seed
+  const before = new Map(pick(off, offBase).map((r) => [key(r), { row: r, all: measures(r) }]))
   const cells = new Map()
   for (const r of pick(arm, base)) {
     const was = before.get(key(r))
     if (!was) continue
     const cell = cells.get(cellOf(r)) ?? cells.set(cellOf(r), []).get(cellOf(r))
-    cell.push({ seed: r.seed, on: measures(r), off: was })
+    const first = (side) => (r.pursuits ? firstHunt(r, was.row, side) : {})
+    cell.push({
+      seed: r.seed,
+      on: { ...measures(r), ...first('on') },
+      off: { ...was.all, ...first('off') },
+    })
   }
   for (const pairs of cells.values()) pairs.sort((a, b) => a.seed - b.seed)
   return cells
@@ -150,7 +259,7 @@ function showTows(rows, arm) {
 }
 
 // The ratio to the other side of each mark over all cells: the heats of a seed are added up first.
-function pooledMark(mark, cells) {
+export function pooledMark(mark, cells) {
   const seeds = new Map()
   for (const pairs of cells.values())
     for (const { seed, on, off } of pairs) {
@@ -160,6 +269,18 @@ function pooledMark(mark, cells) {
     }
   const all = [...seeds.values()]
   return judge(mark, ...[0, 1].map((k) => all.map((s) => s[k] / cells.size)))
+}
+
+// The marks of an arm. A pursuit is judged on overtakes without the pairs it could name as well.
+export function marksOf(arm) {
+  const [name] = readArm(arm).hunt?.pursuits ?? []
+  const kind = { 'go-player': 'three', 'go-player-back': 'anyone', 'go-rival': 'rivals', 'go-back': 'swaps' }[
+    name
+  ]
+  const [, overtakes] = MARKS
+  return kind
+    ? [...MARKS, { ...overtakes, title: 'The same without ' + kind, row: 'overtakesWithout.' + kind }]
+    : MARKS
 }
 
 const f = (x, n = 3) => (x == null ? 'n/a' : x.toFixed(n))
@@ -183,7 +304,7 @@ function showArm(rows, { arm, off, cells: each, measures: wanted, base, offBase 
     return p.on || p.off ? [[m, f(p.off), f(p.on), f(p.mean), span(p.interval), signs(m)]] : []
   })
   console.log(table(['a heat', 'off', 'on', 'on - off', '95%', 'cells'], body))
-  for (const mark of MARKS) {
+  for (const mark of marksOf(arm)) {
     const judged = [...cells].map(([name, pairs]) => {
       const [was, now] = ['off', 'on'].map((side) => pairs.map((p) => p[side][mark.row]))
       return { name, ...judge(mark, was, now) }
@@ -300,15 +421,29 @@ function showSplit(rows, arm) {
   const heats = rows.filter((r) => r.arm === arm && r.swap !== null)
   const pairs = Map.groupBy(heats, (r) => cellOf(r) + ' ' + r.seed)
   const seeds = {}
+  // With a pursuit, each rider it names in the heat in which it could pursue less the other.
+  const pursuit = readArm(arm).hunt?.pursuits[0]
+  const named = (row, id) =>
+    pursuit === 'go-player'
+      ? three(id)
+      : pursuit !== 'go-rival' || row.riders.some((o) => KINDS.rivals(id, o.id))
   for (const two of pairs.values()) {
     if (two.length !== 2) continue
     for (const key of ['position', 'time', 'falls', 'made', 'suffered', 'passes']) {
-      const gap = mean(
-        two.map(({ riders, on }) => {
-          const half = (is) => mean(riders.filter((r) => on.includes(r.id) === is).map((r) => r[key]))
-          return half(true) - half(false)
-        }),
-      )
+      const own = ({ id }) => {
+        const [on, off] = [true, false].map((is) => two.find((r) => r.on.includes(id) === is))
+        return on.riders.find((r) => r.id === id)[key] - off.riders.find((r) => r.id === id)[key]
+      }
+      const theirs = two[0].riders.filter((r) => r.id !== PLAYER && named(two[0], r.id))
+      if (pursuit && !theirs.length) continue
+      const gap = pursuit
+        ? mean(theirs.map(own))
+        : mean(
+            two.map(({ riders, on }) => {
+              const half = (is) => mean(riders.filter((r) => on.includes(r.id) === is).map((r) => r[key]))
+              return half(true) - half(false)
+            }),
+          )
       ;((seeds[key] ??= {})[two[0].seed] ??= []).push(gap)
     }
   }
@@ -328,6 +463,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       off: { type: 'string', default: 'none' },
       base: { type: 'string' },
       fps: { type: 'string' },
+      level: { type: 'string' },
+      player: { type: 'string' },
+      rules: { type: 'string' },
       'off-base': { type: 'string' },
       measures: { type: 'string' },
       cells: { type: 'boolean' },
@@ -337,7 +475,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     },
   })
   // The control has no pacing, so its rows stand at any.
-  const rows = readRows(positionals).filter((r) => !v.fps || r.base === 'control' || r.fps === v.fps)
+  const rows = readRows(positionals).filter(
+    (r) =>
+      (!v.fps || r.base === 'control' || r.fps === v.fps) &&
+      (!v.level || (r.level ?? 'none') === v.level) &&
+      (!v.level || (r.player ?? undefined) === v.player) &&
+      (!v.rules || r.rules === v.rules),
+  )
   if (v.control) showControl(rows)
   if (v.ground) showGround(rows)
   for (const arm of v.arm ?? [])

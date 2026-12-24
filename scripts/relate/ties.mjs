@@ -1,7 +1,10 @@
 // Races the candidate ties of ./stand-in-ties.mjs on tuning seeds, one JSON line a heat (#430, work 3).
 //   node scripts/relate/ties.mjs --out FILE --arms 'none;truce-shove;feud-target+feud-pass' [options]
 // An arm is one or more candidates joined by +, with @wide, @settle or @delay=1.2 for the settings of
-// createTies. none is the heat without ties. Base control is policy v2 or v3 with ties and no Relate;
+// createTies. It may also name the pursuits of ./stand-in-pursuit.mjs, with @budget=10 and @cap=15 seconds a
+// rider, @for=10 seconds after a shove, @one for one rider at a time, @redraw for new draws in their place, and
+// @range=15 and @lead=0 for the two constants. --player shoving gives the scripted player of --level the keys
+// of a shove. With --split and a pursuit, only the pursuits are switched by half. none is the heat without ties. Base control is policy v2 or v3 with ties and no Relate;
 // base mind is the default mind with ties, where player-seed also gives the cast's rivals of the player a
 // grudge in their graph. --ground adds how often each candidate could act. --split races each arm twice,
 // on for half the riders and then for the other half. Tuning seeds are 1 to 100, the default; --seed-start
@@ -11,11 +14,15 @@ import { availableParallelism } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Worker, isMainThread, parentPort } from 'node:worker_threads'
+import { shoveKeys } from '../../src/race.js'
 import { makeCourse } from '../../src/geo.js'
+import { hypot } from '../../src/portable-math.js'
 import { grid, heatSetup, runHeat } from './heat-runner.mjs'
 import { gridHalves } from './split-field.mjs'
-import { ARMS, PLAYER, bindTies, createTies, grudges, tieField } from './stand-in-ties.mjs'
-import { countChanges, groundObserver, tieObserver } from './ties-measures.mjs'
+import { ARMS, PLAYER, bindTies, createTies, grudges, inReach, tieField } from './stand-in-ties.mjs'
+import { PURSUITS, createPursuits } from './stand-in-pursuit.mjs'
+import { levels } from './players.mjs'
+import { countChanges, groundObserver, pursuitObserver, tieObserver } from './ties-measures.mjs'
 
 export const COURSES = [
   'logan-pass',
@@ -37,15 +44,42 @@ export function readArm(name) {
   const [list, ...options] = name.split('@')
   const arms = list === 'none' ? [] : list.split('+')
   const seeded = arms.includes(SEEDED)
-  const out = { arms: arms.filter((a) => a !== SEEDED), seeded }
+  const pursuits = arms.filter((a) => PURSUITS.includes(a))
+  const out = { arms: arms.filter((a) => a !== SEEDED && !pursuits.includes(a)), seeded }
+  if (pursuits.length) out.hunt = { pursuits }
   for (const arm of out.arms) if (!ARMS.includes(arm)) throw new Error('unknown arm ' + arm)
   for (const o of options) {
     const [key, value] = o.split('=')
     if (key === 'delay' && Number(value) >= 0) out.delay = Number(value)
     else if (key === 'wide' || key === 'settle') out[key] = true
+    else if (out.hunt && (key === 'one' || key === 'redraw')) out.hunt[key] = true
+    else if (out.hunt && ['budget', 'for', 'cap', 'range', 'lead'].includes(key) && Number(value) >= 0)
+      out.hunt[key] = Number(value)
     else throw new Error('unknown setting ' + o)
   }
   return out
+}
+
+// The scripted player of players.mjs with the shove keys: it shoves whoever has been in its reach for its
+// reaction time, and steers toward no one. It draws nothing at random.
+export function shoving(drive, { reaction }) {
+  const held = { [-1]: 0, 1: 0 }
+  return function shover(rider, heat, dt) {
+    drive(rider, heat, dt)
+    const { race } = rider
+    const by = {}
+    for (const side of [-1, 1]) {
+      by[side] = race.phase === 'ski' ? inReach(rider, heat, side) : null
+      held[side] = by[side] ? held[side] + dt : 0
+    }
+    if (!race.canShove || race.shoveWait > 0 || race.balance <= 0.6) return
+    const far = (side) => {
+      const other = by[side].race
+      return hypot(other.d - race.d, other.lateral - race.lateral)
+    }
+    const [side] = [-1, 1].filter((k) => held[k] >= reaction - 1e-9).sort((a, b) => far(a) - far(b))
+    if (side) rider.input.keys.add(side > 0 ? shoveKeys.right : shoveKeys.left)
+  }
 }
 
 const courses = new Map()
@@ -72,18 +106,32 @@ async function mindBase(course) {
 export async function raceTies(job, watch = {}) {
   const { course: id, seed, rules, arm = 'none', level = null, difficulty = 'normal' } = job
   const { base = 'control', fps = 'unpaced', swap = null, ground = false, log = false } = job
+  const { player = null } = job
   const course = courseOf(id)
-  const { seeded, ...settings } = readArm(arm)
+  const { seeded, hunt, ...settings } = readArm(arm)
   if (seeded && base !== 'mind') throw new Error('player-seed needs the mind base')
   const setup = heatSetup(course, { seed, riders: 8, rules, difficulty, level, policy: 'mind' })
   const entries = setup.make()
+  if (player !== null) {
+    if (player !== 'shoving' || !level) throw new Error('--player is shoving, and needs a --level')
+    const you = entries.find((e) => e.id === PLAYER)
+    you.drive = shoving(you.drive, levels[level])
+  }
   const seen = tieObserver()
+  const met = pursuitObserver()
   let ties = null
+  let hunts = null
   let could = null
   function open(heat, mind) {
     const half = swap === null ? null : new Set(gridHalves(heat.riders)[swap])
     const on = (rider) => !half || half.has(rider.id)
-    ties = createTies(heat, { ...settings, difficulty, on })
+    // With a pursuit in the arm the ties hold for every rider, and only who may pursue is split.
+    ties = createTies(heat, { ...settings, difficulty, ...(!hunt && { on }) })
+    if (hunt) {
+      const { delay } = settings
+      const holds = (rider) => mind?.holds?.(rider, heat) ?? null
+      hunts = createPursuits(heat, { ...hunt, ...(delay !== undefined && { delay }), difficulty, on, holds })
+    }
     if (ground) {
       const shadows = ARMS.map((name) => ({ name, arms: [name] }))
       const wide = ['feud-target', 'feud-pass', 'feud-aside']
@@ -94,12 +142,14 @@ export async function raceTies(job, watch = {}) {
       seen.decided(rider, view, taken)
       could?.decided(rider, view, now)
     }
-    bindTies(entries.brains, tieField(heat, ties, { mind, heard }))
+    bindTies(entries.brains, tieField(heat, ties, { mind, heard, hunts }))
   }
   const each = (heat) => {
     if (!ties) open(heat)
     ties.watch()
+    hunts?.watch()
     seen.each(heat)
+    met.each(heat)
     could?.each(heat)
     watch.each?.(heat)
   }
@@ -140,6 +190,9 @@ export async function raceTies(job, watch = {}) {
   }
   return {
     ...{ course: id, km: Number(course.km), rules, seed, arm, base, fps, level, difficulty, swap },
+    ...(player && { player }),
+    ...met.result(heat, hunts?.close() ?? []),
+    ...(hunts && { mind: hunts.mind }),
     ...seen.result(heat),
     ...(swap !== null && { on: gridHalves(heat.riders)[swap] }),
     changed: countChanges(ties.log),
@@ -150,7 +203,18 @@ export async function raceTies(job, watch = {}) {
 }
 
 const keyOf = (j) =>
-  [j.course, j.rules, j.seed, j.arm, j.base, j.fps, j.level, j.difficulty, j.swap ?? null].join()
+  [
+    j.course,
+    j.rules,
+    j.seed,
+    j.arm,
+    j.base,
+    j.fps,
+    j.level,
+    j.difficulty,
+    j.swap ?? null,
+    j.player ?? null,
+  ].join()
 
 async function main() {
   const { values } = parseArgs({
@@ -165,6 +229,7 @@ async function main() {
       base: { type: 'string', default: 'control' },
       fps: { type: 'string', default: 'unpaced' },
       level: { type: 'string' },
+      player: { type: 'string' },
       difficulty: { type: 'string', default: 'normal' },
       split: { type: 'boolean', default: false },
       ground: { type: 'boolean', default: false },
@@ -201,7 +266,11 @@ async function main() {
                   ground: values.ground,
                   log: values.log,
                 },
-                ...{ level: values.level ?? null, difficulty: values.difficulty },
+                ...{
+                  level: values.level ?? null,
+                  difficulty: values.difficulty,
+                  player: values.player ?? null,
+                },
               })
   const left = jobs.filter((j) => !done.has(keyOf(j)))
   console.error(`${left.length} heats to race, ${jobs.length - left.length} already there`)

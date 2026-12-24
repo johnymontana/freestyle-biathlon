@@ -62,8 +62,8 @@ export const SHAM = [
 ]
 
 export const PLAYER = 'you'
-const lineKey = (race) => (race.line ? race.line.i : -1)
-const skis = (race) => race.phase === 'ski' && !race.down
+export const lineKey = (race) => (race.line ? race.line.i : -1)
+export const skis = (race) => race.phase === 'ski' && !race.down
 
 export const mates = (a, b) => a !== b && !!a.persona?.crew && a.persona.crew === b.persona?.crew
 // Listed rivals, from either side. Crew-mates never are.
@@ -102,6 +102,9 @@ function seen(rider, heat, id) {
   const across = b.lateral - a.lateral
   return { i, gap: Math.abs(back), back, across, speed: b.speed, down: false, air: !!b.air }
 }
+
+// What a rider takes up when a pursuit ends between two of its own decisions, so that no brake stays on.
+const RELEASE = Object.freeze({ tuck: true, boost: false, brake: false })
 
 const act = (name, view, more = {}) => ({ name, inputs: { ...tactics[name](view), ...more } })
 
@@ -365,22 +368,46 @@ export function createTies(
 }
 
 // The field that gives each brain its ties. mind: the field already bound, whose answer is asked first,
-// always, and kept unless a tie changes it. heard(rider, view, now) gets what each rider takes up.
-export function tieField(heat, ties, { mind = null, heard = () => {} } = {}) {
+// always, and kept unless a tie changes it. heard(rider, view, now) gets what each rider takes up. hunts: the
+// pursuits of ./stand-in-pursuit.mjs, which come before both and steer on every tick while one runs.
+export function tieField(heat, ties, { mind = null, heard = () => {}, hunts = null } = {}) {
+  // Whether each rider's mind had an intent fall due on this tick.
+  const fell = new Map()
+  const nowOf = (view, choice, own) => {
+    const range = choice === 'ease' || choice === 'charge'
+    const name = own?.name ?? choice
+    return own ?? { name, inputs: range ? {} : tactics[name](view) }
+  }
+  function tied(rider, view, choice, own) {
+    if (own === null && choice === undefined) return null
+    const range = choice === 'ease' || choice === 'charge'
+    const now = nowOf(view, choice, own)
+    const left = range || (own && own.name !== 'shove' && own.name !== 'block')
+    const it = left ? null : ties.decide(rider, view, now, !!own)
+    heard(rider, view, range ? { name: choice, inputs: {} } : (it ?? now), now)
+    return it ? { name: it.name, inputs: it.inputs } : own
+  }
   return {
-    due: (rider, h) => mind?.due(rider, h) ?? false,
+    due(rider, h) {
+      const own = mind?.due(rider, h) ?? false
+      if (!hunts) return own
+      fell.set(rider.id, own)
+      return own || hunts.active(rider)
+    },
     lane: (rider, h) => mind?.lane(rider, h) ?? null,
     holds: (rider, h) => mind?.holds?.(rider, h) ?? null,
     inputs(rider, view, h, choice) {
-      const own = mind?.inputs(rider, view, h, choice) ?? null
-      const name = own?.name ?? choice
-      if (name === undefined) return null
-      const range = choice === 'ease' || choice === 'charge'
-      const now = own ?? { name, inputs: range ? {} : tactics[name](view) }
-      const left = range || (own && own.name !== 'shove' && own.name !== 'block')
-      const it = left ? null : ties.decide(rider, view, now, !!own)
-      heard(rider, view, range ? { name: choice, inputs: {} } : (it ?? now), now)
-      return it ? { name: it.name, inputs: it.inputs } : own
+      // Between decisions a pursuit asks on every tick, and the mind only when it has something to say.
+      const ask = !hunts || choice !== undefined || fell.get(rider.id)
+      const own = (ask && mind?.inputs(rider, view, h, choice)) || null
+      const it = hunts?.decide(rider, view, choice, own)
+      if (!it) return tied(rider, view, choice, own)
+      if (it.release) {
+        const then = tied(rider, view, choice, own)
+        return { name: then?.name ?? 'settle', inputs: { ...RELEASE, ...then?.inputs } }
+      }
+      if (choice !== undefined) heard(rider, view, it, nowOf(view, choice, own))
+      return it
     },
   }
 }
