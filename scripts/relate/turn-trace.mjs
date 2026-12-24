@@ -12,8 +12,9 @@
 //
 // A trace ends at the writer's finish(), after the last draw. A page may wait before it for answers still
 // on their way: they are in the trace, handled in the gap of the last draw, and so is what the page sends
-// on hearing them, which the last draw counts. A message with no answer by then has no gap and no place,
-// and nothing else of an answer. An independent run may end with other messages open.
+// on hearing them, which the last draw counts. A message with no answer by then is open: no gap,
+// no place and no error, and took and receive are 0. Its reached, began and ended may be set, as the
+// worker may have had it in hand. An independent run may end with other messages open.
 //
 // A trace is plain JSON:
 //   format    TRACE_FORMAT
