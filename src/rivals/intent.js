@@ -2,25 +2,14 @@ import { TACTICS, tactics } from './tactics.js'
 import { shove } from '../race.js'
 import { slipstream } from '../speed.js'
 import { hold } from './holds.js'
+import { TACTIC_NAMES } from './tactic-names.js'
+
+export { TACTIC_NAMES }
 
 // The intent contract (#201, ADR 0051): what a rider means to do, named in the shared tactic
 // vocabulary of policy v2 (#152). A mind picks an intent; the executor below turns it into the
 // inputs of src/rivals/tactics.js, or into nothing, when the policy v2 rule decides instead.
 // Nothing here draws randomness or reads Relate.
-
-// The nine tactics an intent can name, frozen. tests/intent.test.js holds this list to the keys of
-// `tactics` and, once #207 lands, the mind ontology. A mind is seeded with these and the range tactics.
-export const TACTIC_NAMES = Object.freeze([
-  'settle',
-  'draft',
-  'slingshot',
-  'undercut',
-  'block',
-  'shove',
-  'send',
-  'conserve',
-  'recover',
-])
 
 // Why a rider holds an intent. 'rule' is the policy v2 rule, the fallback whenever a mind has
 // no live intent; the others name what in the mind chose it. 'held' is an intent that names no tactic

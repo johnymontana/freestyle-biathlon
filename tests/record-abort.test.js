@@ -42,7 +42,7 @@ const blank = (t) => ({
   report: null,
   intent: null,
 })
-// A turn with every kind of write but a payoff. The rider already holds the first two patches.
+// A turn with every kind of write. The rider already holds the first two patches.
 const [held, gone, hit] = [patches[0], patches[6], patches[12]]
 const full = () => ({
   ...blank(9),
@@ -54,6 +54,14 @@ const full = () => ({
   crashes: [{ ...at(hit), t: 8, event: 6 }],
   saw: [at(held, 0.3)],
   absent: [at(gone)],
+  report: {
+    key: 'c|draft|' + ana,
+    context: 'c',
+    target: ana,
+    tactic: 'draft',
+    gain: 0.5,
+    scars: [{ d: 1, x: 0 }],
+  },
   intent: { tactic: 'settle', target: null, lane: null, expiry: 12, reason: 'map' },
 })
 
@@ -111,6 +119,9 @@ for (const [what, name, nth, map] of [
   ['a crash', 'mind.crashed', 1, false],
   ['the revision after a crash', 'mind.reviseSeen', 1, false],
   ['the revision of a belief found untrue', 'mind.reviseLocal', 2, false],
+  ['what the rider witnessed', 'mind.witness', 1, false],
+  ['what its last tactic earned', 'mind.report', 1, false],
+  ['its intent', 'mind.intends', 1, false],
 ])
   test(`a record is refused whole when ${what} writes nothing`, async (t) => {
     const mind = await openMind(t, map)

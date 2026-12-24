@@ -37,6 +37,26 @@ test('the nine tactic names are the executor’s tactics and frozen, and a mind 
   }
 })
 
+test('the graph takes no intent that names a range tactic, and keeps the one it has', async () => {
+  const p = { id: 'r0', name: 'R0', skill: 0.8, risk: 0.5, aggression: 0.5, accuracy: 0.7, flair: 0.4 }
+  const mind = await createMind(engine, p, { lattice, lines, rivals: [{ id: 'r1', name: 'R1' }], seed: 3 })
+  try {
+    const it = { target: null, lane: null, expiry: 9, reason: 'rule' }
+    assert.equal(await intend(engine, mind, { ...it, tactic: 'draft' }, 1), true)
+    for (const tactic of ['charge', 'ease', 'dance'])
+      await assert.rejects(
+        intend(engine, mind, { ...it, tactic }, 2),
+        new RegExp('an intent cannot name ' + tactic),
+      )
+    assert.deepEqual(
+      read(mind.handle, 'MATCH (:Self)-[i:INTENDS]->(t:Tactic) RETURN t.name AS tactic, i.t AS t'),
+      [{ tactic: 'draft', t: 1 }],
+    )
+  } finally {
+    await freeMind(engine, mind)
+  }
+})
+
 test('an intent names a known tactic and reason with a finite expiry, and holds until then', () => {
   const it = intent({ tactic: 'block', target: 'r2', expiry: 10, reason: 'grudge' })
   assert.deepEqual({ ...it }, { tactic: 'block', target: 'r2', lane: null, expiry: 10, reason: 'grudge' })

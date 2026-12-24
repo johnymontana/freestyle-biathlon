@@ -5,7 +5,8 @@ import { isOpen } from './seed.js'
 // These two calls run on the paced engine after the current decision.
 export async function learn(engine, mind, outcome) {
   if (!outcome || !isOpen(mind)) return null
-  return engine.call(mind.handle, report, { ...outcome, run: mind.run })
+  const rows = await engine.call(mind.handle, report, { ...outcome, run: mind.run })
+  return rows?.length ? rows : null
 }
 
 export async function rank(engine, mind, opportunity) {
