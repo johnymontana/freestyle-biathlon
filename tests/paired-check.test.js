@@ -35,6 +35,10 @@ const keyOf = ({ ablate, split, json, 'save-baseline': file, ...settings }) =>
   createHash('sha256')
     .update(JSON.stringify(Object.entries(settings).sort()))
     .digest('hex')
+// The keys of the code, as the ledger and measure.json name them.
+const keysOf = { code: 'c'.repeat(64), race: 'd'.repeat(64) }
+// A heat of minds counts the turns they took. One of the control has no such count.
+const minded = (falls, trunksKnown) => ({ ...heat(falls, trunksKnown), turns: 2400 })
 // Learning saves a fall in most heats and costs one in some.
 const helps = ({ seed, rules }) => ({ on: 9 + ((seed * 7 + rules) % 3), off: 11 })
 
@@ -68,8 +72,8 @@ function results(t, options = {}) {
           const heats = course.split(',').map((course) =>
             Array.from({ length: count }, (_, i) => {
               const { on, off } = falls({ seed: start + i, i, rules, fps: pacing, course })
-              const mind = heat(on, { crashed: 1, saw: 2 })
-              const trunks = heat(off, null)
+              const mind = minded(on, { crashed: 1, saw: 2 })
+              const trunks = minded(off, null)
               const arms = ablate.split(',').map((arm) => [arm, arm === 'trunks' ? trunks : { ...mind }])
               return {
                 seed: start + i,
@@ -118,6 +122,7 @@ function results(t, options = {}) {
           const files = {
             'measure.json': {
               commit: cell.commit,
+              ...keysOf,
               plan: {
                 id,
                 blocks: structuredClone(blocks),
@@ -478,6 +483,147 @@ test('every cell of the folder is of one commit and one plan, read or not', (t) 
   assert.equal(check(folder).status, 0)
 })
 
+// A folder with one cell of each kind that the tool reads: judged, printed beside it, and passed over for its
+// pacing, for its course and for having no arm. The fault is planted in each in turn, at both rule sets.
+function eachKind(t, plant) {
+  const starts = [FROM, FROM + 10]
+  const blocks = starts.map((start, i) => ({ label: 'held-' + i, start, ...(i && { ablate: [] }) }))
+  const made = {}
+  const folder = results(t, {
+    ...{ starts, blocks, count: 10, fps: ['unpaced', '60', '30'] },
+    courses: ['rising-wolf', 'garden-wall', 'logan-pass'],
+    change: ({ start, settings, heats }) => {
+      if (start === FROM) return
+      delete settings.ablate
+      for (const row of heats[0]) delete row.trunks
+    },
+    after: (files, cell) => (made[cell.name] = structuredClone(files)),
+  })
+  const ask = () => check(folder, '--seeds', '10')
+  const sound = ask()
+  assert.match(sound.stdout, /^INFORMATION ONLY/, sound.stderr)
+  for (const rules of [2, 3])
+    for (const [cell, arm] of [
+      [`unpaced-rising-wolf-${FROM}`, true],
+      [`30-rising-wolf-${FROM}`, true],
+      [`unpaced-garden-wall-${FROM}`, true],
+      [`30-garden-wall-${FROM}`, true],
+      [`60-rising-wolf-${FROM}`, true],
+      [`60-garden-wall-${FROM}`, true],
+      [`30-logan-pass-${FROM}`, true],
+      [`30-rising-wolf-${FROM + 10}`, false],
+      [`unpaced-logan-pass-${FROM + 10}`, false],
+    ]) {
+      const name = `demo-r${rules}-${cell}-off`
+      const write = (files) => {
+        for (const file of ['measure.json', 'baseline.json'])
+          writeFileSync(join(folder, name, file), JSON.stringify(files[file]))
+      }
+      plant({
+        ...{ name, arm },
+        refuses: (edit, message) => {
+          const files = structuredClone(made[name])
+          edit(files)
+          write(files)
+          const result = ask()
+          refused(result, message)
+          // One plain line that names the cell.
+          assert.match(result.stderr, new RegExp(`^No verdict: cell ${name}[ ,].*\\n$`))
+        },
+      })
+      write(made[name])
+    }
+  assert.deepEqual(ask(), sound)
+}
+
+test('every cell has both keys of its code, whether it is read or not', (t) => {
+  eachKind(t, ({ refuses }) => {
+    for (const key of ['code', 'race'])
+      for (const edit of [
+        (m) => delete m[key],
+        (m) => (m[key] = null),
+        (m) => (m[key] = 'zzz'),
+        (m) => (m[key] = 'g'.repeat(64)),
+        (m) => (m[key] = m[key].slice(1)),
+        (m) => (m[key] = m[key] + '0'),
+        (m) => (m[key] = m[key].toUpperCase()),
+        (m) => (m[key] = [m[key]]),
+      ])
+        refuses(
+          ({ 'measure.json': m }) => edit(m),
+          new RegExp(` has no ${key} key of 64 hex digits in its measure\\.json$`, 'm'),
+        )
+  })
+})
+
+test('keys that every cell lacks, or that are the same nonsense in every cell, leave no verdict', (t) => {
+  for (const [edit, missing] of [
+    [(m) => ['code', 'race'].forEach((key) => delete m[key]), 'code'],
+    [(m) => delete m.code, 'code'],
+    [(m) => delete m.race, 'race'],
+    [(m) => (m.code = m.race = 'zzz'), 'code'],
+    [(m) => (m.code = 'zzz'), 'code'],
+    [(m) => (m.race = 'zzz'), 'race'],
+    [(m) => (m.race = ''), 'race'],
+    [(m) => (m.race = m.commit), 'race'],
+  ])
+    refused(
+      check(results(t, { after: (files) => edit(files['measure.json']) })),
+      new RegExp(`cell demo-r2-30-rising-wolf-900001-off has no ${missing} key of 64 hex digits`),
+    )
+})
+
+test('a heat in which the minds took no turn leaves no verdict, in any cell', (t) => {
+  eachKind(t, ({ arm, refuses }) => {
+    for (const column of arm ? ['mind', 'trunks'] : ['mind'])
+      for (const [edit, said] of [
+        [(heat) => (heat.turns = 0), '0'],
+        [(heat) => delete heat.turns, 'no'],
+        [(heat) => (heat.turns = null), 'null'],
+        [(heat) => (heat.turns = '2400'), '"2400"'],
+        [(heat) => (heat.turns = -1), '-1'],
+      ])
+        // One heat of the cell is enough, and it is not the first.
+        refuses(
+          ({ 'baseline.json': b }) => edit(b.baseline[0][3][column]),
+          new RegExp(`, seed \\d+4: the heat of ${column} counts ${said} turns, so it was raced without its`),
+        )
+  })
+})
+
+test('minds that took no turn in any heat leave no verdict', (t) => {
+  for (const columns of [['mind'], ['trunks'], ['mind', 'trunks']]) {
+    const change = ({ rows }) => {
+      for (const row of rows) for (const column of columns) row[column].turns = 0
+    }
+    refused(
+      check(results(t, { change })),
+      new RegExp(`seed 900001: the heat of ${columns[0]} counts 0 turns, so it was raced without its minds`),
+    )
+  }
+  // Every arm of a cell is a mind, whichever is asked for.
+  const change = ({ rows }) => {
+    rows[7].placebo.turns = 0
+  }
+  refused(
+    check(results(t, { ablate: 'trunks,placebo', change })),
+    /seed 900008: the heat of placebo counts 0/,
+  )
+})
+
+test('a heat of the control has no turns, and is read', (t) => {
+  // As compare.mjs saves it there is no count. A count of none would say the same.
+  const plain = check(results(t))
+  assert.equal(plain.status, 0, plain.stderr)
+  const change = ({ rows }) => {
+    for (const row of rows) {
+      assert.equal('turns' in row.v2, false)
+      row.v2.turns = row.seed % 2 ? 0 : null
+    }
+  }
+  assert.deepEqual(check(results(t, { change })), plain)
+})
+
 test('cells of a second plan beside a whole first block leave no verdict', (t) => {
   const beside = (options) => {
     const folder = results(t)
@@ -572,8 +718,6 @@ test('the arm is raced on the first block of the registered seeds alone', (t) =>
   assert.equal(direct(results(t, { starts: [FROM, FROM + 50], count: 50 })).verdict, 'PASS')
 })
 
-// The keys of the code, as the ledger and measure.json name them.
-const keysOf = { code: 'c'.repeat(64), race: 'd'.repeat(64) }
 // A folder of every cell that planCells makes of a plan, once the repository's own check takes the plan.
 function planFolder(t, plan, ledger, falls) {
   const seeds = plan.blocks.reduce((n, block) => n + (block.seeds ?? plan.seeds), 0)
@@ -600,7 +744,7 @@ function cellFolder(t, plan, falls = helps) {
         Object.assign(own.settings, given)
         if (!given.ablate) delete own.settings.ablate
       },
-      after: (files) => Object.assign(files['measure.json'], keysOf, { plan, cell }),
+      after: (files) => Object.assign(files['measure.json'], { plan, cell }),
     })
   }
   return folder

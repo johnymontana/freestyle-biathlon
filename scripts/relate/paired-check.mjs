@@ -2,8 +2,8 @@
 // changes in the falls of a heat, with its 95% interval over seeds.
 //   node scripts/relate/paired-check.mjs <folder> --from <first seed of the registered block>
 //     [--arm trunks] [--course rising-wolf] [--also garden-wall,numa-woods] [--seeds 100] [--json]
-// <folder> is one that fetch-measure.mjs filled: a folder a cell, each with measure.json (commit, plan
-// and cell), report.json (the settings, the seeds and the averages) and baseline.json (every heat).
+// <folder> is one that fetch-measure.mjs filled: a folder a cell, each with measure.json (commit, code keys,
+// plan and cell), report.json (the settings, the seeds and the averages) and baseline.json (every heat).
 // The rule asks for two separately written computations, so this file imports nothing of the repository
 // and shares no code with marks.mjs, effects.mjs or the first computation. Keep it that way.
 //
@@ -16,13 +16,18 @@
 // are refused, and so are a second block and a 60-frame follow-up, which race no pair of on and off.
 // Race the arm on the first 100 seeds of the block only. Blocks without it are passed over, but a judged
 // course that races it on any other seed has no verdict, at 60 frames too. Every cell of the folder must be
-// of one commit, with one pair of code keys, and of one plan, whether it is judged, printed or passed over.
-// An experiment's cell is refused.
+// of one commit and of one plan, whether it is judged, printed or passed over. Each must hold the two keys of
+// that commit, `code` and `race`, each of 64 hex digits as code-key.mjs writes them, and all cells the same
+// two. An experiment's cell is refused.
 // Every cell of the folder must agree with itself in its name, plan and arguments (measure.json), its
 // settings, control and seeds (report.json) and the shape of baseline.json. The heats are held against the
 // seeds and falls of the report in the cells with the arm: at every pacing for the judged course, unpaced
 // and at 30 frames for those of --also, and in no other cell. On and off are not told apart by name alone:
 // a rider that learns has counted the trunks it knows (trunksKnown) and one that does not has null.
+// In every cell, read or passed over, a heat of the mind or of an arm, which is a mind too, must count at
+// least one turn (`turns` in baseline.json). One without was raced without its minds. The count is one for all
+// riders of the heat, so a single rider without a turn does not show. The heats of the control have no minds
+// and no count, and those of a split are saved without one: neither is asked for it.
 // The key in baseline.json is a hash of the code, the settings and the ordered seeds, whatever the arms. It
 // cannot be worked out from the folder, so cells are held against each other: those that raced different
 // heats have different keys, and those of one commit that raced the same heats have one.
@@ -50,8 +55,8 @@
 // for information only (--from below 100001, --seeds other than 100, another --arm or --course, the plan of
 // a rehearsal), or when anything unforeseen happens, such as output that cannot be written.
 // The figures of the courses of --also never change the verdict. A fault in their pairs, or a setting that
-// the rule is not for, is printed in their place. Any other contradiction named above, within a cell or
-// between two, stops everything, whatever the course.
+// the rule is not for, is printed in their place. Any other fault named above, within a cell or between two,
+// stops everything, whatever the course: a missing key and a heat without a turn do too.
 import { readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -214,6 +219,11 @@ function readCell(folder, name) {
   const saved = load(folder, name, 'report.json')
   const heats = load(folder, name, 'baseline.json')
   need(/^[0-9a-f]{40}$/.test(measure?.commit), `cell ${name} does not name its commit`)
+  for (const key of ['code', 'race'])
+    need(
+      typeof measure[key] === 'string' && /^[0-9a-f]{64}$/.test(measure[key]),
+      `cell ${name} has no ${key} key of 64 hex digits in its measure.json`,
+    )
   need(!measure.experiment, `cell ${name} is of an experiment, not of a comparison`)
   need(
     measure.cell?.name === name,
@@ -296,6 +306,13 @@ function readCell(folder, name) {
   need(/^[0-9a-f]{64}$/.test(key), `the baseline.json of cell ${name} has no key as compare.mjs makes it`)
   const arms = typeof settings.ablate === 'string' ? settings.ablate.split(',') : []
   need(new Set(arms).size === arms.length, `cell ${name} names an arm twice: ${settings.ablate}`)
+  // A heat that is not there is found where the pairs are made.
+  for (const row of rows[0])
+    for (const column of ['mind', ...arms].filter((column) => isObject(row[column])))
+      need(
+        isWhole(row[column].turns) && row[column].turns > 0,
+        `cell ${name}, seed ${row.seed}: the heat of ${column} counts ${JSON.stringify(row[column].turns) ?? 'no'} turns, so it was raced without its minds`,
+      )
   const { commit, code, race } = measure
   return {
     ...{ name, commit, code, race, plan, settings, course, rules, fps, seeds, arms, key },
