@@ -16,8 +16,9 @@
 // and present is the mind before this one, which steered by its map, its snow, its trials of shortcuts and
 // what its tactics earned. An arm equal to the mind column as flagged is refused, and so are trunks and
 // knows-own together: a rider is past every tree it struck itself, so they race the same heats.
-// placebo switches nothing off and gives the minds other random draws: what it changes is chance. repeat
-// reruns the mind and must change nothing.
+// placebo switches nothing off and gives the minds other random draws: what it changes is chance. The built
+// mind draws only what a rider believes of the snow before the start, so there it changes few heats and is no
+// measure of the noise. repeat reruns the mind and must change nothing.
 // --mind present puts that earlier mind in the mind column. Only then does --ablate or --split take
 // map, knowledge (which keeps public prices), payoffs and what-if: each switches off a part that the
 // built mind leaves off already.
@@ -51,13 +52,15 @@
 // rider took for a tree: who, how far down the course, how it knew, and the heat clock when an intent first
 // carried it. It is a decision and no turn of the skis, and a diagnostic too. knownTreeFalls counts
 // knowledge that came too late to use: read it with knownInTimeTreeFalls and knownNoticeMean.
-// --learning on requires cross-heat recall. Each arm has its own serial session
+// --learning on requires cross-heat recall. No mind in this build has it, so it is refused before any heat
+// is raced. With it each arm has its own serial session
 // across courses and seeds in the order requested. Add learning to --ablate to
 // compare it with fresh minds in every heat.
 // --split races two more heats a seed for each named arm. Half the minds have the mind column's setting
 // and half the arm's, then the halves swap (split-field.mjs). Read both kinds of arm with effects.mjs.
 // --json also gives switches: what the mind column and each arm had on or off, as they were raced. Under
 // splitChanges is only what a split arm changes for half the field.
+// A heat that fails ends the job with an error that names it, and then there is no report and no baseline.
 // --senses off races the minds without the course's world relate, so they see no snow.
 // --map off keeps sightings and learned tactics but omits the private routes.
 // --rules 3 races the graded range, where both sides shoot as policy v3 and the first races v3 (#328).
@@ -306,6 +309,8 @@ async function raceField(course, seed, engine, world, lattice, arm, also = () =>
     brains: entries.brains,
     ...setup.options,
   })
+  // Once the engine stops, riders race on without their minds, and the heat would pass for the arm's.
+  if (!field || field.stats.failed) throw new Error('Relate stopped, so the riders raced without their minds')
   const quality = watch.result(heat)
   // heatRecord checks the heat records as relate:quality would store it.
   heatRecord(course, heat, quality, { ...settings(seed), policy: 'mind', start: setup.startType })
@@ -367,6 +372,29 @@ const size = values.learning === 'on' ? 1 : Math.min(count, workers)
 if (values.baseline && (!(features.length + splits.length) || values['save-baseline']))
   throw new Error('use --baseline with --ablate or --split and without --save-baseline')
 
+// Races one heat of an arm, or the two of a split. What fails says which heat it was, to race again alone.
+async function named(course, seed, arm, race) {
+  try {
+    return await race()
+  } catch (cause) {
+    const pacing = values.fps === 'unpaced' ? 'unpaced' : values.fps + ' fps'
+    const heat = `${course.id}, seed ${seed}, rules ${values.rules}, ${pacing}, ${arm}`
+    throw new Error(`the heat of ${heat} failed: ${cause?.message ?? cause}`, { cause })
+  }
+}
+
+// Throws unless a course has every heat it was asked for, each with a control, a mind and every arm.
+function checkWhole(course, rows) {
+  const columns = ['v2', 'mind', ...features]
+  for (const [i, seed] of seeds.entries()) {
+    const row = rows[i]
+    const lacks = columns.filter((name) => !row?.[name]).concat(splits.filter((n) => !row?.split?.[n]))
+    if (row?.seed !== seed || lacks.length)
+      throw new Error(`${course}, seed ${seed}: no heat of ${lacks.join(', ') || 'this seed'}`)
+  }
+  if (rows.length !== count) throw new Error(`${course}: ${rows.length} heats a column for ${count} seeds`)
+}
+
 // A stripe of seeds per worker, with its own engine and one world at a time.
 async function stripe(index) {
   const engine = await mindEngine({ worker: true })
@@ -376,20 +404,27 @@ async function stripe(index) {
     // Only the source lattice is immutable. Each heat still builds fresh private graphs.
     const lattice = courseLattice(course)
     const world = values.senses === 'on' ? await courseWorld(engine, course) : null
+    if (values.senses === 'on' && !world) throw new Error(`the world of ${id} did not open`)
     const rows = []
     try {
       for (let i = index; i < count; i += size) {
         const seed = seeds[i]
         const row = { i, seed }
         if (!values.baseline) {
-          row.v2 = raceControl(course, seed, lattice)
-          row.mind = await raceMinds(course, seed, engine, world, lattice, arms.mind)
+          row.v2 = await named(course, seed, 'the control', () => raceControl(course, seed, lattice))
+          row.mind = await named(course, seed, 'mind', () =>
+            raceMinds(course, seed, engine, world, lattice, arms.mind),
+          )
         }
         for (const name of features)
-          row[name] = await raceMinds(course, seed, engine, world, lattice, arms[name])
+          row[name] = await named(course, seed, 'arm ' + name, () =>
+            raceMinds(course, seed, engine, world, lattice, arms[name]),
+          )
         if (splits.length) row.split = {}
         for (const name of splits)
-          row.split[name] = await raceSplit(course, seed, engine, world, lattice, halved[name])
+          row.split[name] = await named(course, seed, 'split ' + name, () =>
+            raceSplit(course, seed, engine, world, lattice, halved[name]),
+          )
         rows.push(row)
         console.error(id, 'finished seed', seed, '(' + (i + 1) + ' of ' + count + ')')
         await setImmediate() // let worker stderr drain between heats
@@ -429,6 +464,7 @@ else {
         row.v2 = entry.v2
         row.mind = entry.mind
       }
+    checkWhole(course, rows)
     if (values['save-baseline']) baseline.push(rows.map(({ i, ...observations }) => observations))
     const minds = rows.map((r) => r.mind)
     const mind = { ...summary(minds), ...moveSummary(minds) }
