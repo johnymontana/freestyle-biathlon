@@ -7,7 +7,7 @@ import { Heat } from '../src/heat.js'
 import { circuitFeelings } from '../src/relate/feelings.js'
 import { openMinds, tapedMinds } from '../src/relate/minds.js'
 import { createMind, freeMind } from '../src/relate/mind.js'
-import { applyRecord, mindView, recordTurn } from '../src/relate/record.js'
+import { applyRecord, mindView, observations, recordTurn } from '../src/relate/record.js'
 import { connectRace } from '../src/relate/race-client.js'
 import { raceHost } from '../src/relate/race-host.js'
 import * as catalog from '../src/relate/statements/mind.js'
@@ -461,9 +461,19 @@ test('a turn whose look at the snow throws is counted as failed, by either path'
 
 test('the intent of a dropped record is written by the next one', async (t) => {
   let failing = 0
+  // Whether each message was written.
+  const wrote = []
+  const fails = () => {
+    wrote.push(failing <= 0)
+    return failing-- > 0
+  }
   // The rider rides alone. What it means to do changes often only with a route to follow.
-  const { field, heat, messages, step, mind } = await faulty(t, () => failing-- > 0, PRESENT)
+  const { field, heat, messages, step, mind } = await faulty(t, fails, PRESENT)
   const newest = () => messages.flatMap((m) => m.records).findLast((r) => r.intent)
+  // When each turn that meant something new did so. An intent taken over has a time of its own.
+  const meant = () =>
+    messages.flatMap((m) => m.records).flatMap((r) => (r.intent && r.intent.t === undefined ? [r.t] : []))
+  const ends = []
   let carried = 0
   for (let round = 0; round < 15 && !heat.done; round++) {
     failing = 8
@@ -473,6 +483,7 @@ test('the intent of a dropped record is written by the next one', async (t) => {
     const { intent, t: at } = newest()
     if (intent.t !== undefined) carried++
     const { tactic, target, lane, expiry, reason } = intent
+    ends.push([read(mind.handle, 'MATCH (:Self)-[i:INTENDS]->() RETURN i.t AS t')[0].t, Math.max(...meant())])
     assert.deepEqual(
       read(
         mind.handle,
@@ -483,6 +494,28 @@ test('the intent of a dropped record is written by the next one', async (t) => {
     )
   }
   assert.ok(carried > 0, 'no intent outlived its record')
+
+  const sent = (list) => list.flatMap((m) => m.records)
+  const written = sent(messages.filter((_, i) => wrote[i]))
+  // The intents written, and any that still waits at the end.
+  const reached = new Set(written.flatMap((r) => (r.intent ? [r.intent.t ?? r.t] : [])))
+  for (const r of messages.at(-1).records) if (r.intent) reached.add(r.intent.t ?? r.t)
+  const replaced = new Set(meant().filter((at) => !reached.has(at)))
+  assert.ok(replaced.size > 0, 'no intent was replaced before it was written')
+  await t.test('and one that waits does not take the place of a newer one', () => {
+    for (const [held, newest] of ends) assert.equal(held, newest)
+  })
+  await t.test('and one that a newer one replaced does not count as dropped', () => {
+    // What was sent and never written, each record once. Those of the last message were written or still wait.
+    const kept = new Set([...written, ...messages.at(-1).records].map((r) => r.t))
+    const lost = new Map(sent(messages).flatMap((r) => (kept.has(r.t) ? [] : [[r.t, observations(r)]])))
+    assert.ok(lost.size > 0)
+    assert.equal(
+      field.stats.records.dropped,
+      [...lost.values()].reduce((n, some) => n + some, 0),
+    )
+  })
+  t.diagnostic(`${carried} carried, ${replaced.size} replaced, ${field.stats.records.dropped} dropped`)
 })
 
 test('on simulated time a paced heat repeats exactly, however busy the machine is', async () => {
