@@ -186,7 +186,8 @@ test('a slow heat with late turns repeats, replays from its trace, and from its 
     short.draws.length = 600
     const { tick, clock, lengths } = short.draws.at(-1)
     short.messages = short.messages.filter((m) => m.draw < 600)
-    for (const m of short.messages) if (m.gap >= 600) m.gap = m.place = null
+    for (const m of short.messages)
+      if (m.gap >= 600) Object.assign(m, { gap: null, place: null, took: 0, receive: 0, error: null })
     for (const key of ['events', 'intents', 'splits']) short[key].length = lengths[key]
     for (const f of short.finishes) if (f.time > clock) f.time = null
     const early = await race({ seed, rules, fps, device: { replay: short } })
