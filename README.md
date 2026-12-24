@@ -89,3 +89,4 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `start-pace-t-fix-verify-3.md`: start file of the verifier of that third round, read-only.
 - `ties-p0-skeptic-report.md`: the skeptic's report on the ties experiment (`ties-p0-report.md`), word for word: two claims hold, four hold with a caveat; the pair of rules cuts falls on fresh seeds, a list makes the same choices, and the mild grudge against the player does nothing while a stronger one shows at a price.
 - `start-review2-mind.md`, `start-review2-graph.md`: start files of the second review round of #432 for the areas `mind` and `graph` (the briefs are `review2-common.md` and `review2-<area>.md`).
+- `p1-mind-verify-report-2.md`: the independent verifier's report on the mind's second fix round (692b383), word for word: pass with findings, no blocker, one should-fix (S1) and seven notes.
