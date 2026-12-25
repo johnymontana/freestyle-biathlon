@@ -1,6 +1,6 @@
 // Drives src/relate/career.js for tests/browser/career.spec.js on the Vite dev server.
 import { careerLine, openCareer } from '/src/relate/career.js'
-import { recordHeat } from '/src/relate/career-write.js'
+import { clearCareer, recordHeat } from '/src/relate/career-write.js'
 
 // Workers that take storage away before the real career worker starts.
 const workers = {
@@ -77,6 +77,39 @@ window.harness = {
   },
   backup: async () => JSON.stringify(await career.exportFile()),
   restore: (text) => career.importFile(text),
+  clear: () => clearCareer(career),
+  // Whether the origin's private files or the IndexedDB dump hold `text`. Close the career first.
+  async traces(text) {
+    const wanted = new TextEncoder().encode(text)
+    const has = (bytes) => {
+      for (let i = bytes.indexOf(wanted[0]); i >= 0; i = bytes.indexOf(wanted[0], i + 1))
+        if (wanted.every((b, k) => bytes[i + k] === b)) return true
+      return false
+    }
+    const found = []
+    const walk = async (folder, path) => {
+      for await (const [name, handle] of folder.entries())
+        if (handle.kind === 'directory') await walk(handle, path + name + '/')
+        else if (has(new Uint8Array(await (await handle.getFile()).arrayBuffer()))) found.push(path + name)
+    }
+    const root = await navigator.storage.getDirectory().catch(() => null)
+    if (root) await walk(root, '')
+    const db = await new Promise((resolve, reject) => {
+      const req = indexedDB.open('glacier-rush-career')
+      req.onsuccess = () => resolve(req.result)
+      req.onerror = () => reject(req.error)
+    })
+    if (db.objectStoreNames.contains('dump')) {
+      const dumps = await new Promise((resolve, reject) => {
+        const req = db.transaction('dump').objectStore('dump').getAll()
+        req.onsuccess = () => resolve(req.result)
+        req.onerror = () => reject(req.error)
+      })
+      if (JSON.stringify(dumps).includes(text)) found.push('IndexedDB')
+    }
+    db.close()
+    return found
+  },
   headToHead: async (pairs) =>
     Promise.all(pairs.map(([a, b]) => career.call('career.headToHead', { a, b }).then((rows) => rows[0]))),
   read: () => career.call('career.riders'),

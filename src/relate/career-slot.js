@@ -1,15 +1,11 @@
 // Opens the career store once, lazily (#70, ADR 0047): never on the title screen, first at a
-// heat's results or when the player asks to back up or restore it (#73). main.js creates the slot
+// heat's results or when the player asks to back up, restore or delete it (#73). main.js creates the slot
 // only with Relate on (./engine.js), and `load` is its import of src/relate/career.js, so the
 // client and the worker stay out of the offline file.
 
 export const NOTICES = Object.freeze({
   lost: 'Your career history was cleared by the browser. Restore a backup, or start again.',
-  remind: 'Your career has no backup yet. Back it up from Settings.',
 })
-
-// How often, in heats, a career with no backup reminds the player once.
-export const REMIND_EVERY = 10
 
 // `profile` is the player profile (ADR 0034); `storage` is navigator.storage; `onLine` hears the
 // settings line whenever it changes, and `onNotice` a message the player should see once.
@@ -80,24 +76,31 @@ export function careerSlot(
     return opening
   }
   const usable = (career) => career && career.status !== 'none'
+  // A deletion the player asks for tries again when another tab held the career last time.
+  async function retry() {
+    const career = await open()
+    if (career?.status !== 'none' || career.reason !== 'locked') return career
+    opening = null
+    return open()
+  }
+  function refusal(career) {
+    if (usable(career)) return null
+    if (career?.reason === 'locked')
+      return { error: 'Another tab holds the career. Close it, then delete the history here.' }
+    return { error: 'The career is unavailable.' }
+  }
   return {
     open,
-    // At a heat's results: asks once per browser profile for persistent storage, while the
-    // results screen is still the player's last action, then opens the career and records that one
-    // exists. Resolves to the career, as open() does.
+    // At a heat's results: opens the career and records that one exists. Resolves to the career, as
+    // open() does.
     async afterHeat() {
-      if (flag('persist'))
-        storage?.persist?.()?.catch?.(() => {
-          /* The career stays losable; backups are the defence (#73). */
-        })
       const career = await open()
       if (usable(career)) flag('career')
       return career
     },
     // Once the whole field has finished (#71): writes the heat from its capture
     // (src/heat-capture.js's captureHeat), with the tour stop's `site` when the heat ran from one.
-    // Every REMIND_EVERY heats without a backup, reminds the player once (#73). Resolves to the
-    // heat's number, or null when nothing was written.
+    // Resolves to the heat's number, or null when nothing was written.
     async recordHeat(capture, { site = null, story = null } = {}) {
       const career = await open()
       if (!usable(career) || career.readOnly) return null
@@ -106,7 +109,6 @@ export function careerSlot(
       // Only a heat that reached storage counts: a memory career whose save failed is gone at the
       // next visit, and that is not the browser clearing it.
       if (career.saved !== false) held(career)
-      if (n % REMIND_EVERY === 0 && !flags.backup) tell(onNotice, NOTICES.remind)
       return n
     },
     // The career as backup text, or null when there is no career to back up: none open, or one
@@ -115,7 +117,12 @@ export function careerSlot(
       const career = await open()
       const file = usable(career) ? await career.exportFile() : null
       if (!file?.nodes?.some((n) => n.label === 'Heat')) return null
-      flag('backup')
+      // The player shows that the career matters to them, so ask the browser to keep it, once per
+      // browser profile. Firefox asks the player in turn, which nothing else should set off.
+      if (flag('persist'))
+        storage?.persist?.()?.catch?.(() => {
+          /* The career stays losable; the backup is the defence (#73). */
+        })
       return JSON.stringify(file)
     },
     // Checks a backup's text before anything changes. Resolves to { ok, reason } and, when ok, the
@@ -139,8 +146,25 @@ export function careerSlot(
         if (result.counts.heats > 0) {
           if (career.saved !== false) held(career)
         } else unflag(history(career))
-        flag('backup')
       }
+      return result
+    },
+    // What a deletion would take: { heats, riders }, or { error }.
+    async holds() {
+      const career = await retry()
+      const refused = refusal(career)
+      if (refused) return refused
+      const [counts] = (await career.call('career.counts')) ?? []
+      return { heats: counts?.heats ?? 0, riders: counts?.riders ?? 0 }
+    },
+    // Deletes the career, in whichever store it is, and the watch for a browser that clears it.
+    // Resolves to { left } as career.clear() does, or to { error }.
+    async clear() {
+      const career = await retry()
+      const refused = refusal(career)
+      if (refused) return refused
+      const result = await module.clearCareer(career)
+      if (!result.error) for (const kind of ['durable', 'memory']) unflag('history-' + kind)
       return result
     },
   }

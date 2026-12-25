@@ -6,7 +6,7 @@ import { validate } from './rows.js'
 import { SHAPE } from './career-shape.js'
 
 // The heat record and writer travel in this module's chunk, so the slot needs no import of its own.
-export { heatRecord, recordHeat } from './career-write.js'
+export { clearCareer, heatRecord, recordHeat } from './career-write.js'
 
 // Settings lines, in the tone of the tour notice.
 export const LINES = Object.freeze({
@@ -42,9 +42,9 @@ export function checkBackup(text) {
 const spawnWorker = () => new Worker(new URL('./career-worker.js', import.meta.url), { type: 'module' })
 
 // Resolves to { status, reason, readOnly, saved, call(name, params), transaction(fn), stats(),
-// exportFile(), importFile(text), close() }. status is 'durable', 'memory' or 'none'. `spawn` returns a Worker or anything with
-// postMessage, onmessage, onerror and terminate; tests pass their own. `onChange` hears the career
-// whenever its status or saved flag changes after it opened.
+// exportFile(), importFile(text), clear(), close() }. status is 'durable', 'memory' or 'none'. `spawn`
+// returns a Worker or anything with postMessage, onmessage, onerror and terminate; tests pass their
+// own. `onChange` hears the career whenever its status or saved flag changes after it opened.
 export async function openCareer({
   spawn = spawnWorker,
   openMs = OPEN_MS,
@@ -140,6 +140,20 @@ export async function openCareer({
       }
       return { counts: reply.result }
     },
+    // Deletes the career (ADR 0062). Resolves to { left }, true when a copy from another visit
+    // would not go, or to { error }. Go through clearCareer(), which waits for a heat being written.
+    async clear() {
+      const reply = await send({ op: 'clear' })
+      if (!reply) return { error: 'The career is unavailable.' }
+      if (!ok(reply)) return { error: reply.error }
+      const { left, readOnly, saved } = reply.result
+      career.readOnly = readOnly
+      if (career.saved !== saved) {
+        career.saved = saved
+        changed()
+      }
+      return { left }
+    },
     close: () => die('closed'),
   }
 
@@ -228,6 +242,7 @@ function closed(reason) {
     stats: async () => null,
     exportFile: async () => null,
     importFile: async () => ({ error: 'The career is unavailable.' }),
+    clear: async () => ({ error: 'The career is unavailable.' }),
     close() {},
   }
 }

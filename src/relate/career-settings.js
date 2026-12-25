@@ -1,6 +1,6 @@
-// The career's settings entries (#73): its status line, "Back up career" and "Restore career",
-// added under the profile's entries at run time, so index.html and the offline file stay as they
-// are. main.js calls this only with Relate on (./engine.js).
+// The career's settings entries (#73): its status line, "Back up career", "Restore career" and
+// "Delete career history", added under the profile's entries at run time, so index.html and the
+// offline file stay as they are. main.js calls this only with Relate on (./engine.js).
 
 const make = (tag, props, ...children) => {
   const el = Object.assign(document.createElement(tag), props)
@@ -17,6 +17,7 @@ export function careerSettings(slot, after) {
   status.setAttribute('role', 'status')
   const backup = make('button', { id: 'backupCareer', type: 'button' }, 'Back up career')
   const restore = make('button', { id: 'restoreCareer', type: 'button' }, 'Restore career')
+  const erase = make('button', { id: 'deleteCareer', type: 'button' }, 'Delete career history')
   const picker = make('input', {
     type: 'file',
     id: 'careerFile',
@@ -26,38 +27,44 @@ export function careerSettings(slot, after) {
   picker.setAttribute('aria-label', 'Career backup file')
   // The confirmation stays in the panel, as buttons, so touch and a controller both reach it.
   const question = make('p')
-  const replace = make('button', { type: 'button' }, 'Replace career')
-  const cancel = make('button', { type: 'button' }, 'Keep current career')
-  const confirm = make('div', { className: 'setupActions', hidden: true }, replace, cancel)
+  const accept = make('button', { id: 'careerYes', type: 'button' })
+  const cancel = make('button', { id: 'careerNo', type: 'button' })
+  const confirm = make('div', { className: 'setupActions', hidden: true }, accept, cancel)
   const block = [
     make('small', {}, 'Career · Rivals and head-to-head'),
-    make('div', { className: 'setupActions' }, backup, restore),
+    make('div', { className: 'setupActions' }, backup, restore, erase),
     picker,
     question,
     confirm,
     status,
   ]
   after.after(...block)
-  question.hidden = true
 
   const say = (text) => (status.textContent = text)
+  // What the open question does when the player accepts, and the entry it came from.
   let pending = null
-  let checked = null
-  // Runs one operation at a time: a backup, a file check or a restore. The entries stay disabled
-  // until it ends, so a second one cannot queue behind a long restore.
+  // Runs one operation at a time: a backup, a file check, a restore or a deletion. The entries stay
+  // disabled until it ends, so a second one cannot queue behind a long restore.
   const busy = async (fn) => {
     if (backup.disabled) return
-    for (const b of [backup, restore, replace]) b.disabled = true
+    for (const b of [backup, restore, erase, accept]) b.disabled = true
     try {
       await fn()
     } finally {
-      for (const b of [backup, restore, replace]) b.disabled = false
+      for (const b of [backup, restore, erase, accept]) b.disabled = false
     }
   }
-  const ask = (text) => {
+  const close = () => {
+    pending = null
+    question.textContent = ''
+    question.hidden = confirm.hidden = true
+  }
+  const ask = (text, { yes, no, from, run }) => {
+    pending = { from, run }
     question.textContent = text
-    question.hidden = confirm.hidden = !text
-    if (text) replace.focus()
+    accept.textContent = yes
+    cancel.textContent = no
+    question.hidden = confirm.hidden = false
   }
 
   backup.onclick = () =>
@@ -75,37 +82,67 @@ export function careerSettings(slot, after) {
     e.target.value = ''
     if (!file) return
     // A new file replaces any question still open, so Replace can only restore the file it names.
-    pending = checked = null
-    ask('')
+    close()
     await busy(async () => {
       const text = await file.text()
-      checked = await slot.check(text)
+      const checked = await slot.check(text)
       if (!checked.ok) return say(checked.reason)
-      pending = text
-    })
-    if (pending && checked?.ok)
       ask(
         `Replace this career (${describe(checked.current)}) with the backup (${describe(checked)})? ` +
           'The current career cannot be recovered.',
+        {
+          yes: 'Replace career',
+          no: 'Keep current career',
+          from: restore,
+          run: async () => {
+            say('Restoring career…')
+            const result = await slot.restore(text)
+            say(result.counts ? `Career restored: ${describe(result.counts)}.` : result.error)
+          },
+        },
       )
+    })
+    if (pending) accept.focus()
+  }
+  erase.onclick = async () => {
+    close()
+    await busy(async () => {
+      const held = await slot.holds()
+      if (held.error) return say(held.error)
+      ask(
+        `Delete the career history on this device (${describe(held)})? Only a backup can bring it back. ` +
+          'Your bests, unlocks and tour progress stay.',
+        {
+          yes: 'Delete history',
+          no: 'Keep history',
+          from: erase,
+          run: async () => {
+            say('Deleting career history…')
+            const { error, left } = await slot.clear()
+            if (error) say(error)
+            else if (left)
+              say('Career history deleted, but an older copy in this browser would not go. Try again.')
+            else say('Career history deleted.')
+          },
+        },
+      )
+    })
+    // The safe answer has the focus, since the press that asked may repeat.
+    if (pending) cancel.focus()
   }
   cancel.onclick = () => {
-    pending = null
-    ask('')
+    const from = pending?.from
+    close()
     say('Career kept.')
-    restore.focus()
+    from?.focus()
   }
-  replace.onclick = async () => {
-    const text = pending
-    pending = null
-    ask('')
-    if (!text) return
-    say('Restoring career…')
-    await busy(async () => {
-      const result = await slot.restore(text)
-      say(result.counts ? `Career restored: ${describe(result.counts)}.` : result.error)
-    })
-    restore.focus()
+  accept.onclick = async () => {
+    if (!pending) return
+    const { from, run } = pending
+    close()
+    await busy(run)
+    from.focus()
   }
+  close()
   return { line: say }
 }

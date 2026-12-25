@@ -9,7 +9,7 @@ import { STAGES } from '../src/range-grades.js'
 import { dump, load, migrate } from '../src/relate/career-host.js'
 import { openCareer } from '../src/relate/career.js'
 import { careerSettings } from '../src/relate/career-settings.js'
-import { NOTICES, REMIND_EVERY, careerSlot } from '../src/relate/career-slot.js'
+import { NOTICES, careerSlot } from '../src/relate/career-slot.js'
 import { PLAYER, heatRecord, recordHeat, writeHeat } from '../src/relate/career-write.js'
 import { execute } from '../src/relate/execute.js'
 import { BATCH, validate } from '../src/relate/rows.js'
@@ -386,7 +386,7 @@ test('a 6,000-node career restores within the 500 ms budget', async () => {
   assert.ok(ms < 500 * factor, `${ms.toFixed(0)} ms exceeds 500 ms x ${factor}`)
 })
 
-// The slot's backup, restore, loss notice and reminder, on the stand-in worker. Each call is a
+// The slot's backup, restore, deletion and loss notice, on the stand-in worker. Each call is a
 // page load: a new profile read from the same `storage`, so the flags are tested as they persist.
 function localStorage() {
   const map = new Map()
@@ -396,7 +396,7 @@ function localStorage() {
     removeItem: (k) => map.delete(k),
   }
 }
-function slotOn(d, storage) {
+function slotOn(d, storage, browser = null) {
   const notices = []
   const lines = []
   const slot = careerSlot(
@@ -408,7 +408,7 @@ function slotOn(d, storage) {
     }),
     {
       profile: new Profile({ storage, courses: [], siteIds: [] }),
-      storage: null,
+      storage: browser,
       onLine: (t) => lines.push(t),
       onNotice: (t) => notices.push(t),
     },
@@ -422,13 +422,11 @@ test('a career the browser cleared is noticed once, and a restore brings it back
   const d = device()
   const first = slotOn(d, storage)
   const next = random(3)
-  for (let i = 0; i < REMIND_EVERY; i++) await first.slot.recordHeat(syntheticHeat(i, next))
-  assert.equal((await (await first.slot.open()).call('career.counts'))[0].heats, REMIND_EVERY)
-  assert.deepEqual(first.notices, [NOTICES.remind])
+  for (let i = 0; i < 10; i++) await first.slot.recordHeat(syntheticHeat(i, next))
+  assert.equal((await (await first.slot.open()).call('career.counts'))[0].heats, 10)
+  assert.deepEqual(first.notices, [], 'a career with no backup says nothing of it')
   const text = await first.slot.backup()
   assert.ok(text)
-  for (let i = 0; i < REMIND_EVERY; i++) await first.slot.recordHeat(syntheticHeat(i, next))
-  assert.deepEqual(first.notices, [NOTICES.remind], 'no reminder once a backup exists')
   await close(first.slot)
 
   // The browser clears the store; the profile remembers that a career existed.
@@ -439,9 +437,9 @@ test('a career the browser cleared is noticed once, and a restore brings it back
   assert.deepEqual(second.notices, [NOTICES.lost])
   assert.equal(second.lines.at(-1), NOTICES.lost)
   const checked = await second.slot.check(text)
-  assert.deepEqual([checked.ok, checked.heats, checked.current.heats], [true, REMIND_EVERY, 0])
+  assert.deepEqual([checked.ok, checked.heats, checked.current.heats], [true, 10, 0])
   const restored = await second.slot.restore(text)
-  assert.equal(restored.counts.heats, REMIND_EVERY)
+  assert.equal(restored.counts.heats, 10)
   career2.close()
 
   // Once restored, a later load says nothing.
@@ -493,6 +491,118 @@ test('an empty career gives no backup, and restoring an empty backup ends the lo
   const again = slotOn(d, storage)
   await close(again.slot)
   assert.deepEqual(again.notices, [])
+})
+
+test('only the first backup asks the browser to keep the career', async () => {
+  const storage = localStorage()
+  const d = device()
+  let asked = 0
+  const browser = { persist: async () => (asked++, false) }
+  const { slot } = slotOn(d, storage, browser)
+  await slot.afterHeat()
+  assert.equal(await slot.backup(), null)
+  assert.equal(asked, 0, 'there is nothing to keep yet')
+  await slot.recordHeat(syntheticHeat(0, random(2)))
+  assert.equal(asked, 0)
+  assert.ok(await slot.backup())
+  assert.ok(await slot.backup())
+  assert.equal(asked, 1)
+  await close(slot)
+  const later = slotOn(d, storage, browser)
+  assert.ok(await later.slot.backup())
+  assert.equal(asked, 1, 'once per browser profile')
+  await close(later.slot)
+})
+
+// What else the game keeps in the browser (ADR 0034, ADR 0047), which a deletion must not touch.
+const KEPT = { 'rush.best.rising-wolf': '91.2', 'rush.tour': '{"sites":["hidden-lake"]}' }
+
+for (const kind of ['durable', 'memory'])
+  test(`deleting a ${kind} career empties it for good and leaves everything else`, async () => {
+    const storage = localStorage()
+    for (const [key, value] of Object.entries(KEPT)) storage.setItem(key, value)
+    const d = device({ durable: kind === 'durable' })
+    let dropped = 0
+    d.dropDurable = async () => dropped++
+    // A copy that a visit without the durable store left behind.
+    if (kind === 'durable') d.idb.record = structuredClone(SMALL)
+    const first = slotOn(d, storage)
+    const next = random(7)
+    for (let i = 0; i < 3; i++) await first.slot.recordHeat(syntheticHeat(i, next))
+    const profile = JSON.parse(storage.getItem('glacier.profile.v1'))
+    assert.equal(profile.onboarding['history-' + kind], true)
+    assert.equal((await first.slot.holds()).heats, 3)
+    assert.deepEqual(await first.slot.clear(), { left: false })
+    assert.deepEqual(await first.slot.holds(), { heats: 0, riders: 0 })
+    assert.equal(d.idb.record, null)
+    // The fallback cannot open the durable store, so it removes the files a past visit left there.
+    assert.equal(dropped, kind === 'memory' ? 1 : 0)
+    await close(first.slot)
+
+    // The next visit finds it empty and does not blame the browser.
+    const second = slotOn(d, storage)
+    const career = await second.slot.open()
+    assert.deepEqual([career.status, career.readOnly], [kind, false])
+    assert.equal((await career.call('career.counts'))[0].heats, 0)
+    assert.deepEqual(second.notices, [])
+    for (const [key, value] of Object.entries(KEPT)) assert.equal(storage.getItem(key), value)
+    delete profile.onboarding['history-' + kind]
+    assert.deepEqual(JSON.parse(storage.getItem('glacier.profile.v1')), profile)
+
+    // The career goes on from there.
+    assert.equal(await second.slot.recordHeat(syntheticHeat(5, next)), 1)
+    career.close()
+    const third = slotOn(d, storage)
+    assert.equal((await third.slot.holds()).heats, 1)
+    await close(third.slot)
+  })
+
+test('a deletion waits for the heat that is being written, and takes it too', async () => {
+  const d = device()
+  const { slot } = slotOn(d, localStorage())
+  await slot.open()
+  const written = slot.recordHeat(syntheticHeat(0, random(1)))
+  const deleted = slot.clear()
+  assert.equal(await written, 1)
+  assert.deepEqual(await deleted, { left: false })
+  assert.equal((await slot.holds()).heats, 0)
+  await close(slot)
+})
+
+test('a deletion refuses while another tab holds the career, and works once that tab is closed', async () => {
+  const d = device()
+  const holder = slotOn(d, localStorage())
+  await holder.slot.recordHeat(syntheticHeat(0, random(1)))
+  const other = slotOn(d, localStorage())
+  assert.match((await other.slot.clear()).error, /^Another tab holds the career\./)
+  assert.match((await other.slot.holds()).error, /^Another tab holds the career\./)
+  assert.equal(other.lines.at(-1), 'Another tab holds the career.')
+  assert.equal((await holder.slot.holds()).heats, 1, 'nothing was deleted')
+  await close(holder.slot)
+  assert.equal((await other.slot.holds()).heats, 1)
+  assert.deepEqual(await other.slot.clear(), { left: false })
+  assert.equal((await other.slot.holds()).heats, 0)
+  await close(other.slot)
+})
+
+test('a deletion says when an older copy would not go, and replaces one that would not load', async () => {
+  const stuck = { ...device(), idb: memoryIdb({ failClear: true }) }
+  const first = slotOn(stuck, localStorage())
+  await first.slot.recordHeat(syntheticHeat(0, random(1)))
+  assert.deepEqual(await first.slot.clear(), { left: true })
+  assert.equal((await first.slot.holds()).heats, 0)
+  await close(first.slot)
+  // An unreadable dump is kept and never saved over, until the player deletes the career.
+  const broken = device({ durable: false })
+  broken.idb.record = { format: SHAPE.format, schema: 1, nodes: [], rels: [] }
+  const second = slotOn(broken, localStorage())
+  assert.equal((await second.slot.open()).saved, false)
+  assert.deepEqual(await second.slot.clear(), { left: false })
+  assert.equal(broken.idb.record, null)
+  assert.equal(second.lines.at(-1), 'Career saved in this browser.')
+  await second.slot.recordHeat(syntheticHeat(0, random(1)))
+  assert.ok(broken.idb.record, 'and the next heat is saved')
+  await close(second.slot)
 })
 
 test('a heat or restore that IndexedDB failed to save raises no loss notice at the next visit', async () => {
@@ -561,6 +671,46 @@ test('a second file that fails its check drops the question the first file raise
     await replace.onclick()
     assert.deepEqual(restored, [], 'Replace does not restore the earlier file')
     assert.equal(status.textContent, 'This file is not a career backup.')
+  } finally {
+    delete globalThis.document
+  }
+})
+
+test('the settings delete the career only once the player confirms', async () => {
+  let cleared = 0
+  let held = { heats: 3, riders: 8 }
+  let result = { left: false }
+  const slot = { holds: async () => held, clear: async () => (cleared++, result) }
+  globalThis.document = { createElement: (tag) => new FakeElement(tag) }
+  try {
+    const after = new FakeElement('p')
+    careerSettings(slot, after)
+    const [, actions, , question, confirm, status] = after.siblings
+    const erase = actions.children.find((b) => b.id === 'deleteCareer')
+    const [yes, no] = confirm.children
+    assert.equal(question.hidden && confirm.hidden, true)
+    await erase.onclick()
+    assert.match(question.textContent, /^Delete the career history .*3 heats and 8 riders/)
+    assert.deepEqual([yes.textContent, no.textContent], ['Delete history', 'Keep history'])
+    assert.equal(confirm.hidden, false)
+    no.onclick()
+    assert.equal(confirm.hidden, true)
+    await yes.onclick()
+    assert.equal(cleared, 0)
+    await erase.onclick()
+    await yes.onclick()
+    assert.equal(cleared, 1)
+    assert.equal(status.textContent, 'Career history deleted.')
+    await yes.onclick()
+    assert.equal(cleared, 1, 'one answer, one deletion')
+    result = { left: true }
+    await erase.onclick()
+    await yes.onclick()
+    assert.match(status.textContent, /older copy in this browser would not go/)
+    held = { error: 'Another tab holds the career. Close it, then delete the history here.' }
+    await erase.onclick()
+    assert.equal(status.textContent, held.error)
+    assert.equal(confirm.hidden, true)
   } finally {
     delete globalThis.document
   }
