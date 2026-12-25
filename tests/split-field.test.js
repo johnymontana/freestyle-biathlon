@@ -243,7 +243,11 @@ function cell(dir, name, start, change = () => {}) {
   const saved = {
     report: {
       ...{ key: 'k'.repeat(64), code: 'c'.repeat(64), control: 'v3' },
-      switches: { mind: { routes: true }, arms: { map: { routes: false } }, splitChanges: {} },
+      switches: {
+        mind: { routes: true },
+        arms: { map: { routes: false } },
+        splitChanges: { map: { routes: false } },
+      },
       seeds: rows.map((row) => row.seed),
       settings: { rules: '3', fps: '30', courses: 'logan-pass', seeds: '3', ablate: 'map', split: 'map' },
       report: [{ course: 'logan-pass' }],
@@ -379,6 +383,11 @@ test('effects.mjs refuses results that do not belong together', (t) => {
     /c1 have a different arms map: routes false and true/,
     [1],
     [4, ({ report }) => (report.switches.arms.map.routes = true)],
+  )
+  refuse(
+    /c1 have a different splitChanges map: routes false and true/,
+    [1],
+    [4, ({ report }) => (report.switches.splitChanges.map.routes = true)],
   )
 })
 
