@@ -423,6 +423,11 @@ export function checkPlan(plan, ledger) {
   need(isCount(plan.seeds), `seeds must be 1 to ${SEEDS}`)
   const { flags = {} } = plan
   only(flags, Object.keys(FLAGS), 'flags')
+  // compare.mjs refuses it before any heat, so every cell would fail after the block was registered.
+  need(
+    flags.learning !== 'on',
+    'flags.learning cannot be on: no mind in this build keeps what it learned from one heat to the next',
+  )
   for (const [name, value] of Object.entries(flags)) choices([value], FLAGS[name], 'flags.' + name)
   const { learning = DEFAULTS.learning, map = DEFAULTS.map } = flags
   const isArms = (arms, where) =>
@@ -447,11 +452,6 @@ export function checkPlan(plan, ledger) {
 
   need(Array.isArray(plan.blocks) && plan.blocks.length > 0, 'blocks must be a list with at least one block')
   for (const block of plan.blocks) {
-  // compare.mjs refuses it before any heat, so every cell would fail after the block was registered.
-  need(
-    flags.learning !== 'on',
-    'flags.learning cannot be on: no mind in this build keeps what it learned from one heat to the next',
-  )
     only(block, ['label', 'start', 'seeds', ...(follows ? [] : ['ablate', 'fps', 'courses'])], 'a block')
     need(isName(block.label), 'a block needs a label of letters, digits and hyphens')
     need(isSeed(block.start), `block ${block.label}: start must be a positive 32-bit integer`)

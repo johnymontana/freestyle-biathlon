@@ -830,6 +830,11 @@ test('only the code that raced may judge, with nothing changed but the plan and 
   assert.equal(status, 1, text)
   assert.match(text, /^MISS: 1 of 40 checks/m)
   assert.doesNotMatch(text, /TRIAL/)
+  const form = JSON.parse(
+    spawnSync(process.execPath, [join(cwd, 'scripts/relate/marks.mjs'), dir, '--json'], { encoding: 'utf8' })
+      .stdout,
+  )
+  assert.deepEqual([form.trial, form.verdict, form.pass], [false, 'miss', false])
   commit()
 
   // A softer mark would turn the miss into a pass.
@@ -838,6 +843,12 @@ test('only the code that raced may judge, with nothing changed but the plan and 
   const softer = source.replace('most: 1.05', 'most: 1.2')
   assert.notEqual(softer, source)
   writeFileSync(marks, softer)
+  // Not even a trial with it ends as a pass does.
+  const lenient = spawnSync(process.execPath, [marks, dir, '--ledger', join(cwd, LEDGER)], {
+    encoding: 'utf8',
+  })
+  assert.equal(lenient.status, 10, lenient.stderr)
+  assert.match(lenient.stdout, /^TRIAL, no verdict to report: /m)
   assert.match(
     judged().join(' '),
     /^2 No verdict: this checkout cannot judge: the checkout has changes that HEAD does not hold/,
@@ -865,11 +876,6 @@ const secondPlan = (cells, changes) => ({
   id: 'demo-second',
   second: { of: 'demo', cells },
   blocks: [1, 2, 3, 4].map((i) => ({ label: 'second-' + i, start: 949901 + 100 * i })),
-  const form = JSON.parse(
-    spawnSync(process.execPath, [join(cwd, 'scripts/relate/marks.mjs'), dir, '--json'], { encoding: 'utf8' })
-      .stdout,
-  )
-  assert.deepEqual([form.trial, form.verdict, form.pass], [false, 'miss', false])
   seeds: 100,
   ...changes,
 })
@@ -878,12 +884,6 @@ const bothRanges = [...fullLedger, { ...fullLedger[0], start: 950001, plan: 'dem
 function pair(t, { values = misses, cells = [wolf, wall], again = {}, change, keys, ...changes } = {}) {
   // `keys` are those of the second run's code, in its results and its ledger entry.
   const ledger = [bothRanges[0], { ...bothRanges[1], ...keys }]
-  // Not even a trial with it ends as a pass does.
-  const lenient = spawnSync(process.execPath, [marks, dir, '--ledger', join(cwd, LEDGER)], {
-    encoding: 'utf8',
-  })
-  assert.equal(lenient.status, 10, lenient.stderr)
-  assert.match(lenient.stdout, /^TRIAL, no verdict to report: /m)
   const first = results(t, { plan: full, ledger, change: minds(values) })
   const second = results(t, {
     plan: secondPlan(cells, changes),

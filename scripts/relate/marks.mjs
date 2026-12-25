@@ -452,8 +452,8 @@ export function readMarks(
       `recorded code ${code} and race ${race}. Check out commit ${commit}, or a later one that changed only the plan and the ledger`,
   )
   // Whether these seeds are a second try of code that already had its block.
-  const trial = !own
   const firsts = entry ? heardFirsts(entry, ledger, history) : []
+  const trial = !own
   const gaps = marksGaps(plan, ledger)
   checkControls(run.pooled)
   const differing = (cells) => cells.find((cell) => isJudged(cell) && cell.differs)
@@ -488,16 +488,13 @@ export function readMarks(
   const checks = cells.flatMap((cell) => MARKS.map(({ name }) => cell[name].pass))
   const result = {
     // First, so that nobody reads a verdict without them.
-    notes: [
-      ...tellFirsts(entry ?? {}, firsts),
-      ...(entry ? tellRehearsals(entry, [...ledger, ...(history?.entries ?? [])]) : []),
-    ],
-    // A trial carries no verdict, whatever `pass` says of the ratios.
-    trial,
+    notes: entry ? notesOn(entry, ledger, history) : [],
     firsts,
     after: entry?.after ?? null,
     reason: entry?.reason ?? null,
     ledgerHistory: history !== null,
+    // A trial carries no verdict, whatever `pass` says of the ratios.
+    trial,
     plan: plan.id,
     commit,
     code,
@@ -527,11 +524,11 @@ export function readMarks(
     next:
       !gaps.length && !second && missed.length && missed.length <= SECOND_CELLS
         ? { of: plan.id, cells: missed }
-    verdict: trial || gaps.length ? null : (second ? second.missed : missed).length ? 'miss' : 'pass',
         : null,
     decidedBy: gaps.length ? null : second ? 'decision 14, on both blocks' : 'the first block',
     // Null when there is no verdict, whatever the ratios are.
     pass: gaps.length ? null : second ? !second.missed.length : !missed.length,
+    verdict: trial || gaps.length ? null : (second ? second.missed : missed).length ? 'miss' : 'pass',
   }
 }
 
