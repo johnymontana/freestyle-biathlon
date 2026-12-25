@@ -508,7 +508,7 @@ For browsers, run `pnpm dev` and open `/scripts/relate/bench.html`, adding `?qui
 
 ## Rebuild the baked lines
 
-Each course ships a fast, a safe and a show line in `src/assets/lines/<id>.json`, named by its permanent course `id`. [bake.mjs](../scripts/relate/bake.mjs) builds each course's lattice and course graph in Relate, finds the three cheapest paths from the centre lane at the start to the centre lane at the finish and writes them with the lattice hash. Format 3 adds `jumps`: for each jump the riders reached in the bake heats, the slow, typical and fast take-off speeds (20th, 50th and 80th percentile) and the best three trick sequences of up to three moves that fit its air at each, with their score and margin. [lines.js](../src/relate/lines.js) loads them without Relate, but nothing in the game imports `lines.js` yet.
+Each course ships a fast, a safe and a show line in `src/assets/lines/<id>.json`, named by its permanent course `id`. [bake.mjs](../scripts/relate/bake.mjs) builds each course's lattice and course graph in Relate, finds the three cheapest paths from the centre lane at the start to the centre lane at the finish and writes them with the lattice hash. Format 3 adds `jumps`: for each jump the riders reached in the bake heats, the slow, typical and fast take-off speeds (20th, 50th and 80th percentile) and the best three trick sequences of up to three moves that fit its air at each, with their score and margin. [lines.js](../src/relate/lines.js) loads them without Relate. The game imports it only for a heat with rivals or a Time Challenge.
 
 In a [shortcut](adr/ADR/0061.md) every line keeps to the middle, because the lattice prices the time lost by riders whose lane beside the line passes the edge.
 
