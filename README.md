@@ -129,3 +129,5 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `p1-browser-3.md`: job brief of the browser checks' third fix round (the refusals under load, the two tests for the marks' arithmetic, the tree log's test, the countdown comment).
 - `p1-marks3-report-5.md`: the judging tool's fixer, second report of the fourth round at 3bcb59f5, word for word (claims): the follow-ups, learning on refused in every plan, the first interval tool refuses on a changed checkout.
 - `p1-marks3-check-5.md`: brief for the verifier's short check of that round.
+- `p1-hold-report.md`: the hold builder's report at b6a6042a, word for word (claims): a rider going round a struck tree keeps clear of the trees beside it and keeps the side it began; the swap of falls on Iceberg Lake is gone on tuning seeds; three departures from its brief.
+- `start-p1-hold-verify.md`: the start instructions of the fresh verifier of that fix (seeds 24321 to 24420).
