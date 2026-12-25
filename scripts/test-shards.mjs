@@ -14,11 +14,12 @@ import { pathToFileURL } from 'node:url'
 // plain. Replace them when they can be measured. The runner of
 // timing/shortcut was slow, so its time is that of the log divided by 0.72. minds-equal was timed
 // alone on a machine with four cores, all of which it uses, and its coverage time is an estimate too.
-// mind-trees, compare-arms, compare-control, learn, record-abort and timing/record were timed alone on such
-// machines, with coverage estimated in the same way. mind-trees took 113 to 178 s on three of them,
-// before it grew by about 15 s.
+// compare-arms, compare-control, learn, record-abort and timing/record were timed alone on such machines,
+// with coverage estimated in the same way.
+// compare-baseline, mind-record, mind-trees and split-field are from CI runs 51802744017 and 51836327859, each
+// time divided by how slow its runner was with the other files here. Their coverage is an estimate too.
 // compare-failure, compare-heats, experiment-plan, first-block, graph-view, learning-mark, marks, marks-real,
-// measure-plan, mind-record and paired-check were timed so both ways. compare-heats uses all four cores: on
+// measure-plan and paired-check were timed so both ways. compare-heats uses all four cores: on
 // two it took 158 s, not 91.
 export const SECONDS = {
   'autopilot.test.js': [6, 28],
@@ -26,6 +27,7 @@ export const SECONDS = {
   'career.test.js': [8, 13],
   'carto-relief.test.js': [4, 12],
   'compare-arms.test.js': [20, 23],
+  'compare-baseline.test.js': [11, 13],
   'compare-control.test.js': [10, 12],
   'compare-failure.test.js': [22, 25],
   'compare-heats.test.js': [100, 130],
@@ -61,8 +63,8 @@ export const SECONDS = {
   'mind-history.test.js': [7, 8],
   'mind-holds.test.js': [12, 14],
   'mind-loop.test.js': [57, 74],
-  'mind-record.test.js': [90, 105],
-  'mind-trees.test.js': [180, 207],
+  'mind-record.test.js': [56, 65],
+  'mind-trees.test.js': [110, 127],
   'mind-turn.test.js': [6, 9],
   'mind.test.js': [16, 16],
   'minds-equal.test.js': [105, 135],
@@ -85,7 +87,7 @@ export const SECONDS = {
   'scenery-skyline.test.js': [9, 37],
   'scenery-views.test.js': [20, 52],
   'shortcut.test.js': [7, 8],
-  'split-field.test.js': [70, 85],
+  'split-field.test.js': [90, 104],
   'timing/payoff.test.js': [5, 0],
   'timing/record.test.js': [11, 0],
   'timing/shortcut.test.js': [7, 0],
