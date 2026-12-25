@@ -10,7 +10,16 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
-import { checkCounts, checkPooled, gather, marksFor, percentile, pool } from './frame-marks.js'
+import {
+  checkCounts,
+  checkPooled,
+  gather,
+  marksFor,
+  percentile,
+  pool,
+  reachSlowdown,
+  slowedEnough,
+} from './frame-marks.js'
 import { readRaceMinds, slowdown, watchRaceWorker } from './race-worker-cpu.js'
 import { IN_TIME, treeLog } from './tree-log.js'
 
@@ -32,8 +41,10 @@ const RUN = 13
 // software a draw takes a tenth of a second or more, so how far the gate got said more of the machine
 // than of the gate. At normal speed the page therefore draws nothing until Go: its WebGL draw calls are
 // empty, and all else is as in the game. The countdown then takes its three seconds of real time, and
-// whatever holds the gate up, in the engine, the worker, the messages or the page, costs it steps. It
-// does not see how the drawing itself would hold the gate up on a player's graphics card.
+// whatever holds the gate up, in the engine, the worker, the messages or the page, costs it steps. Two
+// things it does not see. Nothing that WebGL draws runs from the line-up card to Go, so it cannot tell how
+// drawing would hold the gate up on a player's graphics card. And the page's peak in the countdown, held
+// to 16.7 ms, is measured without the drawing that competes with it for the processor in a real countdown.
 // This runs in the page, before the game does.
 function skipDrawing() {
   if (window !== window.top) return
@@ -214,19 +225,20 @@ async function raceSample() {
     await page.goto(origin + `?relate=1&rivals=7&run=${RUN}&perf=1&capture=1`)
     const worker = await watchRaceWorker(page, THROTTLE, SLOW_RACE_WORKER)
     const cdp = await context.newCDPSession(page)
-    // Measured before the race and again once its figures are taken. Nothing is raced after a low reading.
-    const slowed = async (when) => {
-      const readings = { page: await slowdown(page, cdp, THROTTLE), worker: await worker?.() }
-      for (const [who, reading] of Object.entries(readings))
-        if (reading) {
-          const pairs = reading.pairs.map((x) => x.toFixed(2)).join(' ')
-          console.log(
-            `Measured slowdown ${when}, ${who}: ${reading.factor.toFixed(2)} of ${THROTTLE} (${pairs})`,
-          )
-        }
-      return Object.values(readings).every((reading) => !reading || reading.enough)
+    // Measured before the race, with more asked of the browser where it slows too little, and again at the
+    // rates asked once the race's figures are taken. Nothing is raced after a reading that stayed low.
+    const gauges = { page: (asked) => slowdown(page, cdp, asked), ...(worker && { worker }) }
+    const print = (when, who, { asked, factor, pairs }) =>
+      console.log(
+        `Slowdown ${when}, ${who}: asked ${asked.toFixed(2)}, measured ${factor.toFixed(2)}, ${slowedEnough(factor, THROTTLE) ? 'enough' : 'TOO LITTLE'} for ${THROTTLE}x (${pairs.map((x) => x.toFixed(2)).join(' ')})`,
+      )
+    const asked = {}
+    for (const [who, read] of Object.entries(gauges)) {
+      const reached = await reachSlowdown(read, THROTTLE)
+      for (const reading of reached.readings) print('before the race', who, reading)
+      if (!reached.enough) return null
+      asked[who] = reached.asked
     }
-    if (!(await slowed('before the race'))) return null
     await page.locator('#start').click()
     await page.locator('#panel > .riderCard').first().waitFor({ timeout: WAIT })
     await page.keyboard.press('Enter')
@@ -280,7 +292,12 @@ async function raceSample() {
       )
       console.table(minds)
     }
-    const stillSlowed = await slowed('after the race')
+    let stillSlowed = true
+    for (const [who, read] of Object.entries(gauges)) {
+      const reading = await read(asked[who])
+      print('after the race', who, reading)
+      stillSlowed &&= slowedEnough(reading.factor, THROTTLE)
+    }
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
     const trees = await heatLog(page)
     const sorted = frames.toSorted((a, b) => a - b)

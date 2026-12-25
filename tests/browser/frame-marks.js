@@ -26,6 +26,24 @@ const RECORDS = ['committed', 'failed', 'empty', 'unread', 'dropped']
 
 export const percentile = (sorted, p) => sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))]
 
+// The least share of a rate that a figure for that rate may rest on, by measurement.
+const SLOWED = 0.85
+export const slowedEnough = (factor, rate) => rate === 1 || factor >= SLOWED * rate
+
+// On a busy machine the browser's throttle slows a page less than it was asked to. Asks for more, in
+// steps of a third of `rate`, until read(asked) measures enough of a slowdown for a figure at `rate`,
+// which stays the rate it is judged by. Gives up at twice the rate. Every reading, the last one deciding.
+const MOST_ASKED = 2
+export async function reachSlowdown(read, rate) {
+  const readings = []
+  for (let step = 0; ; step++) {
+    const asked = rate * (1 + step / 3)
+    readings.push(await read(asked))
+    const enough = slowedEnough(readings.at(-1).factor, rate)
+    if (enough || asked >= rate * MOST_ASKED) return { asked, enough, readings }
+  }
+}
+
 // What a run at `throttle` is held to. slowWorker: the race worker is slowed too, as the marks ask.
 export function marksFor(throttle, slowWorker) {
   const marks = throttle === 4 && slowWorker
@@ -39,8 +57,8 @@ export function marksFor(throttle, slowWorker) {
     lost: throttle === 4 ? 0.02 : null,
     fewest: marks ? 2 : 1,
     most: marks ? 6 : 1,
-    // A sample is pooled only if page and race worker really were slowed close to what was asked. One
-    // that was not is raced again, up to this many times in all.
+    // A sample is pooled only if page and race worker really were slowed close to `throttle`, before the
+    // race and after it. One that was not is raced again, up to this many times in all.
     spares: 3,
   }
 }

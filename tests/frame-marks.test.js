@@ -1,7 +1,16 @@
 // The arithmetic of the browser frame check (tests/browser/frame-marks.js) on made-up samples.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { checkCounts, checkLost, checkPooled, gather, marksFor, pool } from './browser/frame-marks.js'
+import {
+  checkCounts,
+  checkLost,
+  checkPooled,
+  gather,
+  marksFor,
+  pool,
+  reachSlowdown,
+  slowedEnough,
+} from './browser/frame-marks.js'
 
 const limits = marksFor(4, true)
 // A healthy heat of 220 turns, all finished, 50 of them with nothing to record.
@@ -21,6 +30,8 @@ test('two healthy heats pass, and turns with nothing to record are in no share',
   judge(heat(), heat())
   const { turns, due, share } = pool([heat(), heat({ failed: 34 })])
   assert.deepEqual([turns, due, share], [440, 340, 306 / 340])
+  // Nine in ten is enough.
+  judge(heat(), heat({ failed: 34 }))
   // Two in five turns empty: still every turn with something to record was committed.
   judge(heat({ empty: 88 }), heat({ empty: 88 }))
 })
@@ -57,6 +68,8 @@ test('a sample with a turn unaccounted for is refused', () => {
   assert.throws(() => checkCounts(heat({ committed: 169 })), /no record count/)
   assert.throws(() => checkCounts(heat({ onTime: 212 })), /8 decisions without/)
   checkCounts(heat({ onTime: 213 }))
+  // One outcome more than there were decisions, with none of them missed.
+  assert.throws(() => checkCounts(heat({ onTime: 221 })), /-1 decisions without/)
   // One turn was both late and missed.
   checkCounts(heat({ late: 1, missed: 1, unread: 1, onTime: 219 }))
   assert.throws(() => checkCounts(heat({ finished: 212 })), /212 of 220/)
@@ -81,9 +94,61 @@ test('samples are raced until two are slowed enough and hold 150 turns, with thr
   assert.deepEqual(await run(short, ...Array(6).fill(heat({ finished: 1 }))), { pooled: 6, raced: 6 })
   assert.deepEqual(await run(slack, null, slack, heat(), heat()), { pooled: 2, raced: 5 })
   await assert.rejects(run(heat(), slack, null, null, slack, heat()), /4 samples were slowed too little/)
+  // A good sample in between does not start the count again.
+  await assert.rejects(run(null, null, null, heat(), null, heat()), /4 samples were slowed too little/)
 })
 
 test('a heat slowed too little for the mark still fails it by losing 2% of its decisions', async () => {
   const lossy = heat({ slowed: false, missed: 11, unread: 11 })
   await assert.rejects(run(heat(), lossy, heat()), /0 late and 11 missed decisions in 220 turns/)
+})
+
+test('each run is held to the limits of its own rate', () => {
+  const page = { finished: 1, share: 0.9, fewest: 1, most: 1, spares: 3 }
+  const other = { marks: false, medianMs: 4, p95Ms: 8, lost: null, ...page }
+  assert.deepEqual(marksFor(1, false), { throttle: 1, ...other })
+  assert.deepEqual(marksFor(6, true), { throttle: 6, ...other })
+  // The page alone slowed 4 times: its limits and that on lost decisions, over one heat.
+  const four = { throttle: 4, medianMs: 3.5, p95Ms: 7, lost: 0.02 }
+  assert.deepEqual(marksFor(4, false), { ...page, ...four, marks: false })
+  assert.deepEqual(marksFor(4, true), { ...page, ...four, marks: true, finished: 150, fewest: 2, most: 6 })
+})
+
+test('the median and 95th percentile are of the frames of all the samples, in order', () => {
+  const down = Array.from({ length: 100 }, (_, i) => 100 - i)
+  const { median, p95 } = pool([heat({ frames: down.slice(0, 50) }), heat({ frames: down.slice(50) })])
+  assert.deepEqual([median, p95], [51, 96])
+})
+
+test('a run in which no turn had anything to record says nothing of commits, and fails', () => {
+  const idle = pool([heat({ empty: 220 })])
+  assert.equal(idle.share, null)
+  assert.throws(() => checkPooled(idle, marksFor(1, false)), /no turn had anything to record/)
+})
+
+test('a rate counts from 0.85 of it, and at full speed nothing is asked', () => {
+  assert.deepEqual(
+    [3.39, 3.4, 9].map((factor) => slowedEnough(factor, 4)),
+    [false, true, true],
+  )
+  assert.equal(slowedEnough(0.7, 1), true)
+})
+
+test('more is asked of a throttle that slows too little, up to twice the rate it is judged by', async () => {
+  // A throttle that gives `share` of what it is asked for.
+  const reach = async (share, rate) => {
+    const asked = []
+    const read = async (x) => (asked.push(x), { asked: x, factor: x * share })
+    const { enough, ...last } = await reachSlowdown(read, rate)
+    assert.equal(last.asked, asked.at(-1))
+    assert.equal(last.readings.length, asked.length)
+    return [enough, ...asked]
+  }
+  assert.deepEqual(await reach(1, 6), [true, 6])
+  // 4.8 of 6 is too little and 6.4 of 8 enough, for a mark at 6.
+  assert.deepEqual(await reach(0.8, 6), [true, 6, 8])
+  // 0.85 is of the rate judged, never of the rate asked: 5 of 10 is too little and 6 of 12 enough.
+  assert.deepEqual(await reach(0.5, 6), [true, 6, 8, 10, 12])
+  assert.deepEqual(await reach(0.4, 6), [false, 6, 8, 10, 12])
+  assert.deepEqual(await reach(0.5, 1), [true, 1])
 })
