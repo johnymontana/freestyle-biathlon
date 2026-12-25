@@ -187,13 +187,19 @@ const inlineGlides = q(`UNWIND $edges AS e MATCH (a:Cell {id: e.from}), (b:Cell 
 test('the edge statement seeks cell_id and loads 2,000 rows in one call', () => {
   const { lattice: l } = rw
   const edges = l.edges.slice(0, 2000)
+  // The process's CPU time in ms. The engine computes and never waits, so this is a load's cost
+  // without the time it spends queueing for a core behind other test files.
+  const cpu = () => {
+    const { user, system } = process.cpuUsage()
+    return (user + system) / 1000
+  }
   const load = (statement) => {
     const db = new engine.RelateDb()
     run(db, course.cellIdUnique)
     run(db, course.loadCells, { cells: l.cells })
-    const t = performance.now()
+    const t = cpu()
     const created = run(db, statement, { edges }).stats.relationships_created
-    const ms = performance.now() - t
+    const ms = cpu() - t
     db.free()
     assert.equal(created, 2000)
     return ms
@@ -206,13 +212,21 @@ test('the edge statement seeks cell_id and loads 2,000 rows in one call', () => 
   assert.match(plan, /RANGE INDEX a:Cell\(id\)/)
   assert.match(plan, /RANGE INDEX b:Cell\(id\)/)
 
-  // Alternate the forms so machine load hits both alike; keep each one's best of five.
-  let [where, inline] = [Infinity, Infinity]
-  for (let i = 0; i < 5; i++) {
-    where = Math.min(where, load(course.loadGlides))
-    inline = Math.min(inline, load(inlineGlides))
+  // Compare the forms load by load and hold the median of seven ratios to the limit. The two loads
+  // of a pair run back to back, and the form that goes first swaps, so a core that slows down or
+  // speeds up spoils a pair or two and not the median. Comparing each form's best time would let
+  // one lucky load decide.
+  const ratios = []
+  for (let i = 0; i < 7; i++) {
+    const first = load(i % 2 ? inlineGlides : course.loadGlides)
+    const second = load(i % 2 ? course.loadGlides : inlineGlides)
+    ratios.push(i % 2 ? second / first : first / second)
   }
-  assert.ok(where <= 2 * inline, `WHERE ${where.toFixed(1)} ms, inline ${inline.toFixed(1)} ms`)
+  const { median } = sampleStats(ratios)
+  assert.ok(
+    median <= 2,
+    `WHERE over inline: median ${median.toFixed(2)} of ${ratios.map((r) => r.toFixed(2)).join(', ')}`,
+  )
 })
 
 test.after(() => {
