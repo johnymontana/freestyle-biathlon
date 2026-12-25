@@ -1,10 +1,10 @@
 {
-  "id": "p1-rehearsal",
-  "purpose": "Rehearses the run of the marks on ten seeds. Judges nothing.",
+  "id": "p1-final",
+  "purpose": "The falls and overtakes marks on 400 held-out seeds. The first 100 also check the 60 fps race and race every course and the mind without tree learning.",
   "blocks": [
     {
-      "label": "rehearsal-1",
-      "start": 1190001,
+      "label": "held-out-1",
+      "start": 1200001,
       "fps": ["unpaced", 60, 30],
       "courses": [
         "logan-pass",
@@ -22,23 +22,19 @@
         "mount-brown",
         "iceberg-lake"
       ],
-      "ablate": ["trunks"],
-      "seeds": 3
+      "ablate": ["trunks"]
     },
     {
-      "label": "rehearsal-2",
-      "start": 1190004,
-      "seeds": 3
+      "label": "held-out-2",
+      "start": 1200101
     },
     {
-      "label": "rehearsal-3",
-      "start": 1190007,
-      "seeds": 2
+      "label": "held-out-3",
+      "start": 1200201
     },
     {
-      "label": "rehearsal-4",
-      "start": 1190009,
-      "seeds": 2
+      "label": "held-out-4",
+      "start": 1200301
     }
   ],
   "rules": [2, 3],
@@ -48,6 +44,5 @@
   "seeds": 100,
   "flags": {
     "learning": "off"
-  },
-  "rehearsal": true
+  }
 }
