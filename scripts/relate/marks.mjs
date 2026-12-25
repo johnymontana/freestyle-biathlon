@@ -22,6 +22,8 @@
 // The code that judges must be the code that raced: this checkout has the keys that the run recorded, and
 // no changes but to the plan and the ledger. --ledger reads another file than the checkout's, without a
 // history and without that check: it is for trials, and what it prints is no verdict to report.
+// There is no verdict either when the engine of the minds failed in any cell of a folder, or lost too many of
+// their decisions (engine-counts.mjs). What it counted is printed above the verdict.
 // Exits 0 when every cell passes, 1 when any misses, and 2 when there is no verdict, because the plan
 // falls short of that shape or the evidence is incomplete or inconsistent.
 // A trial with --ledger exits 10 in place of 0 and 11 in place of 1, so that nothing takes it for a verdict.
@@ -31,6 +33,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { codeKeys } from './code-key.mjs'
+import { addCounts, engineCounts, engineLine, noCounts } from './engine-counts.mjs'
 import {
   COMPARISON_COURSES,
   DEFAULTS,
@@ -114,6 +117,16 @@ const load = (dir, file) => {
   } catch (error) {
     throw new Error(`cannot read ${path}: ${error.message}`)
   }
+}
+
+// What the engine counted in a cell, read or passed over. Throws when that can carry no verdict.
+function readEngine(folder, { name, args }) {
+  const { baseline } = load(join(folder, name), 'baseline.json')
+  const ablate = args[args.indexOf('--ablate') + 1]
+  const arms = args.includes('--ablate') ? ablate.split(',') : []
+  const { counts, fault } = engineCounts(name, baseline.flat(), ['mind', ...arms])
+  need(!fault, fault)
+  return counts
 }
 
 const digest = (side) => createHash('sha256').update(JSON.stringify(side)).digest('hex')
@@ -273,10 +286,18 @@ function readRun(folder, ledger) {
     list.forEach(checkReport)
     return { rules, fps, course, rows }
   })
+  const engine = names
+    .map((name) =>
+      readEngine(
+        folder,
+        cells.find((cell) => cell.name === name),
+      ),
+    )
+    .reduce(addCounts, noCounts())
   const [[{ settings }]] = parts.values()
   const ranges = ledger.filter((entry) => entry.plan === ownerOf(plan))
   const seeds = ranges.reduce((n, r) => n + r.seeds, 0)
-  return { plan, commit, code, race, entry, settings, ranges: ranges.map(span), seeds, pooled }
+  return { plan, commit, code, race, entry, settings, ranges: ranges.map(span), seeds, pooled, engine }
 }
 
 // The control does not depend on pacing, so a difference means other code or settings.
@@ -416,12 +437,13 @@ function judgeSecond(first, result, second) {
     const [a, b, all] = [one, two, both].map((rows) => ({ seeds: rows.length, ...judgeAll(rows) }))
     return { ...cell, first: a, second: b, pooled: all, pass: passes(all) }
   })
-  const { plan, commit, ranges, seeds } = second
+  const { plan, commit, ranges, seeds, engine } = second
   return {
     plan: plan.id,
     commit,
     ranges,
     seeds,
+    engine,
     cells: judged,
     missed: judged.filter((c) => !c.pass).map(listed),
   }
@@ -464,7 +486,13 @@ export function readMarks(
     run.pooled = takeSixty(run, gaps, differing(sixty), other)
     checkControls(run.pooled)
     sixty = checkSixty(run.pooled)
-    followUp = { plan: other.plan.id, commit: other.commit, ranges: other.ranges, seeds: other.seeds }
+    followUp = {
+      plan: other.plan.id,
+      commit: other.commit,
+      ranges: other.ranges,
+      seeds: other.seeds,
+      engine: other.engine,
+    }
   }
   const { pooled } = run
   // One heat that is not the unpaced one makes 60 fps a pacing of its own, judged on all seeds.
@@ -510,6 +538,7 @@ export function readMarks(
     sixty,
     sixtyJudged,
     followUp,
+    engine: run.engine,
     checks: checks.length,
     misses: checks.filter((pass) => !pass).length,
     missed: cells.filter((cell) => !passes(cell)).map(listed),
@@ -675,6 +704,7 @@ export function render(result, markdown = false) {
     )
   }
   parts.push(
+    engineLine([result, result.followUp, second].map((run) => run?.engine ?? noCounts()).reduce(addCounts)),
     pass === null
       ? 'These ratios are information only.'
       : 'Judged on the ratio alone. The interval is information only.',

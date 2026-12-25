@@ -14,7 +14,7 @@ import {
   splitMix32,
   xoshiro128,
 } from '../scripts/relate/paired-check.mjs'
-// The tool imports nothing of the repository but the line of the held-out seeds. These tests take the plan
+// The tool imports nothing of the repository but two guards that work out no mark. These tests take the plan
 // code, to build the cells that the workflow would race.
 import { fillPlan } from '../scripts/relate/fill-plan.mjs'
 import { checkPlan, planCells } from '../scripts/relate/measure-plan.mjs'
@@ -38,7 +38,9 @@ const keyOf = ({ ablate, split, json, 'save-baseline': file, ...settings }) =>
 // The keys of the code, as the ledger and measure.json name them.
 const keysOf = { code: 'c'.repeat(64), race: 'd'.repeat(64) }
 // A heat of minds counts the turns they took. One of the control has no such count.
-const minded = (falls, trunksKnown) => ({ ...heat(falls, trunksKnown), turns: 2400 })
+// Beside it stands what went wrong in the engine, which is nothing.
+const worked = { errors: 0, recordsUnread: 0, late: 0, missed: 0 }
+const minded = (falls, trunksKnown) => ({ ...heat(falls, trunksKnown), turns: 2400, ...worked })
 // Learning saves a fall in most heats and costs one in some.
 const helps = ({ seed, rules }) => ({ on: 9 + ((seed * 7 + rules) % 3), off: 11 })
 
@@ -617,7 +619,58 @@ test('a heat in which each mind took a single turn is read', (t) => {
   const change = ({ rows }) => {
     for (const row of rows) for (const column of ['mind', 'trunks']) if (row[column]) row[column].turns = 1
   }
-  assert.deepEqual(check(results(t, { change })), plain)
+  // Only the count of turns above the verdict tells the two apart.
+  const once = check(results(t, { change }))
+  assert.match(plain.stdout, / 800 heats that have them: 1920000 turns, /)
+  assert.match(once.stdout, / 800 heats that have them: 800 turns, /)
+  assert.deepEqual({ ...once, stdout: once.stdout.replace(' 800 turns,', ' 1920000 turns,') }, plain)
+})
+
+test('a run whose engine failed leaves no verdict, in any cell', (t) => {
+  const failed = { errors: 700, missed: 700, recordsUnread: 700 }
+  const minds = ({ mind, trunks }) => [mind, trunks].filter(Boolean)
+  refused(
+    check(
+      results(t, {
+        change: ({ rows }) =>
+          rows.forEach((row) => minds(row).forEach((heat) => Object.assign(heat, failed))),
+      }),
+    ),
+    /cell demo-r2-30-rising-wolf-900001-off counts 70000 errors and 70000 unread decisions in the heats of mind, the first on seed 900001/,
+  )
+  eachKind(t, ({ arm, refuses }) => {
+    for (const column of arm ? ['mind', 'trunks'] : ['mind'])
+      for (const [edit, said] of [
+        [(heat) => (heat.errors = 1), `counts 1 errors and 0 unread decisions in the heats of ${column}, `],
+        [
+          (heat) => (heat.recordsUnread = 3),
+          `counts 0 errors and 3 unread decisions in the heats of ${column}, `,
+        ],
+        [(heat) => (heat.late = heat.missed = 1e5), 'counts 100000 late and 100000 missed decisions in the '],
+        [(heat) => delete heat.errors, `has nothing for errors in the heat of ${column} on seed `],
+        [(heat) => (heat.late = '0'), `has "0" for late in the heat of ${column} on seed `],
+        [(heat) => (heat.missed = -1), `has -1 for missed in the heat of ${column} on seed `],
+        [
+          (heat) => (heat.recordsUnread = null),
+          `has null for recordsUnread in the heat of ${column} on seed `,
+        ],
+      ])
+        refuses(({ 'baseline.json': b }) => edit(b.baseline[0][3][column]), new RegExp(said))
+  })
+})
+
+test('what an engine that worked counted stands above the verdict', (t) => {
+  const change = ({ rows, rules, fps }) => {
+    if (rules === 3 && fps === '30') Object.assign(rows[4].trunks, { late: 40, missed: 2 })
+  }
+  const folder = results(t, { change })
+  assert.match(
+    check(folder).stdout,
+    /\n\nEngine of the minds, in all 800 heats that have them: 1920000 turns, 0 errors, 0 unread decisions, 40 late and 2 missed decisions\.\n\nPASS: /,
+  )
+  assert.deepEqual(json(check(folder, '--json')).engine, {
+    ...{ heats: 800, turns: 1920000, errors: 0, recordsUnread: 0, late: 40, missed: 2 },
+  })
 })
 
 test('a heat of the control has no turns, and is read', (t) => {

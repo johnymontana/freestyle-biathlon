@@ -70,7 +70,9 @@ const RACE = 'e'.repeat(64)
 const fullLedger = [{ ...ledger[0], seeds: 400, code: CODE, race: RACE }]
 // What a mind leaves in its row, and one that learns of no tree.
 const learning = { turns: 90, intents: 7, decided: [] }
-const blind = { ...learning, decided: null }
+// The rest of what its engine counted, in a heat where nothing went wrong.
+const worked = { errors: 0, recordsUnread: 0, late: 0, missed: 0 }
+const blind = { ...learning, ...worked, decided: null }
 const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length
 const round = (v) => Math.round(v * 1000) / 1000
 
@@ -105,7 +107,13 @@ function results(t, { change = () => {}, plan: p = plan, ledger: l = ledger } = 
         seeds.map((seed) => ({
           seed,
           v2: { falls: 20, overtakesPerKm: 10, winner: 'rider-0' + (seed % 8), decided: null },
-          mind: { falls: 21, overtakesPerKm: 9.5, quality: { closePasses: seed % 5 }, late: 0, ...learning },
+          mind: {
+            falls: 21,
+            overtakesPerKm: 9.5,
+            quality: { closePasses: seed % 5 },
+            ...worked,
+            ...learning,
+          },
           ...structuredClone(arms),
         })),
       ],
@@ -200,7 +208,8 @@ test('a mind exactly at both marks passes every cell, over the held-out blocks a
     ledger: fullLedger,
     change: (cell) => {
       if (cell.measure.cell.label === 'tuning')
-        for (const row of cell.baseline.flat()) row.mind = { falls: 99, overtakesPerKm: 1, ...learning }
+        for (const row of cell.baseline.flat())
+          row.mind = { falls: 99, overtakesPerKm: 1, ...learning, ...worked }
     },
   })
   const text = run(dir)
@@ -383,6 +392,58 @@ test('rows whose sides changed places, or whose arm is missing, are refused', (t
   no((row) => delete row.trunks.turns, other)
   no((row) => delete row.trunks, /has no falls for seed 940002, in the arm trunks/)
   no((row) => delete row.trunks.overtakesPerKm, /has no overtakesPerKm for seed 940002, in the arm trunks/)
+})
+
+test('a run whose engine failed gives no verdict, in any cell and either folder', (t) => {
+  const failed = { errors: 700, missed: 700, recordsUnread: 700 }
+  const every = (change) => ({
+    change: (cell) => {
+      for (const row of cell.baseline.flat())
+        for (const heat of [row.mind, row.trunks]) if (heat) change(heat, row)
+    },
+  })
+  const whole = { plan: full, ledger: fullLedger }
+  refused(
+    results(t, { ...whole, ...every((heat) => Object.assign(heat, failed)) }),
+    /No verdict: demo-r2-30-\S+ counts 70000 errors and 70000 unread decisions in the heats of mind, the first on seed 940/,
+  )
+  // One heat of one column of one cell, in a judged cell, one that is only reported and the tuning block.
+  for (const [name, column] of [
+    ['demo-r3-30-numa-woods-940301-off', 'mind'],
+    ['demo-r2-unpaced-iceberg-lake-940001-off', 'trunks'],
+    ['demo-r2-unpaced-logan-pass-1-off', 'mind'],
+  ]) {
+    const no = (edit, message) =>
+      refused(
+        results(t, { ...whole, ...at(name, (cell) => edit(cell.baseline[0][1][column])) }),
+        new RegExp(`${name} ${message}`),
+      )
+    no((heat) => (heat.errors = 1), `counts 1 errors and 0 unread decisions in the heats of ${column}`)
+    no((heat) => delete heat.missed, `has nothing for missed in the heat of ${column} on seed`)
+  }
+
+  // Under 2% of the turns a loss is printed beside the verdict, and a cell at 2% has none.
+  const lose = (late, missed) =>
+    at('demo-r2-30-rising-wolf-940001-off', (cell) =>
+      Object.assign(cell.baseline[0][4].mind, { late, missed }),
+    )
+  const dir = results(t, { ...whole, ...lose(100, 79) })
+  const { status, stdout, stderr } = run(dir)
+  assert.equal(status, 0, stderr)
+  const { heats, turns } = JSON.parse(run(dir, '--json').stdout).engine
+  assert.equal(turns, 90 * heats)
+  assert.match(
+    stdout,
+    new RegExp(
+      `^Engine of the minds, in all ${heats} heats that have them: ${turns} turns, 0 errors, 0 unread decisions, ` +
+        '100 late and 79 missed decisions\\.\n\nJudged on the ratio alone.*\n\nPASS: ',
+      'm',
+    ),
+  )
+  refused(
+    results(t, { ...whole, ...lose(100, 80) }),
+    /rising-wolf-940001-off counts 100 late and 80 missed decisions in the 9000 turns of mind, and they must be under 2%/,
+  )
 })
 
 test('the ratio is of the means over seeds, not the mean of the ratios', () => {
@@ -1103,7 +1164,7 @@ test('a 60 fps follow-up counts only for the run it follows', (t) => {
   const equal = { '2 60 rising-wolf': {} }
   no({ values: equal }, /every judged 60 fps heat of plan demo equals the unpaced one/)
   no(
-    { again: { '2 60 rising-wolf': { late: 2 } } },
+    { again: { '2 60 rising-wolf': { intents: 8 } } },
     /the 60 fps race does not repeat: rules 2, 60 fps, rising-wolf differs on seed 940001 between plans demo/,
   )
   no(

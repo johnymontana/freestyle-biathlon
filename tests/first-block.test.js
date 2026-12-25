@@ -38,7 +38,8 @@ function results(t, plan, keys = KEYS) {
     const pairs = cell.args.flatMap((a, i) => (i % 2 ? [] : [[a.slice(2), cell.args[i + 1]]]))
     const given = { ...DEFAULTS, ...RACED, ...Object.fromEntries(pairs) }
     const settings = Object.fromEntries(Object.entries(given).map(([k, v]) => [k, String(v)]))
-    const mind = { falls: 20, overtakesPerKm: 10, turns: 90, intents: 7 }
+    const worked = { errors: 0, recordsUnread: 0, late: 0, missed: 0 }
+    const mind = { falls: 20, overtakesPerKm: 10, turns: 90, intents: 7, ...worked }
     const rows = Array.from({ length: Number(settings.seeds) }, (_, k) => ({
       seed: Number(settings['seed-start']) + k,
       v2: { falls: 20, overtakesPerKm: 10, decided: null, trunksKnown: null },

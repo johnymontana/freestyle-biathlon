@@ -5,8 +5,9 @@
 // <folder> is one that fetch-measure.mjs filled: a folder a cell, each with measure.json (commit, code keys,
 // plan and cell), report.json (the settings, the seeds and the averages) and baseline.json (every heat).
 // The rule asks for two separately written computations, so this file imports nothing of the repository but
-// the line of the held-out seeds (HELD_OUT in held-out.mjs, a guard that computes no mark), and shares no code
-// with marks.mjs, effects.mjs or the first computation. Keep it that way.
+// two guards that compute no mark: the line of the held-out seeds (HELD_OUT in held-out.mjs) and the check of
+// the engine's counters (engine-counts.mjs). It shares no other code with marks.mjs, effects.mjs or the first
+// computation. Keep it that way.
 //
 // Give it the folder of the first block alone. The caller must pass --from as the first seed of the first
 // registered block: the tool reads no register and cannot tell. The caller must also look for the line
@@ -29,6 +30,8 @@
 // least one turn (`turns` in baseline.json). One without was raced without its minds. The count is one for all
 // riders of the heat, so a single rider without a turn does not show. The heats of the control have no minds
 // and no count, and those of a split are saved without one: neither is asked for it.
+// In every cell too, the engine of those minds must have worked: no error, no unread decision, and fewer late
+// and missed ones than engine-counts.mjs allows. What it counted is printed above the verdict.
 // The key in baseline.json is a hash of the code, the settings and the ordered seeds, whatever the arms. It
 // cannot be worked out from the folder, so cells are held against each other: those that raced different
 // heats have different keys, and those of one commit that raced the same heats have one.
@@ -63,6 +66,7 @@ import { readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { addCounts, engineCounts, engineLine, noCounts } from './engine-counts.mjs'
 import { HELD_OUT } from './held-out.mjs'
 
 const REGISTERED = { arm: 'trunks', course: 'rising-wolf', seeds: 100 }
@@ -315,9 +319,16 @@ function readCell(folder, name) {
         isWhole(row[column].turns) && row[column].turns > 0,
         `cell ${name}, seed ${row.seed}: the heat of ${column} counts ${JSON.stringify(row[column].turns) ?? 'no'} turns, so it was raced without its minds`,
       )
+  const counted = ['mind', ...arms].map((column) => {
+    const raced = rows[0].filter((row) => isObject(row[column]))
+    const { counts, fault } = engineCounts('cell ' + name, raced, [column])
+    need(!fault, fault)
+    return counts
+  })
+  const engine = counted.reduce(addCounts)
   const { commit, code, race } = measure
   return {
-    ...{ name, commit, code, race, plan, settings, course, rules, fps, seeds, arms, key },
+    ...{ name, commit, code, race, plan, settings, course, rules, fps, seeds, arms, key, engine },
     report: report[0],
     rows: rows[0],
   }
@@ -559,6 +570,7 @@ export function pairedCheck(folder, { from, count, arm, course, also }) {
     course,
     pacings: judged,
     also: beside,
+    engine: all.map((cell) => cell.engine).reduce(addCounts, noCounts()),
     passedOver,
   }
 }
@@ -599,6 +611,8 @@ function show(result) {
   }
   const ends = result.pacings.map((p) => `${p.interval[1]} ${pace(p.fps)}`).join(' and ')
   out.push(
+    '',
+    engineLine(result.engine),
     '',
     result.verdict === null
       ? 'No verdict: information only.'
