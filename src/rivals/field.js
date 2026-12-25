@@ -124,6 +124,8 @@ export const rivals = (heat) => heat.riders.filter((r) => r !== heat.player)
 
 // The longest the field stands still, in ms, for one answer of a rider's mind.
 export const ANSWER_MS = 1000
+// The longest the run home works on, in ms, before it gives way to the page.
+const TASK_MS = 8
 
 // Runs the rest of the field without drawing once the player has finished. Each call to
 // finish(slice) runs at most `slice` seconds of race time, and FINISH_LIMIT in all, so the
@@ -140,6 +142,8 @@ export function finisher(heat, minds = () => null) {
   let steps = 0
   let asked = -1
   let waiting = false
+  // When the page last had its turn.
+  let began = 0
   const home = () => heat.done || overtime >= FINISH_LIMIT
   function run() {
     const field = minds()
@@ -167,12 +171,19 @@ export function finisher(heat, minds = () => null) {
       if (!field.closed) run()
     }
     const limit = setTimeout(() => (field.stopTurns(), go()), ANSWER_MS)
-    // A task of its own, so that a page engine, which answers at once, holds up no frame.
-    field.settle().then(() => setTimeout(go))
+    // Not a task of its own each time: a browser starts nested ones 4 ms late, and there are thousands.
+    field.settle().then(() => {
+      if (performance.now() - began < TASK_MS) return go()
+      setTimeout(() => {
+        began = performance.now()
+        go()
+      })
+    })
   }
   return {
     finish(slice = FINISH_LIMIT) {
       goal = Math.max(goal, Math.min(FINISH_LIMIT, overtime + slice))
+      began = performance.now()
       if (!waiting) run()
       return home() && !waiting
     },
