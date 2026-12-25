@@ -611,6 +611,15 @@ test('minds that took no turn in any heat leave no verdict', (t) => {
   )
 })
 
+test('a heat in which each mind took a single turn is read', (t) => {
+  const plain = check(results(t))
+  assert.equal(plain.status, 0, plain.stderr)
+  const change = ({ rows }) => {
+    for (const row of rows) for (const column of ['mind', 'trunks']) if (row[column]) row[column].turns = 1
+  }
+  assert.deepEqual(check(results(t, { change })), plain)
+})
+
 test('a heat of the control has no turns, and is read', (t) => {
   // As compare.mjs saves it there is no count. A count of none would say the same.
   const plain = check(results(t))
