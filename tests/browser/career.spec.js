@@ -257,7 +257,7 @@ for (const name of engines) {
 }
 
 test(
-  'a fresh visit to the game with ?relate=1 creates no career worker',
+  'a fresh visit to the game creates no career worker',
   { skip: !engines.includes('chromium') },
   async () => {
     const browser = await playwright.chromium.launch()
@@ -266,7 +266,7 @@ test(
     const workers = []
     page.on('worker', (w) => workers.push(w.url()))
     page.setDefaultTimeout(OPEN_MS * 2)
-    await page.goto(origin + '?relate=1&run=13')
+    await page.goto(origin + '?run=13')
     await page.waitForSelector('#game', { state: 'attached' })
     await page.waitForTimeout(3_000)
     assert.deepEqual(

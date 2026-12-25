@@ -1,6 +1,6 @@
 // The career's settings entries (#73): its status line, "Back up career" and "Restore career",
 // added under the profile's entries at run time, so index.html and the offline file stay as they
-// are. main.js calls this only behind __RELATE__ and ?relate=1.
+// are. main.js calls this only with Relate on (./engine.js).
 
 const make = (tag, props, ...children) => {
   const el = Object.assign(document.createElement(tag), props)

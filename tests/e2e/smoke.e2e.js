@@ -381,7 +381,7 @@ for (const [course, query] of [
 ]) {
   for (const [label, url, options] of [
     ['web build', origin + field(query), {}],
-    ['web build with Relate', origin + field(query, '&relate=1'), {}],
+    ['web build without Relate', origin + field(query, '&relate=0'), {}],
     ['offline file', offline + field(query), { blockNetwork: true }],
   ]) {
     test(`${course}, ${label}: a seeded heat of ${RIVALS} rivals races to the finish`, async () => {
@@ -404,17 +404,17 @@ for (const [course, query] of [
   }
 }
 
-// Relate loads only with ?relate=1. Without it no run may fetch a file under assets/relate/, where
-// vite.config.js puts every lazy Relate chunk, course pack and the WebAssembly. Each page is
+// With ?relate=0 nothing of Relate loads (ADR 0062): no run may fetch a file under assets/relate/,
+// where vite.config.js puts every lazy Relate chunk, course pack and the WebAssembly. Each page is
 // followed to its countdown, past the loading screen that opens the course's world, then into the
-// race. The page with the flag shows that the check can see those files.
+// race. The page without the flag shows that the check can see those files.
 const RELATE_FILES = [/\/pack-[\w-]+\.js$/, /\/rising-wolf\.rl-[\w-]+\.gz$/, /\.wasm$/]
 for (const [name, query, wanted] of [
-  ['a run alone', '?run=1&e2e', []],
-  ['a heat on Logan Pass', '?run=1&rivals=3&e2e', []],
-  ['a heat on Rising Wolf', '?run=13&rivals=3&e2e', []],
-  ['a Pursuit', '?run=1&format=pursuit&e2e', []],
-  ['a heat with ?relate=1', '?run=13&rivals=3&relate=1&e2e', RELATE_FILES],
+  ['a run alone with ?relate=0', '?run=1&relate=0&e2e', []],
+  ['a heat on Logan Pass with ?relate=0', '?run=1&rivals=3&relate=0&e2e', []],
+  ['a heat on Rising Wolf with ?relate=0', '?run=13&rivals=3&relate=0&e2e', []],
+  ['a Pursuit with ?relate=0', '?run=1&format=pursuit&relate=0&e2e', []],
+  ['a heat by default', '?run=13&rivals=3&e2e', RELATE_FILES],
 ])
   test(`${name} requests ${wanted.length ? 'its Relate files' : 'no Relate file'}`, async () => {
     const { page, errors, requests, close } = await open(origin + query)

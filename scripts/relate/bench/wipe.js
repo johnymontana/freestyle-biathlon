@@ -1,6 +1,6 @@
 // Removes the bench's own stores from the origin's file system and nothing else. Relate keeps a
 // store opfs://<name> in the folder relate/<name>, beside the player's opfs://career when the
-// origin has run the game with ?relate=1, so the bench never removes the relate folder itself.
+// origin has run the game, so the bench never removes the relate folder itself.
 
 // The storage rows' stores: opfs://bench and opfs://many-1, -2, …
 export const benchStores = (name) => name === 'bench' || /^many-\d+$/.test(name)

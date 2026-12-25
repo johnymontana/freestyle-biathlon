@@ -10,7 +10,7 @@ import config from '../vite.config.js'
 import { lines } from '../src/geo.js'
 import { nextTitleArt } from '../src/title-art.js'
 
-// Statements that only ?relate=1 may load: a rider's memory of struck trees, its two schema statements
+// Statements that no eager chunk may hold: a rider's memory of struck trees, its two schema statements
 // and the wider decision read (src/relate/statements/holds.js).
 const treeStatements = ['mind.trunkKey', 'mind.strikeSeq', 'mind.recordStrike', 'mind.turnAhead']
 // Those that load a saved heat's holds and read them back (src/relate/statements/capture.js). Only the

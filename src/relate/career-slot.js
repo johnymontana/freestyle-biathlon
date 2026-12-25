@@ -1,6 +1,6 @@
 // Opens the career store once, lazily (#70, ADR 0047): never on the title screen, first at a
 // heat's results or when the player asks to back up or restore it (#73). main.js creates the slot
-// only behind __RELATE__ and ?relate=1, and `load` is its import of src/relate/career.js, so the
+// only with Relate on (./engine.js), and `load` is its import of src/relate/career.js, so the
 // client and the worker stay out of the offline file.
 
 export const NOTICES = Object.freeze({

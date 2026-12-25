@@ -1,43 +1,73 @@
-// Without ?relate=1 the web build loads nothing of Relate (AGENTS.md). main.js opens the course's
-// world on every loading screen, so src/relate/world.js has to hold back. The address is the
-// switch, read once as src/relate/engine.js loads, so this file has a process of its own.
+// Relate is on in every web build unless the address says ?relate=0 or the browser asks to save data
+// (ADR 0062). A page without it loads nothing of Relate. main.js opens the course's world on every
+// loading screen, so src/relate/world.js has to hold back. The address is the switch, read once as
+// src/relate/engine.js loads, so this file has a process of its own.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { makeCourse } from '../src/geo.js'
 import { grid } from './grid.js'
 
 globalThis.__RELATE__ = true
-globalThis.location = { search: '?rivals=3&run=13' }
+globalThis.location = { search: '?relate=0&rivals=3&run=13' }
 const { enabled } = await import('../src/relate/engine.js')
 const { relateWorld } = await import('../src/relate/world.js')
 
-test('only a first relate value of exactly 1 is on', async () => {
+// Each load of the module reads the address and the connection, so each case needs a copy of its own.
+let copies = 0
+async function switched(search, connection) {
   const { location } = globalThis
+  const navigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   try {
-    for (const [search, on] of [
-      ['?relate=1', true],
-      ['?rivals=3&relate=1', true],
-      ['?relate=1&relate=0', true],
-      ['?relate=0&relate=1', false],
-      ['?relate=0', false],
-      ['?relate=true', false],
-      ['?relate=', false],
-      ['?relate', false],
-      ['?relate=11', false],
-      ['?Relate=1', false],
-      ['', false],
-    ]) {
-      globalThis.location = { search }
-      // The address is read as the module loads, so each needs a copy of its own.
-      const engine = await import('../src/relate/engine.js?address=' + encodeURIComponent(search))
-      assert.equal(engine.enabled, on, search)
-    }
+    globalThis.location = { search }
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { connection } })
+    return (await import('../src/relate/engine.js?copy=' + copies++)).enabled
   } finally {
     globalThis.location = location
+    Object.defineProperty(globalThis, 'navigator', navigator)
+  }
+}
+
+// [address, on, on under a data saver]. The first relate value counts.
+const cases = [
+  ['', true, false],
+  ['?rivals=3&run=13', true, false],
+  ['?minds=debug', true, false],
+  ['?relate=1', true, true],
+  ['?rivals=3&relate=1', true, true],
+  ['?relate=1&relate=0', true, true],
+  ['?relate=0', false, false],
+  ['?relate=0&minds=debug', false, false],
+  ['?relate=0&relate=1', false, false],
+  // Anything else is not a choice.
+  ['?relate=true', true, false],
+  ['?relate=', true, false],
+  ['?relate', true, false],
+  ['?relate=11', true, false],
+  ['?Relate=0', true, false],
+]
+
+test('Relate is on by default, and only a relate value of exactly 0 turns it off', async () => {
+  for (const [search, on] of cases) {
+    // Firefox and Safari have no navigator.connection.
+    assert.equal(await switched(search, undefined), on, search)
+    assert.equal(await switched(search, { saveData: false }), on, search)
   }
 })
 
-test('an open asks for neither the pack module nor the engine without ?relate=1', async () => {
+test('a browser that saves data turns Relate off, unless the address asks for it', async () => {
+  for (const [search, , on] of cases) assert.equal(await switched(search, { saveData: true }), on, search)
+})
+
+test('the offline file has it off whatever the address says', async () => {
+  globalThis.__RELATE__ = false
+  try {
+    assert.equal(await switched('?relate=1', undefined), false)
+  } finally {
+    globalThis.__RELATE__ = true
+  }
+})
+
+test('with ?relate=0 an open asks for neither the pack module nor the engine', async () => {
   assert.equal(enabled, false)
   const asked = []
   const engine = { create: () => ({}), transaction: async () => [{}], free: async () => {} }

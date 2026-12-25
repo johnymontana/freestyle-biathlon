@@ -221,7 +221,7 @@ refreshIcons()
 const sound = new Sound(),
   keys = new Controls()
 let tape, replay, relate
-// The rider minds of a ?relate=1 heat (#59), from src/relate/minds.js, or null.
+// The rider minds of a heat (#59), from src/relate/minds.js, or null.
 let riderMinds = null
 let debug = null
 const debugFlags = __RELATE__ && relateOn ? new URLSearchParams(location.search) : null
@@ -1396,7 +1396,7 @@ function loadRelate() {
       : Promise.resolve(null))
 }
 const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js'), loadRelate) : null
-// Opens a mind for each rival of a ?relate=1 heat (#59). Best effort: until the minds open, or if
+// Opens a mind for each rival of a heat (#59). Best effort: until the minds open, or if
 // they fail, the rivals race as policy v2. Compiles away with Relate, as relateWorlds does.
 const openFieldMinds =
   __RELATE__ && relateOn
@@ -1458,7 +1458,7 @@ const career =
 // Its settings entries (#73) are made here, not in index.html, so the offline file keeps its size.
 const careerPanel = career ? careerSettings(career, $('profileStatus')) : null
 
-// The heat event graph behind the stories and the results story (#65, #66), with ?relate=1 only.
+// The heat event graph behind the stories and the results story (#65, #66).
 // Its chunk loads once the heat is built; the run keeps it as run.session until the results read
 // it, the run is replaced or the menu opens.
 const relateHeats = __RELATE__ ? () => import('./relate/heat-session.js') : null
@@ -1666,7 +1666,7 @@ async function startSki(course, signal) {
   // A Quick Run rider (#185) leaves the field and lends the player their palette.
   const riding = lineup || tour.active ? null : rider
   // A heat needs the rival policy and the course's baked lines, small lazy chunks that load
-  // before the heat is built. Either failing leaves the player racing alone. With ?relate=1 the
+  // before the heat is built. Either failing leaves the player racing alone. With Relate the
   // field races the minded policy (#59): policy v2 with a mind for each rival.
   const thinking = !!(openFieldMinds && field)
   // Rules 3 and the graded range race policy v3 (#323).
@@ -1726,7 +1726,7 @@ async function startSki(course, signal) {
             rules,
             hear: hearRival,
             // Policy v2 under the heat director (#153): at a circuit stage's band, else at the
-            // difficulty setting, and v3 on the graded range (#323). With ?relate=1, v2 or v3 with
+            // difficulty setting, and v3 on the graded range (#323). With Relate, v2 or v3 with
             // a mind for each rival (#59), whose brains the director's wrapper would hide.
             policy: thinking
               ? policy.value.mindedField(brains, { graded })
