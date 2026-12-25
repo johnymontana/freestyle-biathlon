@@ -1027,7 +1027,7 @@ test('what happened before a field was opened is not learned by sight', async (t
 test('over a heat the strikes a rider saw are those in its view as they happened, all of them and no other', async (t) => {
   // Seeds with a strike that was out of a rider's view and in the view of its next turn.
   for (const options of [
-    { rules: '2', seed: 3 },
+    { rules: '2', seed: 5 },
     { rules: '3', seed: 8, fps: '30' },
     { rules: '3', seed: 8, rate: 2 },
   ]) {

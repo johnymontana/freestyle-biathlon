@@ -44,13 +44,16 @@ function holding(ride, { skill }, mind) {
   const follower = { gain: 0.6 + 0.6 * skill, damping: 0.2 + 0.3 * skill, margin: 0.2 + 0.9 * skill }
   // Whether the steer still differs from the policy's because of a hold.
   let held = false
+  // The side the rider took round its last trunk, as heldSteer keeps it. A drive races one heat, so this
+  // starts empty, also when the heat is raced again from its tape.
+  const kept = {}
   return function drive(rider, heat, dt) {
     const before = rider.input.steer
     ride(rider, heat, dt)
     const holds = mind.holds?.(rider, heat)
     if (!holds && !held) return
     const own = rider.input.steer
-    const asked = holds ? heldSteer(rider.race, own, holds, follower) : null
+    const asked = holds ? heldSteer(rider.race, own, holds, follower, kept) : null
     if (asked === null && !held) return
     rider.input.steer = slewed(asked ?? own, before, dt)
     held = asked !== null || rider.input.steer !== own
