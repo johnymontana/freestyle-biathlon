@@ -135,15 +135,21 @@ function results(t, { change = () => {}, plan: p = plan, ledger: l = ledger } = 
   return dir
 }
 
-// With --ledger the tool says that it judges nothing, and exits 10 for a pass and 11 for a miss. The tests here
-// read 0 and 1 for them, once that is seen to.
+// With --ledger the tool says that it judges nothing, exits 10 for a pass and 11 for a miss, and says so again
+// in its last line. The tests here read 0, 1 and the line without that, once it is seen to.
 const untried = ({ status, stdout, stderr }, args) => {
   assert.ok(![0, 1].includes(status), `a trial exited ${status}`)
   if (args.includes('--json') && stdout) {
     const { trial, verdict } = JSON.parse(stdout)
     assert.deepEqual([trial, verdict], [true, null])
   } else if (stdout) assert.match(stdout, /^TRIAL, no verdict to report: /m)
-  return { status: { 10: 0, 11: 1 }[status] ?? status, stdout, stderr }
+  const judged = { 10: 'PASS', 11: 'MISS' }[status]
+  if (judged && !args.includes('--json')) {
+    const said = new RegExp(`^(\\*\\*)?TRIAL, not a verdict: (?=${judged}\\b.*\\n$)`, 'm')
+    assert.match(stdout, said)
+    return { status: status - 10, stdout: stdout.replace(said, '$1'), stderr }
+  }
+  return { status: judged ? status - 10 : status, stdout, stderr }
 }
 const run = (dir, ...args) =>
   untried(
@@ -852,6 +858,8 @@ test('only the code that raced may judge, with nothing changed but the plan and 
   })
   assert.equal(lenient.status, 10, lenient.stderr)
   assert.match(lenient.stdout, /^TRIAL, no verdict to report: /m)
+  assert.match(lenient.stdout, /\nTRIAL, not a verdict: PASS: all 40 checks meet their mark\.\n$/)
+  assert.doesNotMatch(lenient.stdout, /^(PASS|MISS)/m)
   assert.match(
     judged().join(' '),
     /^2 No verdict: this checkout cannot judge: the checkout has changes that HEAD does not hold/,

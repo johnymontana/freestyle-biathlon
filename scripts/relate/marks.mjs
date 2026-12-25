@@ -630,7 +630,8 @@ export function render(result, markdown = false) {
         }),
       ),
     )
-  const verdict = verdictOf(result)
+  // Copied alone, the last line of a trial must not read as a verdict.
+  const verdict = (result.trial && pass !== null ? 'TRIAL, not a verdict: ' : '') + verdictOf(result)
   const parts = [
     ...result.notes.map((note) => (markdown ? `**${note}**` : note)),
     `Plan ${plan}, commit ${commit}, held-out seeds ${ranges.join(', ')}${set.join('')}. Code key ${code}, race key ${race}.`,

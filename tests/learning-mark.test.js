@@ -95,8 +95,8 @@ function results(t, { gap = () => -1, plan: p = plan, ledger: l = ledger, edit =
   writeFileSync(join(dir, 'ledger.json'), JSON.stringify(l))
   return dir
 }
-// With --ledger the tool says that it judges nothing, and exits 10 for a pass and 11 for a miss. The tests here
-// read 0 and 1 for them, once that is seen to.
+// With --ledger the tool says that it judges nothing, exits 10 for a pass and 11 for a miss, and says so again
+// in its last line. The tests here read 0, 1 and the line without that, once it is seen to.
 function run(dir, ...args) {
   const all = [script, dir, '--ledger', join(dir, 'ledger.json'), ...args]
   const { status, stdout, stderr } = spawnSync(process.execPath, all, { encoding: 'utf8' })
@@ -105,7 +105,13 @@ function run(dir, ...args) {
     const { trial, verdict } = JSON.parse(stdout)
     assert.deepEqual([trial, verdict], [true, null])
   } else if (stdout) assert.match(stdout, /^TRIAL, no verdict to report: /m)
-  return { status: { 10: 0, 11: 1 }[status] ?? status, stdout, stderr }
+  const judged = { 10: 'PASS', 11: 'MISS' }[status]
+  if (judged && !args.includes('--json')) {
+    const said = new RegExp(`^TRIAL, not a verdict: (?=${judged}: .*\\n$)`, 'm')
+    assert.match(stdout, said)
+    return { status: status - 10, stdout: stdout.replace(said, ''), stderr, raw: stdout }
+  }
+  return { status: judged ? status - 10 : status, stdout, stderr }
 }
 const judged = (result) => result.results.filter((r) => r.course === 'rising-wolf')
 
@@ -125,7 +131,7 @@ test('a difference below zero at both pacings passes, and the same folder prints
   assert.equal(run(dir).stdout, text.stdout)
 
   const result = readLearning(dir, ledger)
-  assert.equal(render(result), text.stdout.trim())
+  assert.equal(render(result), text.raw.trim())
   assert.deepEqual(JSON.parse(run(dir, '--json').stdout), result)
   assert.equal(result.results.length, 6)
   for (const { heats, on, off, difference, interval: range } of result.results) {

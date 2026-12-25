@@ -253,6 +253,8 @@ test('only the code that raced judges the learned trees, as for the other marks'
   const [status, text] = judged('--ledger', join(cwd, LEDGER))
   assert.equal(status, 11, text)
   assert.match(text, /^TRIAL, no verdict to report: /m)
+  assert.match(text, /\nTRIAL, not a verdict: MISS: an interval on rising-wolf is not wholly below zero\.\n$/)
+  assert.doesNotMatch(text, /^(PASS|MISS)/m)
   commit()
   const [refusal, why] = judged()
   assert.equal(refusal, 2)

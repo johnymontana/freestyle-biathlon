@@ -300,7 +300,7 @@ export function readLearning(folder, ledger, history = null, judge = null) {
 const pace = (fps) => (fps === 'unpaced' ? fps : fps + ' fps')
 const signed = (v) => (v > 0 ? '+' : '') + v.toFixed(3)
 
-export function render({ notes, ledgerHistory, plan, commit, seeds, results, pass }) {
+export function render({ notes, ledgerHistory, trial, plan, commit, seeds, results, pass }) {
   const head = [
     'course',
     'pacing',
@@ -332,9 +332,11 @@ export function render({ notes, ledgerHistory, plan, commit, seeds, results, pas
         ]),
     [head, head.map(() => '---'), ...body].map((r) => `| ${r.join(' | ')} |`).join('\n'),
     `The interval is the ${DRAWS} bootstrap means' 2.5th to 97.5th percentile, over seeds.`,
-    pass
-      ? `PASS: learned trees lower falls on ${JUDGED} at both pacings.`
-      : `MISS: an interval on ${JUDGED} is not wholly below zero.`,
+    // Copied alone, the last line of a trial must not read as a verdict.
+    (trial ? 'TRIAL, not a verdict: ' : '') +
+      (pass
+        ? `PASS: learned trees lower falls on ${JUDGED} at both pacings.`
+        : `MISS: an interval on ${JUDGED} is not wholly below zero.`),
   ].join('\n\n')
 }
 
