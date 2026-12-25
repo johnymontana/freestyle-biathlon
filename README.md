@@ -131,3 +131,5 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `p1-marks3-check-5.md`: brief for the verifier's short check of that round.
 - `p1-hold-report.md`: the hold builder's report at b6a6042a, word for word (claims): a rider going round a struck tree keeps clear of the trees beside it and keeps the side it began; the swap of falls on Iceberg Lake is gone on tuning seeds; three departures from its brief.
 - `start-p1-hold-verify.md`: the start instructions of the fresh verifier of that fix (seeds 24321 to 24420).
+- `p1-marks3-verify-report-5.md`: the verifier's short check of the judging tools at 3bcb59f5, word for word (PASS WITH FINDINGS, fit for a held-out run: learning on refused in every form, the run book works word for word against a local origin, 30 of 30 planted faults caught; one should-fix in the run book).
+- `p1-marks3-fix-5.md`: job brief of the judging tools' last small round before the first block (the run book's warning for a replacement block, a trial's last line, one more spelling in the held-out test).
