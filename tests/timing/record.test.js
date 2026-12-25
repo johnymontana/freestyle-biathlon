@@ -42,13 +42,19 @@ const LIMITS = {
   'mind.intends': OTHER,
 }
 // The median passes a statement that is slow on every third call. Each limit on the 95th percentile is at
-// least twice the worst of 45 idle runs, and fails when every third call takes 14 ms longer, which is past
-// the 8 ms at which a race gives a read up: up to a unit of 140 ms or more. The worst were 0.032 for
-// mind.turnAhead, 0.058 for mind.recordStrike and, with a unit of 66 to 68 ms, 0.024 for any other
-// statement, 0.057 for a usual record and 0.315 for a busy one. Beside four busy processes they were 0.083,
-// 0.101, 0.082, 0.095 and 0.560, so the read of known trunks must run alone, as CI's one file at a time does.
+// least twice the worst share of 45 runs alone, and over the worst of 20 beside four busy processes:
+//   mind.turnAhead      0.032 alone, 0.083 beside them (0.026 and 0.061 in 20 runs each by a second hand)
+//   mind.recordStrike   0.058, 0.101
+//   any other statement 0.024, 0.082, with a unit of 66 to 68 ms
+//   a usual record      0.057, 0.095
+//   a busy one          0.315, 0.560
+// A race gives a read up after 8 ms. With every third mind.turnAhead 14 ms longer its share was 0.20 to 0.24,
+// and 0.120 on a machine with a unit of 137 ms. 14 and 11 ms failed in every run and 8 ms in three of four.
+// 6 ms passed, at 0.097 to 0.100, so the limit does not catch a read that is only just over those 8 ms. 14 ms
+// also fail a usual record, mind.recordStrike and the statements tried of the rest, but not a busy record,
+// which took 0.44 with them. The share of a delay is smaller where the unit is longer.
 const SLOW = 1 / 10
-const P95 = { usual: 1 / 8, busy: 3 / 4, 'mind.recordStrike': 1 / 8, 'mind.turnAhead': 1 / 15 }
+const P95 = { usual: 1 / 8, busy: 3 / 4, 'mind.recordStrike': 1 / 8, 'mind.turnAhead': 1 / 10 }
 
 // Each block opens a mind of its own, as a default race does, so its graph never outgrows the block.
 // It starts with 20 known strikes and ends with 40. Riders on Rising Wolf ended six heats with 0 to 7.
