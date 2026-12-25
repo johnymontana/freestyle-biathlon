@@ -1305,6 +1305,20 @@ test('the same racing code gets no new first block, unless the ledger says why',
     assert.notEqual(repo.keys().code, code)
     assert.equal(repo.keys().race, race)
   }
+  // A race key that differs in one digit is another key.
+  const close = race.slice(0, 63) + (race.endsWith('0') ? '1' : '0')
+  repo.branch('pr', before)
+  const near = repo.commit({ [LEDGER]: [...spent, { ...old.at(-1), race: close }] })
+  const beside = repo.commit({ ...retry(), [LEDGER]: [...spent, { ...old.at(-1), race: close }, own()] })
+  assert.deepEqual(
+    push(repo, near, beside).firsts.map((b) => b.same),
+    [false],
+  )
+  // One that an earlier commit of the push listed and its last one leaves out.
+  repo.branch('pr', before)
+  repo.commit({ [LEDGER]: old })
+  const without = repo.commit({ ...retry(), [LEDGER]: [...spent, own()] })
+  assert.throws(() => push(repo, before, without), again)
   // Two first blocks for one racing code, registered in the same push.
   repo.branch('pr', before)
   repo.commit({ [LEDGER]: old })
@@ -1413,6 +1427,16 @@ test('of two first blocks the one that history listed first keeps its verdict', 
     assert.match(a, kept)
     assert.match(b, barred)
   }
+  // The order says nothing of a block for other racing code.
+  repo.branch('main', first)
+  listing(own, { ...late, race: 'f'.repeat(64) })
+  assert.match(judged()[0], /^Earlier first block: plan p1-late, .* for other racing code/)
+  // Its seeds listed first, but for another plan, do not make a plan the first.
+  repo.branch('main', root)
+  listing({ ...own, plan: 'p1-x', race: 'f'.repeat(64) })
+  listing(late)
+  listing(own, late)
+  assert.match(judged()[0], barred)
   // Listed in one commit, neither came first.
   repo.branch('main', root)
   listing(own, late)
@@ -1666,6 +1690,9 @@ test('a first block whose commit is gone still bars a second one', async (t) => 
   const other = repo.commit(retry())
   const at = (changes, runs = ran) => run(repo, { HEAD_REF: 'pr-2', ...changes }, runs)
   await assert.rejects(at({ BEFORE, HEAD: other }), lost)
+  // Cells that were skipped raced nothing.
+  const skipped = [{ ...ran[0], conclusion: 'skipped' }]
+  assert.equal((await at({ BEFORE, HEAD: other }, skipped)).run, true)
   // Under its id, but for other seeds.
   repo.branch('pr-2', BEFORE)
   const wrong = repo.commit({ [LEDGER]: [...spent, entry(960001, 'p1-first')] })
@@ -1675,6 +1702,12 @@ test('a first block whose commit is gone still bars a second one', async (t) => 
   })
   await assert.rejects(at({ BEFORE: wrong, HEAD: more }), lost)
 
+  // Every block that it raced must be listed, not only its first.
+  repo.branch('pr-2', BEFORE)
+  const part = [...spent, entry(940001, 'p1-first')]
+  const some = repo.commit({ [LEDGER]: part })
+  const partly = repo.commit({ ...retry(), [LEDGER]: [...part, retry()[LEDGER].at(-1)] })
+  await assert.rejects(at({ BEFORE: some, HEAD: partly }), lost)
   // Its seeds listed for another plan say nothing of this one.
   repo.branch('pr-2', BEFORE)
   const renamed = [...spent, entry(940001, 'p1-other', 400, { ...keys, race: 'f'.repeat(64) })]
@@ -1695,6 +1728,53 @@ test('a first block whose commit is gone still bars a second one', async (t) => 
   const reason = 'The branch was rewound while its cells still ran.'
   const told = await at({ BEFORE: back, HEAD: again({ after: 'p1-first', reason }) })
   assert.deepEqual([told.run, told.firsts[0].plan], [true, 'p1-first'])
+
+  // The refused retry was pushed before the entry came back, so it counts too, and naming p1-first alone is
+  // refused. The run book's three steps: the entry back, a reason for the retry, and a block after the retry.
+  repo.branch('pr-2', other)
+  const refusedRetry = retry()[LEDGER].at(-1)
+  const step1 = repo.commit({ [LEDGER]: [...wide(keys), refusedRetry] })
+  const third = (after) => ({
+    [PLAN]: final({
+      id: 'p1-third',
+      blocks: final().blocks.map((b, i) => ({ ...b, start: 960001 + 100 * i })),
+    }),
+    [LEDGER]: [
+      ...JSON.parse(repo.git('show', 'HEAD:' + LEDGER)),
+      { ...entry(960001, 'p1-third', 400, keys), after, reason: 'The first run was lost with its branch.' },
+    ],
+  })
+  await assert.rejects(
+    at({ BEFORE: step1, HEAD: repo.commit(third('p1-first')) }),
+    /already had one: plan p1-retry on seeds 950001-950400/,
+  )
+  repo.branch('pr-2', step1)
+  const why = 'Refused by the gate, so it never raced.'
+  const step2 = repo.commit({
+    [LEDGER]: [...wide(keys), { ...refusedRetry, after: 'p1-first', reason: why }],
+  })
+  const step3 = await at({ BEFORE: step2, HEAD: repo.commit(third('p1-retry')) })
+  assert.equal(step3.run, true)
+  assert.deepEqual(step3.firsts.map(({ plan: id }) => id).sort(), ['p1-first', 'p1-retry'])
+
+  // A second plan waits for a lost run's entry too, and so does a manual start.
+  const elsewhere = [
+    {
+      id: 39,
+      head: 'd'.repeat(40),
+      jobs: planCells(
+        final({ id: 'p1-gone', blocks: final().blocks.map((b, i) => ({ ...b, start: 970001 + 100 * i })) }),
+      ).map((c) => `compare (${c.name})`),
+    },
+  ]
+  const gone = /run 39 raced plan p1-gone on held-out seeds from 970001, and no ledger here lists it/
+  repo.branch('pr-2', first)
+  const follows = repo.commit({ [PLAN]: second(), [LEDGER]: [...wide(keys), secondEntry(keys)] })
+  assert.equal((await at({ BEFORE: first, HEAD: follows })).run, true)
+  await assert.rejects(at({ BEFORE: first, HEAD: follows }, elsewhere), gone)
+  const byHand = { EVENT: 'workflow_dispatch', HEAD: follows, HELD_OUT_START: '980001' }
+  assert.equal((await at(byHand)).run, true)
+  await assert.rejects(at(byHand, elsewhere), gone)
 
   // A lost follow-up at 60 fps has no entry to put back: its first plan's is enough.
   const sixty = planCells(sixtyPlan()).map((c) => `compare (${c.name})`)
