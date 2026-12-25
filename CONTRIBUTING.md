@@ -322,18 +322,19 @@ Before the push the check must print `Comparison: the plan changed in the last c
    - **When the verdicts differ there is no verdict** until the pull request explains the difference. That can happen with neither at fault when an upper end lies within that chance of zero.
    - The agreement checks the arithmetic, not the heats: both read the same files.
 
-   Five things can go wrong:
+   Six things can go wrong:
 
    - **A cell is missing,** of any course that raced the arm. `learning-mark.mjs` names it and refuses: `... did not race the arm trunks on seeds ...` or `... lacks garden-wall ...`. `paired-check.mjs` may still say `PASS` when the cell is not of Rising Wolf. That is no agreement. Re-run the failed jobs, fetch again and run both again. Never judge the rest.
    - **The checkout lacks the ledger entry.** `learning-mark.mjs` refuses with `record block ... for plan p1-final`, while `paired-check.mjs`, which reads no ledger, gives a verdict. Check out the newest plan commit.
    - **`--from` is mistyped.** `paired-check.mjs` refuses with `seed ... is outside the block ...`, while `learning-mark.mjs` gives a verdict. Copy the number again. With `--from` below 500001, where no seed is held out, it exits 2 on any folder and prints information at most, never `PASS` or `MISS`.
    - **A cell does not say which code raced it.** Both refuse a `measure.json` without the code keys. Fetch the folder again.
    - **A heat was raced without its minds.** When a mind took no turn in a heat, its engine never ran there, and `paired-check.mjs` refuses the folder. One turn is enough for it, so an engine that failed part way goes unseen. Find out why before you race anything again.
+   - **The block replaces one that started nothing,** so its entry has `after`. `learning-mark.mjs` refuses with `... is a retry after plan ...`, while `paired-check.mjs` prints `PASS` or `MISS`. Such a block can settle the falls and overtakes marks only. The learned trees then have no verdict, whatever `paired-check.mjs` prints: stop there and ask the maintainer, with the run that started nothing as the evidence.
 
 4. **60 fps follow-up,** only if `marks.mjs` asks for `sixty`: `node scripts/relate/fill-plan.mjs sixty p1-final-sixty --of p1-final`. The plan file alone, `40 cells`. Read it with `--sixty ../results/p1-final-sixty`.
 5. **Second block,** only for the one or two cells that `marks.mjs` printed after `"second"`: `node scripts/relate/fill-plan.mjs second p1-final-second --of p1-final --start SEED --date YYYY-MM-DD --cell garden-wall:2:unpaced`. Two files, `4 cells` for each cell. The gate cannot know which cells missed, so copy them exactly. A cell at 60 fps needs step 4 first. Read it with `--second ../results/p1-final-second`, beside `--sixty` if there was a follow-up.
 
-If a registered block started nothing, its seeds are lost. Register new ones under a new id with `--after p1-final --reason "..."`, where `p1-final` is the block that started nothing.
+If a registered block started nothing, its seeds are lost. Register new ones under a new id with `--after p1-final --reason "..."`, where `p1-final` is the block that started nothing. Such a block can settle the falls and overtakes marks only. The learned trees then have no verdict, whatever `paired-check.mjs` prints: stop there and ask the maintainer, with the run that started nothing as the evidence.
 
 **After a lost run.** A run is lost when its branch was rewound or deleted and no ledger lists its block. The `plan` job then refuses the next block, say `p1-retry`, which is spent as well. Three commits mend it:
 
