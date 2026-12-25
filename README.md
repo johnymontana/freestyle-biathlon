@@ -106,6 +106,8 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `pace-t-fix-report-4.md`: the piece T fixer's report on its fourth round at f03ca5f (a guard test for seeds a test names, two tests for refusals, the text of a difference in the order of riders, a header comment). A claim until verified.
 - `finish-report-2.md`: the finish builder's report on its tests-only round at aa25185 (tests for the bar's Skip button, pad B, the bar's removal, and a field that gets home during the run-out). A claim until verified.
 - `pace-a-report-6.md`: builder A's report on part 2 of piece A at 512fc0d (27 page heats at 1x, 4x and 6x replayed in Node with no difference, late turns and errors included; the built game's own loop replayed in Node). A claim until verified.
+- `pace-a-lost-commits.md`: builder A's account, given on 2026-12-25 from its own record, of two commits on piece A that were never pushed and were lost with its machine (a merge of piece T's final head, and edits to three test files), and of the tests it had run on them. Claims, not facts; nobody else saw those commits.
+- `pace-b-lost-merge.md`: builder B's account, given on 2026-12-25 from its own record, of an uncommitted merge of #432 into piece B that was lost with its machine, of the fault it found there (a graph read after a device heat fails) and of the scratch scripts and results that went with it. Claims, not facts.
 - `finish-review-report-2.md`: the independent reviewer's re-check of the finish-freeze fix at aa25185 (PASS: no blocker, no should-fix; the two untested ways of skipping now have tests that catch planted faults).
 - `review2-mind-report.md`: review round 2 of #432, area `mind`, on a85a87d (one blocker, in a guide: `AGENTS.md` describes the old pacing and lists none of the new test files; no fault found in how a rival learns and acts; sight audit 0 of 1,828 lessons outside the view; one hold removed at a time: 42 strikes prevented, 3 caused; a note on a hold that changes side beside the trunk, with a script that shows it).
 - Designs kept here on 2026-12-24 so that they outlast the machine they were written on. Each was checked by a fresh reader against the code at a85a87d (by reading; nothing was raced for the check). Each is brought up to the commit it is built on, and checked again, before a builder gets it:
@@ -144,3 +146,13 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `rethink-script-*.mjs`, `rethink-script-walks-count12.txt`: the scratch scripts and one saved output those reports cite. Unreviewed; each needs the path of a checkout of #432 with its node_modules.
 - `rethink-source-hazards.md`, `rethink-source-hazards-skeptic.md`: the lane's first study of what there was to gain for a rider that knows the snow and the trees (2026-12-23), and its skeptic's report. The source of the last row of the table in the rethink write-up on #430 (a plain rule that steers round any tree in view). Local paths are replaced by placeholders.
 - `lane-an-*.md`: the lane's own analyses of its experiments, most with a skeptic's report beside them (`lane-an-<name>-skeptic.md`), kept here at the wrap-up of 2026-12-25 so that the figures quoted on #430 can be traced. `lane-design-design.md` and `lane-design-proposal-learned.md` are the design notes of the learned trees; `lane-exp-built1-marks.txt` and `lane-exp-lines1-marks.txt` are two tables of marks on tuning seeds. Local paths are replaced by placeholders. They are working papers: each says what its author ran, read or inferred.
+
+## Last reports, at the wrap-up of the lane (2026-12-25)
+
+The lane was stopped on 2026-12-25. Each worker still running pushed its branch and sent a last report. The first three are claims that nobody checked; the fourth is an independent verifier's report, cut short.
+
+- `p1-join-final-report.md`: the join fixer's last report on head 020496a, now the head of pull request #432 (what was merged, which checks ran, which did not).
+- `p1-browser-final-report.md`: the browser-checks fixer's last report on d1dbb76 (round 3; draft pull request #443).
+- `p1-compare2-final-report.md`: the comparison-tools fixer's last report on eed06ad (the six findings of the second review; draft pull request #442).
+- `p1-hold-verify-report.md`: the independent verifier's report on the hold fix at b6a6042 (draft pull request #441): no blocker, two things to fix, the full gate not run.
+
