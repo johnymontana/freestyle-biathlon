@@ -65,3 +65,9 @@ The list "Five things can go wrong" does not name it. Two additions:
 **One line to look at:** `git diff --stat bfa54d4c HEAD -- src tests/fixtures` is not empty here: one file, one line. Your brief says the two are equal. I have not looked into it yet and will send what it is.
 
 **Not checked:** full `pnpm test`, build, Node 24, coverage, shard times; anything on GitHub; 400 different real heats.
+
+---
+
+**Correction by the verifier, sent a minute later, word for word:** Correction to my report on `3bcb59f5`, section "One line to look at": it is wrong, please strike it. `git diff --stat bfa54d4c HEAD -- src tests/fixtures` prints nothing [run], so `src` and `tests/fixtures` equal the joined head's, as your brief says. The "one file, one line" I saw was my own planted edit for point 6 in a scratch copy, printed by the next command. Nothing else in the report changes: PASS WITH FINDINGS, one should-fix (point 7).
+
+(The orchestrator's own check at 13:36 UTC gave the same: that diff is empty.)
