@@ -90,14 +90,14 @@ A course is ridden once, so what a rider learns helps only those still above the
 
 These options of `openMinds` ([minds.js](src/relate/minds.js)) and `runMindHeat` change that. Comparisons and tests need them. The game passes none of them.
 
-| Option | Default | What it does |
-| --- | --- | --- |
-| `knows` | `'saw'` | How a rider learns of a struck tree. `'none'` turns the learning off and `'own'` leaves only the rider’s own strikes. `'down'` adds a rider still lying at a tree ahead. `'marks'` adds the mark of a strike, which stays off because the game does not draw one yet |
-| `teach` | `'strikes'` | Every strike teaches. With `'falls'` only one that brought the rider down |
-| `routes` | `false` | Lanes along the cheapest route on the rider’s private map. Its gain came from the prices every rider starts with, not from what one learned |
-| `hazards` | `false` | Lanes round ice and wells the rider believes in. On Rising Wolf they changed neither falls nor overtakes measurably |
-| `trials`, `veto` | `false` | The trial of a shortcut in a rolled-back transaction, and refusing the fork it comes out against. Refusals cost the riders time |
-| `payoffs` | `false` | Choosing a tactic by what it earned against this rival. The outcomes are still recorded. Acting on them won no place, and in one experiment on tuning seeds riders overtook less often with it |
+| Option           | Default     | What it does                                                                                                                                                                                                                                                         |
+| ---------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `knows`          | `'saw'`     | How a rider learns of a struck tree. `'none'` turns the learning off and `'own'` leaves only the rider’s own strikes. `'down'` adds a rider still lying at a tree ahead. `'marks'` adds the mark of a strike, which stays off because the game does not draw one yet |
+| `teach`          | `'strikes'` | Every strike teaches. With `'falls'` only one that brought the rider down                                                                                                                                                                                            |
+| `routes`         | `false`     | Lanes along the cheapest route on the rider’s private map. Its gain came from the prices every rider starts with, not from what one learned                                                                                                                          |
+| `hazards`        | `false`     | Lanes round ice and wells the rider believes in. On Rising Wolf they changed neither falls nor overtakes measurably                                                                                                                                                  |
+| `trials`, `veto` | `false`     | The trial of a shortcut in a rolled-back transaction, and refusing the fork it comes out against. Refusals cost the riders time                                                                                                                                      |
+| `payoffs`        | `false`     | Choosing a tactic by what it earned against this rival. The outcomes are still recorded. Acting on them won no place, and in one experiment on tuning seeds riders overtook less often with it                                                                       |
 
 [ADR 0060](docs/adr/ADR/0060.md) describes the learned trees, the holds and these options, with the figures behind them. [ADR 0054](docs/adr/ADR/0054.md) describes the routes and the payoffs, and [ADR 0055](docs/adr/ADR/0055.md) the trial. Run `node --test tests/mind-trees.test.js tests/mind-holds.test.js tests/holds.test.js tests/mind-turn.test.js tests/mind-record.test.js tests/minds-equal.test.js` to check the default mind, and `node --test tests/mind-map.test.js tests/learn.test.js tests/shortcut.test.js` for the parts behind options. `minds-equal` takes a minute or two on four cores. It checks that the graph and a plain JavaScript list of struck trees in its place race the same heats, event for event.
 
@@ -115,14 +115,14 @@ Run `pnpm test` without competing workloads when checking timing. The Node suite
 
 `scripts/relate/compare.mjs` races whole heats side by side, one kind in each column. The `mind` column holds the mind the game opens, `--mind built`, unless you say otherwise. `--mind present` puts the mind from before the learned trees there: it follows its map’s route, takes lanes round ice and wells, tries and refuses shortcuts, acts on payoffs and learns of no tree. The game does not use it. `--knows` and `--teach` take the levels in the table above and set how the built mind learns, for its column and for every arm that does not set them. An arm is a further column with one thing changed, named in `--ablate`:
 
-| Arm | With | What it changes |
-| --- | --- | --- |
-| `trunks` | `--mind built` | Tree learning off. This is the on and off comparison of the learned trees |
-| `knows-own`, `knows-down`, `knows-marks` | `--mind built` | How a rider learns of a struck tree. `knows-own` races the same heats as `trunks`, because a rider never comes back to a tree it struck itself |
-| `teach-falls` | `--mind built` | Only a strike that brought the rider down teaches. It often races the same heat as the default |
-| `present` | `--mind built` | The whole earlier mind |
-| `map`, `knowledge`, `payoffs`, `what-if` | `--mind present` | One part of the earlier mind off. In that order: its routes, what it believes in the map’s prices, acting on payoffs and the shortcut trial |
-| `repeat`, `placebo` | Either | Nothing. `repeat` is the same mind again, `placebo` the same mind with other random draws |
+| Arm                                      | With             | What it changes                                                                                                                                |
+| ---------------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `trunks`                                 | `--mind built`   | Tree learning off. This is the on and off comparison of the learned trees                                                                      |
+| `knows-own`, `knows-down`, `knows-marks` | `--mind built`   | How a rider learns of a struck tree. `knows-own` races the same heats as `trunks`, because a rider never comes back to a tree it struck itself |
+| `teach-falls`                            | `--mind built`   | Only a strike that brought the rider down teaches. It often races the same heat as the default                                                 |
+| `present`                                | `--mind built`   | The whole earlier mind                                                                                                                         |
+| `map`, `knowledge`, `payoffs`, `what-if` | `--mind present` | One part of the earlier mind off. In that order: its routes, what it believes in the map’s prices, acting on payoffs and the shortcut trial    |
+| `repeat`, `placebo`                      | Either           | Nothing. `repeat` is the same mind again, `placebo` the same mind with other random draws                                                      |
 
 An arm that would switch off nothing is refused, with “would race the same heats twice”: `map` on the built mind, for example, `knows-saw`, or `trunks` with `--knows none`. **Name the courses.** On Logan Pass and Lake McDonald, two of the tool’s three default courses, no rider can hit a tree on the piste, so `trunks` and every `knows-` and `teach-` arm equals `mind` there even when everything works. Use `--courses rising-wolf` or `--courses rising-wolf,garden-wall`. On Garden Wall few riders hit a tree, so a handful of seeds can show no difference. `--candidate on` puts JavaScript in the graph’s place, as earlier experiments did.
 
@@ -148,7 +148,7 @@ Branches can be rewound, squashed or deleted, so the `plan` job also asks GitHub
 
 To start a run:
 
-1. Merge and push everything else first. Then edit `scripts/relate/measure-plan.json`. Give it an `id` no plan has had and set `blocks`, `seeds`, `rules`, `fps`, `courses` and `ablate`. A block can set its own `seeds`, `ablate`, `fps` and `courses` in place of the plan’s, with at most 100 seeds. A plan has at most 256 cells, GitHub’s limit for one matrix. With learning on, a rider starts each course with nothing learned. `"ablate": []` races only the rule policy and the full mind. The optional `split` lists features for `--split`, raced on the first block only. `flags` accepts `difficulty`, `learning`, `map`, `riders` and `senses`. The arms are those of `compare.mjs` for the mind the game opens, such as `trunks`. An arm that this mind equals already, such as `map` or `payoffs`, is refused. The `repeat` arm runs only in the paced cells.
+1. Merge and push everything else first. Then edit `scripts/relate/measure-plan.json`. Give it an `id` no plan has had and set `blocks`, `seeds`, `rules`, `fps`, `courses` and `ablate`. A block can set its own `seeds`, `ablate`, `fps` and `courses` in place of the plan’s, with at most 100 seeds. A plan has at most 256 cells, GitHub’s limit for one matrix. `"ablate": []` races only the rule policy and the full mind. The optional `split` lists features for `--split`, raced on the first block only. `flags` accepts `difficulty`, `learning`, `map`, `riders` and `senses`. `learning` can only be `off`: no mind in this build keeps what it learned from one heat to the next, so the gate refuses `on`. The arms are those of `compare.mjs` for the mind the game opens, such as `trunks`. An arm that this mind equals already, such as `map` or `payoffs`, is refused. The `repeat` arm runs only in the paced cells.
 2. The block labelled `tuning` stays within seeds 1–100. For any other block choose fresh seeds above 500000 and add them to `scripts/relate/held-out-blocks.json` in the same commit, with the plan's id in `plan`. List a range once, however many blocks share it. The plan’s blocks must cover the whole range without a gap or an overlap. A block that shares even one seed with a range listed for another plan, or listed before the push, is refused. With more than 100 held-out seeds a plan must have the whole registered shape described below, unless it has `second` or `sixty`. Keep `purpose` and `measured` to letters, digits and plain punctuation. Square brackets and double colons are refused because the runner could read a command in them.
 3. Commit the two files, run `git fetch origin`, then check with `node scripts/relate/measure-plan.mjs --before origin/<branch>`. It lists the cells the push would start and what `marks.mjs` would miss. It can't see earlier runs on GitHub; the `plan` job checks those. It needs the full history: in a shallow clone run `git fetch --unshallow origin '+refs/heads/*:refs/remotes/origin/*'` first.
 4. Push. A push that leaves the plan unchanged, one that first adds the file and a pull request from a fork start nothing. The `plan` job says why. If it refused or started nothing, use a new id, and a new block if the push recorded one. For a first block of 400 seeds on the same code that is not enough: the old entry still counts, so the new one must name it in `after` and say why in `reason`. Never push the refused plan again under its old id with other settings: the newest version of an id is taken for the plan that ran, and a second block or a 60 fps follow-up is then refused until the plan file holds the raced version again, in a commit of its own. To repeat cells that failed on the runner, use **Re-run failed jobs**, not **Re-run all jobs**. GitHub runs no pull request workflow while the branch conflicts with its base.
@@ -204,13 +204,13 @@ Copy into the pull request, word for word, every line of these that a tool print
 - `SECOND FIRST BLOCK: ...` when the same racing code was raced again, with its reason.
 - `Earlier first block: ...` when an earlier block raced other racing code. Any edit under `src/` or `scripts/relate/` changes the race key, a comment too, so the reader must be able to judge what changed.
 - `Registered later: ...` or `RACED AGAIN LATER: ...` when another block for this code was registered after the one that is judged.
-- `Rehearsal: ...` when a rehearsal raced on the same code.
+- `Rehearsal: ...`, `Held-out plan: ...` or `Second block of ...` for each other held-out plan that the ledger or its history lists, with its seeds and code key. Several on the same code add up to a look at the marks, and one of 100 seeds shows the learned trees.
 
-Two things are never named, so say them yourself: plans of up to 100 held-out seeds, and manual starts. Several of them on the same code add up to a look at the marks.
+Manual starts are never named, so say them yourself. After `Registered later: ...`, check on GitHub that the later plan never raced. Nothing in the repository can show that.
 
 A retry that the gate refused never raced, but its entry stays in history. When history lists the real first block before it, that block keeps its verdict and the retry is named. When it does not, for example because the first entry was lost and put back later, `marks.mjs` gives the first block no verdict. To mend that, give the refused retry's entry `"after"` with the first plan's id and a `"reason"` that says it never raced, in a commit that changes only the ledger.
 
-`marks.mjs` pools the blocks of each cell and prints each ratio with a 95% interval. Each cell is judged on the ratio alone, the mean over seeds for the mind divided by the mean for the rule policy. It exits 0 when every cell passes and 1 when any misses. It gives a verdict only on the full shape: exactly 400 held-out seeds from one registered range, every judged cell on every held-out block, the 60 fps check on every judged course, the reported courses and the arm `trunks` on the first 100 seeds, eight riders, normal difficulty, cross-heat learning off, and the map and senses on. On anything less it prints the ratios as information, names what is missing and exits 2. It also exits 2 when a cell raced a setting its plan does not name, a cell or seed is missing or repeated, cells come from different commits, code or plans, the keys are not those of the ledger entry, the control is not v2 under rules 2 or v3 under rules 3, the control’s and the mind’s rows have changed places, an arm lacks a heat, or the rule policy’s heats differ between frame rates. The mind must be the registered one, which `RACED` in `measure-plan.mjs` writes out. It reads the registered range from `held-out-blocks.json` and every earlier version of it, so run it on a checkout that has the entry and its full history. That checkout must hold the code that raced: `marks.mjs` compares its own two keys with those in `measure.json` and gives no verdict when they differ, or when a file other than the plan and the ledger has changes. `--ledger FILE` reads another ledger without its history and without that check. It is for trials, says so, and is never a verdict to report. Add `--markdown` for a pull request or `--json` for a script. Tuning blocks and feature arms are not judged.
+`marks.mjs` pools the blocks of each cell and prints each ratio with a 95% interval. Each cell is judged on the ratio alone, the mean over seeds for the mind divided by the mean for the rule policy. It exits 0 when every cell passes and 1 when any misses. It gives a verdict only on the full shape: exactly 400 held-out seeds from one registered range, every judged cell on every held-out block, the 60 fps check on every judged course, the reported courses and the arm `trunks` on the first 100 seeds, eight riders, normal difficulty, cross-heat learning off, and the map and senses on. On anything less it prints the ratios as information, names what is missing and exits 2. It also exits 2 when a cell raced a setting its plan does not name, a cell or seed is missing or repeated, cells come from different commits, code or plans, the keys are not those of the ledger entry, the control is not v2 under rules 2 or v3 under rules 3, the control’s and the mind’s rows have changed places, an arm lacks a heat, or the rule policy’s heats differ between frame rates. The mind must be the registered one, which `RACED` in `measure-plan.mjs` writes out. It reads the registered range from `held-out-blocks.json` and every earlier version of it, so run it on a checkout that has the entry and its full history. That checkout must hold the code that raced: `marks.mjs` compares its own two keys with those in `measure.json` and gives no verdict when they differ, or when a file other than the plan and the ledger has changes. `--ledger FILE` reads another ledger without its history and without that check. That is a trial and never a verdict to report: it prints `TRIAL`, exits 10 in place of 0 and 11 in place of 1, and its `--json` has `"trial": true` and `"verdict": null`. Add `--markdown` for a pull request or `--json` for a script. Tuning blocks and feature arms are not judged.
 
 **A second block for a cell that missed.** With 20 cells and two marks each, a mind exactly level with the rule policy misses somewhere by luck in a good share of runs. So one or two cells that miss are raced on one more registered block of 400 fresh seeds and judged on all 800 together. Three or more are a miss outright. A cell that still misses is a miss and gets fixed. There is no third block. Report both blocks, whatever they say.
 
@@ -266,7 +266,10 @@ From the first block until the last verdict:
 
 - Push nothing but commits of the plan and the ledger: no guide, no test, no merge of `main`. Any other commit bars the second block and the 60 fps follow-up.
 - Never push a plan commit to another branch first. It then never starts.
-- Keep result folders outside the checkout. A new file in it changes what `marks.mjs` finds.
+- Keep result folders outside the checkout. With a new file in it, `marks.mjs` and `learning-mark.mjs` give no verdict. A change hidden with `git update-index --assume-unchanged` is one they cannot see, so never use that.
+- Rewind and delete no branch, and rehearse directly before the first block. A run lost in between then costs ten seeds, not 400.
+- After every push open the `plan` job and read its first line. The local check cannot see earlier runs, so it is not the last word.
+- Judge before you merge the pull request. A squash puts a refused retry and its first block into one commit, and then neither came first.
 - Repeat failed cells with **Re-run failed jobs**, never **Re-run all jobs**.
 
 Every plan goes out the same way, with `BRANCH` the branch of the pull request:
@@ -299,31 +302,46 @@ Before the push the check must print `Comparison: the plan changed in the last c
    Both must exit 2. The first prints one line and no figures: `No verdict: plan p1-rehearsal has no registered range of 400 seeds. Learned trees are judged once, on the first block. ` and then which block is the first of this code, or that there is no one such block. The second prints its figures, since it was asked for three seeds, and says `INFORMATION ONLY, NOT A REGISTERED BLOCK` above them and `No verdict: information only.` at the end. So the first interval tool reads no heat of a rehearsal, and the first block is the first real folder that it reads.
 
    Any other message is a fault in the chain. Mend it and rehearse again on ten other seeds. A cell that says `seed ... is held out` got no leave from the workflow.
-2. **First block:** `node scripts/relate/fill-plan.mjs first p1-final --start SEED --date YYYY-MM-DD`. Two files, `144 cells`, and no line about a missing verdict. A line about another block or a rehearsal comes first: copy it.
+
+2. **First block:** `node scripts/relate/fill-plan.mjs first p1-final --start SEED --date YYYY-MM-DD`. Two files, `144 cells`, and no line about a missing verdict. A line about another block or plan comes first: copy it.
 3. **Read it** on the newest plan commit, after a full fetch: fetch into `../results/p1-final` as above, then `node scripts/relate/marks.mjs ../results/p1-final`. Exit 0 is a pass, 1 a miss, 2 no verdict. Add `--markdown` for the pull request.
 
    The same folder carries the mark for the learned trees: fewer falls on Rising Wolf with tree learning on than off, with the whole 95% interval below zero, unpaced and at 30 fps. Two separately written programs work it out. Give each the first block’s folder alone, never beside a rehearsal, a follow-up or a second block:
 
    ```sh
+   git status --short --untracked-files=all   # prints nothing
+   node scripts/relate/code-key.mjs           # the two keys of the plan's ledger entry
    node -p 'require("./scripts/relate/held-out-blocks.json").find((e) => e.plan === "p1-final").start'
    node scripts/relate/learning-mark.mjs ../results/p1-final
    node scripts/relate/paired-check.mjs ../results/p1-final --from START   # the number just printed
    ```
 
-   - **Never give `learning-mark.mjs` a `--ledger`.** Without it, the tool finds the first block as `marks.mjs` does, in the ledger and its history.
+   - **Check the checkout first,** with the first two commands. `learning-mark.mjs` refuses to judge from any code but the registered one. `paired-check.mjs` reads no ledger, so an edited copy of it would give a verdict like any other.
+   - **Never give `learning-mark.mjs` a `--ledger`.** Without it, the tool finds the first block as `marks.mjs` does, in the ledger and its history. With it, the result is a trial, as for `marks.mjs`.
    - **They agree** when the means are equal, digit for digit, each end of an interval differs by no more than 0.05, and both give the same verdict. Two sound bootstraps differ a little by chance. On real tuning heats of this shape no end differed by more than 0.01, and on the noisiest made-up ones by 0.045, so explain a gap above 0.01 too. Compare Garden Wall and Numa Woods in the same way. They are printed and never judged.
    - **When the verdicts differ there is no verdict** until the pull request explains the difference. That can happen with neither at fault when an upper end lies within that chance of zero.
    - The agreement checks the arithmetic, not the heats: both read the same files.
 
-   Three things can go wrong with a sound run:
+   Five things can go wrong:
 
    - **A cell is missing,** of any course that raced the arm. `learning-mark.mjs` names it and refuses: `... did not race the arm trunks on seeds ...` or `... lacks garden-wall ...`. `paired-check.mjs` may still say `PASS` when the cell is not of Rising Wolf. That is no agreement. Re-run the failed jobs, fetch again and run both again. Never judge the rest.
    - **The checkout lacks the ledger entry.** `learning-mark.mjs` refuses with `record block ... for plan p1-final`, while `paired-check.mjs`, which reads no ledger, gives a verdict. Check out the newest plan commit.
    - **`--from` is mistyped.** `paired-check.mjs` refuses with `seed ... is outside the block ...`, while `learning-mark.mjs` gives a verdict. Copy the number again.
+   - **A cell does not say which code raced it.** Both refuse a `measure.json` without the code keys. Fetch the folder again.
+   - **A heat was raced without its minds.** When a mind took no turn in a heat, its engine never ran there, and `paired-check.mjs` refuses the folder. One turn is enough for it, so an engine that failed part way goes unseen. Find out why before you race anything again.
+
 4. **60 fps follow-up,** only if `marks.mjs` asks for `sixty`: `node scripts/relate/fill-plan.mjs sixty p1-final-sixty --of p1-final`. The plan file alone, `40 cells`. Read it with `--sixty ../results/p1-final-sixty`.
 5. **Second block,** only for the one or two cells that `marks.mjs` printed after `"second"`: `node scripts/relate/fill-plan.mjs second p1-final-second --of p1-final --start SEED --date YYYY-MM-DD --cell garden-wall:2:unpaced`. Two files, `4 cells` for each cell. The gate cannot know which cells missed, so copy them exactly. A cell at 60 fps needs step 4 first. Read it with `--second ../results/p1-final-second`, beside `--sixty` if there was a follow-up.
 
-If a registered block started nothing, its seeds are lost. Register new ones under a new id with `--after p1-final --reason "..."`.
+If a registered block started nothing, its seeds are lost. Register new ones under a new id with `--after p1-final --reason "..."`, where `p1-final` is the block that started nothing.
+
+**After a lost run.** A run is lost when its branch was rewound or deleted and no ledger lists its block. The `plan` job then refuses the next block, say `p1-retry`, which is spent as well. Three commits mend it:
+
+1. Put the lost entry back as the `plan` job names it, in a commit of the ledger alone, and push it.
+2. Give the entry of `p1-retry` `"after": "p1-final"` and a `"reason"` that says it never raced, in another commit of the ledger alone, and push it.
+3. Register the new block with `--after p1-retry --reason "..."`. The gate then names both earlier blocks. It refuses `--after p1-final`, because the refused retry counts too.
+
+A block with `after` is judged by `marks.mjs`, but `learning-mark.mjs` refuses it, as the learned trees are judged on the first block only. Then only a ruling in the pull request can settle that mark.
 
 Each cell saves the comparison as `report.json`, the per-heat rule and full-mind observations as `baseline.json`, and the commit, both keys of its code and the plan as `measure.json`. Someone who can dispatch workflows can instead give the first of 100 fresh seeds above 500000 in `held-out-start`, which races the comparison courses on them and on seeds 1–100 in 60 cells. A block the ledger ever listed, or an earlier run raced, is refused. Add the new block to the ledger at once with `"plan": null`, because GitHub’s record of the run expires. Leave the field empty to measure browser frames.
 
