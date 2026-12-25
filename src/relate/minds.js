@@ -399,15 +399,21 @@ export async function openMinds(
   let crashSeq = 0
   let failed = false
   let closed = false
-  // Failure or the last draw stops new work and wakes pending transactions.
+  // Failure or the end of the heat stops new work and wakes pending transactions.
   // Drop each rider's intent on its next tick so the replay sees the same cut.
   let stopped = false
+  // Once the player has finished, the rest of the field is raced home by race time and not by draws.
+  let home = false
   let waiting = null
-  function stopTurns() {
-    stopped = true
+  // Lets on every turn that waits for a later draw.
+  function wake() {
     waiting?.()
     waiting = null
     for (const state of states) state.resume?.()
+  }
+  function stopTurns() {
+    stopped = true
+    wake()
   }
   const unsubscribe = engine.onFailure(() => {
     failed = true
@@ -466,7 +472,7 @@ export async function openMinds(
     pacing && error.message?.startsWith(statement.name + ': query timed out after ')
   // A call may run now, or returns a promise of the next frame. Null when it may run.
   function pace() {
-    if (!pacing || engine.record || clock.work() - callMark < callMs) return null
+    if (home || !pacing || engine.record || clock.work() - callMark < callMs) return null
     return new Promise((resolve) => (waiting = resolve))
   }
   // The engine as a turn reaches it: each call waits for its frame.
@@ -499,9 +505,10 @@ export async function openMinds(
               // count towards elapsed time. Never run two synchronous
               // reads on the page or advance the writes to do this.
               if (
-                (statement !== turnRead && statement !== turnAhead) ||
-                !running ||
-                (!stats.worker && sent === draw)
+                !home &&
+                ((statement !== turnRead && statement !== turnAhead) ||
+                  !running ||
+                  (!stats.worker && sent === draw))
               )
                 await new Promise((resolve) => (waiting = resolve))
             } else {
@@ -513,6 +520,8 @@ export async function openMinds(
                 stats.exhaustedWrites++
                 throw error
               }
+              // No draw or slot to yield to on the way home.
+              if (home) continue
               stats.deferrals++
               stats.waitingWrites++
               const at = clock.work()
@@ -536,7 +545,8 @@ export async function openMinds(
     transaction: {
       value: async (handle, fn, options) => {
         if (stopped) return null
-        if (pacing && !engine.record && clock.work() - callMark >= (budgetMs ?? FRAME_BUDGET_MS)) return null
+        if (!home && pacing && !engine.record && clock.work() - callMark >= (budgetMs ?? FRAME_BUDGET_MS))
+          return null
         const wait = pace()
         if (wait) await wait
         if (stopped) return null
@@ -921,9 +931,24 @@ export async function openMinds(
     // A debug view that shows what the riders last saw attaches with true. From its next turn on
     // each rider also records the traffic in view and every event it witnessed.
     watch: (on = true) => (watched = on),
-    // Rivals can still race after the player finishes. Keep the graphs
-    // open for the results snapshot, with no more frames to pace calls.
+    // The heat is over. Keep the graphs open for the results snapshot.
     stopTurns,
+    // The player has finished and the caller (finisher in ../rivals/field.js) races the others home
+    // as fast as it likes: it calls frame() at 60 a second of race time and waits for what owes()
+    // names. From here on nothing depends on the time a turn or a draw takes.
+    home() {
+      if (home) return
+      home = true
+      wake()
+    },
+    // Whether the heat may not take tick `tick` yet: a decision is due on it, and a turn is in
+    // flight. Without a tick, whether any is. False once the turns have stopped, so that an engine
+    // that never answers holds up nobody.
+    owes: (tick) =>
+      !stopped && states.some((s) => s.recording) && (tick === undefined || field.dueNext(tick)),
+    get closed() {
+      return closed
+    },
     get failed() {
       return failed
     },
@@ -948,12 +973,12 @@ export async function openMinds(
         waiting = null
         return go()
       }
-      if (pacing && states.some((s) => s.recording && !s.resume)) return
+      if (!home && pacing && states.some((s) => s.recording && !s.resume)) return
       const counting = heat.riders.find((r) => r.race.phase === 'count')
       const i = plan.pick({
         clock: heat.clock,
-        spent,
-        busy: (k) => pacing && !states[k].resume && engine.hasPending?.(),
+        spent: home ? 0 : spent,
+        busy: (k) => !home && pacing && !states[k].resume && engine.hasPending?.(),
         count: counting ? counting.race.count : null,
         due: (k) =>
           !!states[k].resume ||

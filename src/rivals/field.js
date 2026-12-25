@@ -122,24 +122,62 @@ export function startHeat(
 
 export const rivals = (heat) => heat.riders.filter((r) => r !== heat.player)
 
+// The longest the field stands still, in ms, for one answer of a rider's mind.
+export const ANSWER_MS = 1000
+
 // Runs the rest of the field without drawing once the player has finished. Each call to
 // finish(slice) runs at most `slice` seconds of race time, and FINISH_LIMIT in all, so the
 // caller can spread the work over frames; settled is true once there is nothing left to run.
-export function finisher(heat) {
+//
+// minds() gives the field's rider minds (src/relate/minds.js) or null. With them the riders take the
+// turns a heat drawn at 60 frames a second gives them, by race time: two in every three steps. A step
+// on which a decision takes effect waits for it, so the rest of the slice may run between two calls,
+// as answers come in. So the caller's slices never change a result (#440).
+export function finisher(heat, minds = () => null) {
   const none = new Set()
   let overtime = 0
-  const settled = () => heat.done || overtime >= FINISH_LIMIT
+  let goal = 0
+  let steps = 0
+  let asked = -1
+  let waiting = false
+  const home = () => heat.done || overtime >= FINISH_LIMIT
+  function run() {
+    const field = minds()
+    field?.home()
+    while (!home() && overtime < goal) {
+      if (field && asked < steps) {
+        asked = steps
+        if ((2 * steps) % 3 < 2) field.frame()
+      }
+      if (field?.owes(heat.ticks + 1)) return wait(field)
+      heat.update(SUBSTEP, none, 0)
+      overtime += SUBSTEP
+      steps++
+    }
+    // The last turns end before the minds are read for the next heat of a Circuit.
+    if (home() && field?.owes()) wait(field)
+  }
+  function wait(field) {
+    waiting = true
+    const go = () => {
+      if (!waiting) return
+      waiting = false
+      clearTimeout(limit)
+      // Closed with the run they belong to: the rest of the heat is not wanted.
+      if (!field.closed) run()
+    }
+    const limit = setTimeout(() => (field.stopTurns(), go()), ANSWER_MS)
+    // A task of its own, so that a page engine, which answers at once, holds up no frame.
+    field.settle().then(() => setTimeout(go))
+  }
   return {
     finish(slice = FINISH_LIMIT) {
-      const end = Math.min(FINISH_LIMIT, overtime + slice)
-      while (overtime < end && !heat.done) {
-        heat.update(SUBSTEP, none, 0)
-        overtime += SUBSTEP
-      }
-      return settled()
+      goal = Math.max(goal, Math.min(FINISH_LIMIT, overtime + slice))
+      if (!waiting) run()
+      return home() && !waiting
     },
     get settled() {
-      return settled()
+      return home() && !waiting
     },
   }
 }

@@ -1,0 +1,160 @@
+// The rest of the field, raced home with its rider minds once the player has finished (#440). The
+// riders take their turns by race time and the heat waits for each decision that is due, so no way
+// off the finish screens changes a result, however fast the engine answers.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { SUBSTEP } from '../src/race.js'
+import { ANSWER_MS } from '../src/rivals/field.js'
+import { stageFinale, outcome } from './finale.js'
+import { PRESENT } from './present-mind.js'
+import { FRAME, answers, raceToLine, track } from './run-home.js'
+
+const rising = await track('rising-wolf')
+// The mind with all that ever steered a rider, which takes up far more intents than the game's.
+const SEED = 3
+const eager = { seed: SEED, mind: PRESENT }
+
+const ended = (r) => ({ ...outcome(r), intents: structuredClone(r.heat.intents) })
+const drawn = () => new Promise((resolve) => setTimeout(resolve, 1))
+
+// The heat with every rider home watched at 60 frames a second: a turn a frame, answered in it.
+async function watched(r) {
+  r.field.home()
+  for (let k = 0; !r.heat.done; k++) {
+    if (Math.floor(k * SUBSTEP * 60 + 1e-6) > Math.floor((k - 1) * SUBSTEP * 60 + 1e-6)) r.field.frame()
+    await r.field.settle()
+    r.heat.update(SUBSTEP, new Set(), 0)
+  }
+  return ended(r)
+}
+let control = null
+const expected = async () => (control ??= await watched(await raceToLine(rising, eager)))
+
+// [how the player leaves, how long an answer takes in ms after the line]
+const leave = {
+  'Escape at the line': [(s) => s.flow.key('Escape'), () => 0],
+  'Escape after two seconds': [
+    async (s) => {
+      for (let i = 0; i < 2 / FRAME; i++) (s.frames(1), await drawn())
+      s.flow.key('Escape')
+    },
+    () => 2,
+  ],
+  'an early Continue': [
+    async (s) => {
+      for (let i = 0; i < 20; i++) (s.frames(1), await drawn())
+      s.flow.key('Enter')
+      s.frames(1)
+      s.press('Continue')
+    },
+    // Slower and faster in turn.
+    (
+      (n) => () =>
+        1 + (n++ % 5)
+    )(0),
+  ],
+}
+for (const [name, [go, ms]] of Object.entries(leave))
+  test(`${name} gives the heat that is watched to the end`, async (t) => {
+    const r = await raceToLine(rising, eager)
+    r.link.ms = ms
+    assert.equal(r.run.settled, false, 'rivals are still on the course')
+    const before = r.field.stats.turns
+    const s = stageFinale(t, r)
+    await go(s)
+    for (let i = 0; !s.log.includes('results') && i < 20_000; i++) (s.frames(1), await drawn())
+    assert.deepEqual(s.log, ['settled', 'results'])
+    assert.ok(r.field.stats.turns - before > 50, 'the minds go on taking turns')
+    assert.equal(r.field.stats.late, 0)
+    assert.deepEqual(ended(r), await expected())
+    await r.field.close()
+  })
+
+test('the page engine, whose turns wait for frames in a race, gives one heat too', async () => {
+  const page = await track('rising-wolf', { worker: false })
+  const home = async (finish) => {
+    const r = await raceToLine(page, eager)
+    await finish(r)
+    await r.field.close()
+    return ended(r)
+  }
+  const skipped = await home(async ({ run }) => {
+    while (!run.finish(2)) await drawn()
+  })
+  assert.deepEqual(await home(watched), skipped)
+})
+
+test('the tape of a heat that was skipped gives that heat without Relate', async () => {
+  const { intents, ...rest } = await expected()
+  const r = await raceToLine(rising, { seed: SEED, mind: intents })
+  assert.equal(r.run.finish(), true, 'with no minds the field is home at once')
+  assert.deepEqual(ended(r), { ...rest, intents })
+})
+
+test('an engine that stops answering holds the field for a second, then it races on without', async () => {
+  const r = await raceToLine(rising, eager)
+  r.link.ms = () => Infinity
+  const start = performance.now()
+  assert.equal(r.run.finish(), false)
+  const { ticks } = r.heat
+  await answers()
+  assert.equal(r.run.finish(), false)
+  assert.equal(r.heat.ticks, ticks, 'the field waits, and the page does not')
+  while (!r.run.finish()) await drawn()
+  const waited = performance.now() - start
+  assert.ok(waited >= ANSWER_MS - 5 && waited < ANSWER_MS * 3, waited + ' ms')
+  assert.ok(r.heat.riders.every((rider) => rider.finishedAt !== null))
+  r.link.ms = () => 0
+  r.link.die()
+  await r.field.close()
+})
+
+test('an engine that dies on the way home leaves the riders to their policy', async () => {
+  const r = await raceToLine(rising, eager)
+  r.link.ms = () => 1
+  assert.equal(r.run.finish(4), false)
+  await drawn()
+  r.link.die()
+  while (!r.run.finish(2)) await drawn()
+  assert.ok(r.field.failed)
+  assert.ok(r.heat.riders.every((rider) => rider.finishedAt !== null))
+  await r.field.close()
+})
+
+test('leaving on the way home ends the heat there', async () => {
+  const r = await raceToLine(rising, eager)
+  r.link.ms = () => 1
+  assert.equal(r.run.finish(), false)
+  const closing = r.field.close()
+  const { ticks } = r.heat
+  await closing
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(r.heat.ticks, ticks)
+  assert.ok(!r.heat.done)
+})
+
+test('minds that open too late for the start are freed and never join the heat', async () => {
+  const late = new AbortController()
+  const freed = []
+  let made = 0
+  const engine = {
+    ...rising.engine,
+    seed: undefined,
+    create: (...args) => {
+      // Gives up while the second of three minds opens.
+      if (++made === 2) late.abort()
+      return rising.engine.create(...args)
+    },
+    free: (handle) => (freed.push(handle), rising.engine.free(handle)),
+  }
+  const r = await raceToLine({ ...rising, engine }, { seed: SEED, signal: late.signal })
+  assert.equal(r.field, null)
+  assert.equal(made, 2)
+  assert.equal(freed.length, 2)
+  assert.ok(!r.heat.minded)
+  assert.ok([...r.brains.values()].every((brain) => brain.field === null))
+  const control = await raceToLine(rising, { seed: SEED, mind: false })
+  assert.equal(r.run.finish(), true)
+  assert.equal(control.run.finish(), true)
+  assert.deepEqual(ended(r), ended(control), 'it is the heat of rivals without minds')
+})

@@ -1438,7 +1438,7 @@ const openFieldMinds =
             return null
           })
         if (signal.aborted || run?.heat !== heat) return field?.close()
-        riderMinds = field
+        riderMinds = run.minds = field
         if (__RELATE__ && field && (debugMinds || debugGraphs)) {
           try {
             const { raceDebug } = await import('./relate/debug.js')
@@ -1542,6 +1542,7 @@ function finishField(r) {
 // podium sound (#183), writes the heat to the career (#71) and reads the results story (#66),
 // which waits for the whole field so its lead changes and places are final.
 function fieldDone(r) {
+  if (__RELATE__) riderMinds?.stopTurns()
   if (__RELATE__ && debug && !r.session) debug.snapshot(true)
   settleCircuit()
   const me = r.results().find((row) => row.player)
@@ -3241,8 +3242,8 @@ function stepRace(dt, input, steer) {
   // before the loop spends up to eleven of its twelve ticks before a
   // reply can run, even if the worker answers immediately.
   if (__RELATE__) {
-    if (race.phase === 'done') riderMinds?.stopTurns()
-    else if (phase !== 'count') riderMinds?.frame()
+    // From the line on, the riders take their turns as the run brings the field home (#440).
+    if (phase !== 'count' && race.phase !== 'done') riderMinds?.frame()
     debug?.frame()
   }
   // Wildlife in sight goes in the profile's log (#296); the replay never steps here.

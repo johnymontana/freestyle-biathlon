@@ -108,16 +108,18 @@ export function installE2E(game) {
     state,
     // Steps `seconds` of race time, or until the player finishes. With pilot the policy drives
     // the player; without it the keys and touch the page holds do. Once the player has finished,
-    // the rest of the field is run out at once, as the results panel would over many frames;
-    // with settle false it is left to the finish flow.
-    advance(seconds, { pilot = false, settle = true } = {}) {
+    // the rest of the field is run out at once, as the results panel would over many frames, and
+    // waits for the answers of the riders' minds as they do; with settle false it is left to the
+    // finish flow.
+    async advance(seconds, { pilot = false, settle = true } = {}) {
       const run = game.run()
       if (!run?.race) throw new Error('no race to advance')
       const drive = pilot ? game.pilot() : null
       if (pilot && !drive) throw new Error('no pilot: the pilot needs a heat')
       const input = drive ? pilotInput(drive, run.heat) : game.live
       for (let t = 0; t < seconds && run.race.phase !== 'done'; t += SUBSTEP) game.step(SUBSTEP, ...input())
-      if (settle && run.race.phase === 'done') run.finish()
+      while (settle && run.race.phase === 'done' && !run.finish())
+        await new Promise((resolve) => setTimeout(resolve, 4))
       return state()
     },
     poseHashes: () => poseHashes(game.world()),
