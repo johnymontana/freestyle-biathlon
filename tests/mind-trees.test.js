@@ -772,13 +772,14 @@ const OLD = ['map.replan', 'map.reprice', 'mind.rank', 'mind.shortcut', 'mind.tr
 const OLD_REASONS = ['hazard', 'map', 'payoff', 'piste']
 
 test('a default heat is one read and at most one record a turn, and nothing old steers it', async (t) => {
-  for (const [id, rules] of [
-    ['rising-wolf', '2'],
-    ['rising-wolf', '3'],
-    ['numa-woods', '2'],
-    ['numa-woods', '3'],
+  // In the first heat two strikes bring nobody down, which some seeds have none of.
+  for (const [id, rules, seed] of [
+    ['rising-wolf', '2', 7],
+    ['rising-wolf', '3', 1],
+    ['numa-woods', '2', 1],
+    ['numa-woods', '3', 1],
   ]) {
-    const raced = await race(id, { rules })
+    const raced = await race(id, { rules, seed })
     const { heat, calls, stats } = raced
     const what = `${id}, rules ${rules}`
     t.diagnostic(JSON.stringify({ what, calls, holds: holdsOn(heat).length, trees: treesHit(heat) }))
