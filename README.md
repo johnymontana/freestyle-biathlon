@@ -137,3 +137,6 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `p1-marks3-check-6.md`: brief for the verifier's short look at that round's diff.
 - `review2-compare-report.md`: the second review of pull request #432, area `compare`, on bfa54d4c, word for word ("blockers found": no test checks the saved overtakes figure a hard mark is judged on; an exponent written `1.e6` passes the experiment gate; two guide sentences untrue; two should-fix; three notes. The heats themselves held).
 - `p1-compare3.md`: job brief of the comparison tools' third fix round (that review's findings compare-1 to compare-6).
+- `review2-graph-report-2.md`: the reviewer of the area `graph` on the mind's fourth round at 115357ff, word for word (PASS: no must fix, no should fix, three notes; 80 of 80 heats equal to the round before; the limit of 1/10 for the 95th percentile of `mind.turnAhead` judged right from its own measurements).
+- `p1-marks3-verify-report-6.md`: the verifier's short look at the judging tools' last small round at 12af5376, word for word ("Fit for a held-out run"; nothing checks the switches a report prints, which takes a forged report to matter).
+- `p1-join-5.md`: job brief of the join's batch 2, part 1 (merge the judging tools at 12af5376, the mind at 115357ff and main at 61d8c69; apply the ruling on that limit).
