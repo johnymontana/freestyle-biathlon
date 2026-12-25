@@ -6,6 +6,7 @@
 > Known corrections to this report:
 > - Section 2a: "at most about 0.8 falls a heat, on one course" is not a ceiling. The count leaves out the 12 times a fork would have bypassed the tree (11 of them on the other courses), and with memory of earlier heats more trees are known.
 > - "The common brief" is the table of figures the five readers started from. It is not published.
+> - Section 3, the line test: the comment adds one arm, the plain rule that steers round any tree in view, as a reference outside the success rule, and counts some 13,000 heats.
 
 **Outcome.** I expect no candidate to show that a game graph decides better than plain data. One is worth a cheap test, if the maintainer wants a last one: **planning a line past several known trees, fork choice included.** I put the chance that it beats both the hold and a two-tree list at about 1 in 10. A walk can beat a *single lookup*; it cannot beat *plain data structures*, because the same walk over a few dozen facts is a short loop.
 

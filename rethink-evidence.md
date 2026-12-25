@@ -7,6 +7,7 @@
 > - Part 2, item 4: "snow sightings and their history were 80%" is 57% sightings and 23% history of those beliefs in the same count.
 > - Part 1, learned trees: six measurements by people who did not build it are on file, not four; they span 0.8 to 1.4 fewer falls.
 > - The plain list stood in for the rows of struck trees only; the rest of the mind still ran on its graph.
+> - It leaves out results that the comment has: the plain rule that steers round any tree in view (the lane's first study, `rethink-source-hazards.md` and its skeptic's report), the fixed entry line into the shortcut, one earlier heat of memory, the sham arm of the ties experiment and the mind without tree learning. The table of figures this report started from did not have them.
 
 **Outcome.** The table's figures are nearly all right. One statement is wrong and matters most: "Nobody has raced a list arm". For #432 it has been done, and the list gives the same heats. The graph in #432 stores the trees and returns the reason; it chooses nothing a list would not.
 

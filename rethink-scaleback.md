@@ -8,6 +8,7 @@
 > - Section 4: "1.2 to 1.4 fewer falls" is 0.8 to 1.4 over the six measurements on file.
 > - Section 4, quality bands: a later report on #432's head (2026-12-24, three courses, the control not raced beside it) meets 15 of 24.
 > - "The common brief" is the table of figures the five readers started from. It is not published.
+> - Section 3, Port: it does not weigh the plain rule that steers round any tree in view or the fixed entry line into the shortcut (the comment's section 2). Both moved races more than what the port would carry over, each at a cost against a hard mark.
 
 **The evidence favours Port, with Freeze as the first step: finish and merge #432, stop building, then rebuild learned trees as plain JavaScript.** A list races the same heats, so a port should keep the effect and can reach every player, though it serves the game and not the lane's purpose of showing a graph database.
 
