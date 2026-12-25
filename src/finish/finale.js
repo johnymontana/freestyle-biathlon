@@ -108,16 +108,18 @@ export function finale({ run, world, hud, panel, hidePanel, time, trace, onSettl
   }
 
   return {
+    // Until the results show: a skip reaches the flow's last stage before the field is home.
     get active() {
-      return !flow.done
+      return shown !== 'results'
     },
     get stage() {
       return flow.stage
     },
     // Each drawn frame: runs the field on at the flow's rate in the run-out, and fast-forwards
     // it a few seconds of race time a frame after that, as the results panel did.
+    // A skip leaves the rest of the field to these frames, so only the shown results stop them.
     frame(dt) {
-      if (flow.done) return
+      if (shown === 'results') return
       const slice = flow.update(dt)
       if (slice > 0 && !settled) {
         owed += slice
