@@ -336,18 +336,8 @@ const RECORDS = [
   'scripts/relate/experiment-plan.json',
   'scripts/relate/held-out-blocks.json',
 ]
-export function baselineKey(
-  { courses, riders, rules, difficulty, senses, map, learning, fps, candidate, mind = 'built', ...flags },
-  seeds,
-  root = new URL('../../', import.meta.url),
-) {
-  const digest = createHash('sha256')
-  // Which mind it was and how it learns. A flag left out is the same as its default.
-  const usual = candidate === 'on' ? CANDIDATE_FLAGS : mind === 'built' ? BUILT_FLAGS : {}
-  const steers = Object.entries(usual).map(([name, value]) => [name, flags[name] ?? value])
-  const column = candidate === 'on' ? 'candidate' : mind
-  const about = { courses, riders, rules, difficulty, senses, map, learning, fps, column, steers, seeds }
-  digest.update(JSON.stringify(about))
+const REPO = new URL('../../', import.meta.url)
+function hashCode(digest, root) {
   const inputs = ['pnpm-lock.yaml', 'src/assets/geo/glacier.bin']
   for (const dir of ['src', 'scripts/relate']) {
     for (const file of readdirSync(new URL(dir, root), { recursive: true }))
@@ -356,4 +346,20 @@ export function baselineKey(
   for (const path of inputs.filter((p) => !RECORDS.includes(p)).sort())
     digest.update(path).update(readFileSync(new URL(path, root)))
   return digest.digest('hex')
+}
+// The code alone, for results of other seeds or settings that must be of one code (effects.mjs).
+export const codeDigest = (root = REPO) => hashCode(createHash('sha256'), root)
+export function baselineKey(
+  { courses, riders, rules, difficulty, senses, map, learning, fps, candidate, mind = 'built', ...flags },
+  seeds,
+  root = REPO,
+) {
+  const digest = createHash('sha256')
+  // Which mind it was and how it learns. A flag left out is the same as its default.
+  const usual = candidate === 'on' ? CANDIDATE_FLAGS : mind === 'built' ? BUILT_FLAGS : {}
+  const steers = Object.entries(usual).map(([name, value]) => [name, flags[name] ?? value])
+  const column = candidate === 'on' ? 'candidate' : mind
+  const about = { courses, riders, rules, difficulty, senses, map, learning, fps, column, steers, seeds }
+  digest.update(JSON.stringify(about))
+  return hashCode(digest, root)
 }

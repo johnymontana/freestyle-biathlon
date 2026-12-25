@@ -17,8 +17,8 @@
 // what its tactics earned. An arm equal to the mind column as flagged is refused, and so are trunks and
 // knows-own together: a rider is past every tree it struck itself, so they race the same heats.
 // placebo switches nothing off and gives the minds other random draws: what it changes is chance. The built
-// mind draws only what a rider believes of the snow before the start, so there it changes few heats and is no
-// measure of the noise. repeat reruns the mind and must change nothing.
+// mind draws only what a rider believes of the snow before the start, so there it changes few finish times and
+// is no measure of the noise. repeat reruns the mind and must change nothing.
 // --mind present puts that earlier mind in the mind column. Only then does --ablate or --split take
 // map, knowledge (which keeps public prices), payoffs and what-if: each switches off a part that the
 // built mind leaves off already.
@@ -61,6 +61,9 @@
 // --json also gives switches: what the mind column and each arm had on or off, as they were raced. Under
 // splitChanges is only what a split arm changes for half the field.
 // A heat that fails ends the job with an error that names it, and then there is no report and no baseline.
+// --json also gives code, a digest of the code that raced, and with a baseline its key. The saved baseline
+// holds both too, with the control, the settings and the switches, so that effects.mjs can tell whether a
+// report and a baseline are of one run.
 // --senses off races the minds without the course's world relate, so they see no snow.
 // --map off keeps sightings and learned tactics but omits the private routes.
 // --rules 3 races the graded range, where both sides shoot as policy v3 and the first races v3 (#328).
@@ -73,6 +76,7 @@ import {
   BUILT_FLAGS,
   CANDIDATE_FLAGS,
   baselineKey,
+  codeDigest,
   columnMind,
   comparisonArms,
   racedSwitches,
@@ -449,6 +453,7 @@ function worker(index) {
 if (!isMainThread) parentPort.postMessage(await stripe(workerData))
 else {
   const key = values.baseline || values['save-baseline'] ? baselineKey(values, seeds) : null
+  const run = { control: RULE_POLICY, settings: values, switches, code: codeDigest() }
   const saved = values.baseline && JSON.parse(readFileSync(values.baseline, 'utf8'))
   if (saved && saved.key !== key) throw new Error('baseline code, settings or ordered seeds differ')
   const parts =
@@ -484,12 +489,12 @@ else {
       ...(splits.length && { split: Object.fromEntries(splits.map((n) => [n, splitReport(rows, n)])) }),
     }
   })
-  if (values['save-baseline']) writeFileSync(values['save-baseline'], JSON.stringify({ key, baseline }))
+  if (values['save-baseline'])
+    writeFileSync(values['save-baseline'], JSON.stringify({ key, ...run, baseline }))
   const table = (head, body) =>
     [head, head.map(() => '---'), ...body].map((cells) => `| ${cells.join(' | ')} |`).join('\n')
 
-  if (values.json)
-    console.log(JSON.stringify({ control: RULE_POLICY, settings: values, switches, seeds, report }))
+  if (values.json) console.log(JSON.stringify({ ...run, ...(key && { key }), seeds, report }))
   else
     for (const r of report) {
       console.log(
