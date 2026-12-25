@@ -2,8 +2,7 @@
 // or found missing, how its last tactic paid and the intent it took up. One turn makes one record.
 // The race worker writes a record in one transaction, all of it or nothing (recordTurn). Without a
 // worker the page writes the same record a statement at a time (applyRecord), so that no single
-// call holds up a frame. Shared by the page and the worker: import nothing of the game here but the
-// names of its tactics.
+// call holds up a frame. Shared by the page and the worker: import nothing of the game here.
 import { reactToSeen } from './feelings.js'
 import { revise } from './history.js'
 import { LANES } from './lanes.js'
@@ -14,7 +13,7 @@ import { absent } from './statements/history.js'
 import { recordStrike } from './statements/holds.js'
 import { recordSnow } from './statements/record.js'
 import * as catalog from './statements/mind.js'
-import { TACTIC_NAMES } from '../rivals/tactic-names.js'
+import { TACTIC_NAMES } from './tactic-names.js'
 
 // What a belief can be about. #208 appends race-knowledge kinds here.
 export const BELIEF_KINDS = Object.freeze(['ice', 'powder', 'well', 'crossing', 'goodLine', 'shortcut'])

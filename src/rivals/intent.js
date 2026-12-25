@@ -2,7 +2,7 @@ import { TACTICS, tactics } from './tactics.js'
 import { shove } from '../race.js'
 import { slipstream } from '../speed.js'
 import { hold } from './holds.js'
-import { TACTIC_NAMES } from './tactic-names.js'
+import { TACTIC_NAMES } from '../relate/tactic-names.js'
 
 export { TACTIC_NAMES }
 
