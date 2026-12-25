@@ -15,7 +15,8 @@ import { pathToFileURL } from 'node:url'
 // timing/shortcut was slow, so its time is that of the log divided by 0.72. minds-equal was timed
 // alone on a machine with four cores, all of which it uses, and its coverage time is an estimate too.
 // mind-trees, compare-arms, compare-control, learn, record-abort and timing/record were timed alone on such
-// machines, with coverage estimated in the same way. mind-trees took 113 to 178 s on three of them.
+// machines, with coverage estimated in the same way. mind-trees took 113 to 178 s on three of them,
+// before it grew by about 15 s.
 // compare-failure, compare-heats, experiment-plan, first-block, graph-view, learning-mark, marks, marks-real,
 // measure-plan, mind-record and paired-check were timed so both ways. compare-heats uses all four cores: on
 // two it took 158 s, not 91.
@@ -61,7 +62,7 @@ export const SECONDS = {
   'mind-holds.test.js': [12, 14],
   'mind-loop.test.js': [57, 74],
   'mind-record.test.js': [90, 105],
-  'mind-trees.test.js': [165, 190],
+  'mind-trees.test.js': [180, 207],
   'mind-turn.test.js': [6, 9],
   'mind.test.js': [16, 16],
   'minds-equal.test.js': [105, 135],
