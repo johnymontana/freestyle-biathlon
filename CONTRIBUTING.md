@@ -326,7 +326,7 @@ Before the push the check must print `Comparison: the plan changed in the last c
 
    - **A cell is missing,** of any course that raced the arm. `learning-mark.mjs` names it and refuses: `... did not race the arm trunks on seeds ...` or `... lacks garden-wall ...`. `paired-check.mjs` may still say `PASS` when the cell is not of Rising Wolf. That is no agreement. Re-run the failed jobs, fetch again and run both again. Never judge the rest.
    - **The checkout lacks the ledger entry.** `learning-mark.mjs` refuses with `record block ... for plan p1-final`, while `paired-check.mjs`, which reads no ledger, gives a verdict. Check out the newest plan commit.
-   - **`--from` is mistyped.** `paired-check.mjs` refuses with `seed ... is outside the block ...`, while `learning-mark.mjs` gives a verdict. Copy the number again.
+   - **`--from` is mistyped.** `paired-check.mjs` refuses with `seed ... is outside the block ...`, while `learning-mark.mjs` gives a verdict. Below 500001, where no seed is held out, it gives information only and exits 2, never `PASS` or `MISS`. Copy the number again.
    - **A cell does not say which code raced it.** Both refuse a `measure.json` without the code keys. Fetch the folder again.
    - **A heat was raced without its minds.** When a mind took no turn in a heat, its engine never ran there, and `paired-check.mjs` refuses the folder. One turn is enough for it, so an engine that failed part way goes unseen. Find out why before you race anything again.
 

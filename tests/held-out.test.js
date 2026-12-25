@@ -41,6 +41,16 @@ test('seeds from 500001 up are refused, and none below', () => {
     assert.ok(start >= HELD_OUT)
 })
 
+test('the gate and the interval tool take the line from held-out.mjs, and no tool has one of its own', () => {
+  const from = /^import \{ HELD_OUT \} from '\.\/held-out\.mjs'$/m
+  for (const name of ['measure-plan', 'paired-check'])
+    assert.match(load(`scripts/relate/${name}.mjs`), from, name)
+  const own = readdirSync(join(root, 'scripts/relate'))
+    .filter((file) => file.endsWith('.mjs') && file !== 'held-out.mjs')
+    .filter((file) => /\b500_?00[01]\b|\bHELD_OUT\s*=[^=]/.test(load('scripts/relate/' + file)))
+  assert.deepEqual(own, [])
+})
+
 test('only the id of the run that GitHub names opens them', () => {
   const run = '51356130541'
   guardSeed(HELD_OUT, 'x', { [GATE]: run, GITHUB_RUN_ID: run })
