@@ -45,9 +45,14 @@ test('the gate and the interval tool take the line from held-out.mjs, and no too
   const from = /^import \{ HELD_OUT \} from '\.\/held-out\.mjs'$/m
   for (const name of ['measure-plan', 'paired-check'])
     assert.match(load(`scripts/relate/${name}.mjs`), from, name)
+  // 500000 or 500001 in digits, as an exponent or in hexadecimal.
+  const number = /\b(5(_?0){4}_?[01]n?|5(\.0*)?e\+?0*5|50e4|500e3|5000e2|0x7a12[01]n?)\b|\.50*e\+?0*6\b/i
   const own = readdirSync(join(root, 'scripts/relate'))
     .filter((file) => file.endsWith('.mjs') && file !== 'held-out.mjs')
-    .filter((file) => /\b500_?00[01]\b|\bHELD_OUT\s*=[^=]/.test(load('scripts/relate/' + file)))
+    .filter((file) => {
+      const text = load('scripts/relate/' + file)
+      return number.test(text) || /\bHELD_OUT\s*=[^=]/.test(text)
+    })
   assert.deepEqual(own, [])
 })
 
