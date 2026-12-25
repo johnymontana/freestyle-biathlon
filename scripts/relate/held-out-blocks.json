@@ -26,5 +26,15 @@
     "date": "2026-12-22",
     "plan": null,
     "measured": "Paired 12-cell matrix of #414 at 7329e1d, run 51096847833, learning off"
+  },
+  {
+    "start": 1190001,
+    "seeds": 10,
+    "date": "2026-12-25",
+    "plan": "p1-rehearsal",
+    "measured": "A rehearsal of the run of the marks on ten seeds, which judges nothing",
+    "rehearsal": true,
+    "code": "e2f39a766c801c1cdb9c7d8945ad0ad03c50582ae3fe34332ef1e9be28a05957",
+    "race": "245c1083a8d7f24e5c280a59512c47cfb944f61e8c8381099463fe0e64179697"
   }
 ]
