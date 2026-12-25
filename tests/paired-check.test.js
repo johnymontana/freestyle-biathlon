@@ -14,8 +14,8 @@ import {
   splitMix32,
   xoshiro128,
 } from '../scripts/relate/paired-check.mjs'
-// The tool imports nothing of the repository. These tests take the plan code, to build the cells that the
-// workflow would race.
+// The tool imports nothing of the repository but the line of the held-out seeds. These tests take the plan
+// code, to build the cells that the workflow would race.
 import { fillPlan } from '../scripts/relate/fill-plan.mjs'
 import { checkPlan, planCells } from '../scripts/relate/measure-plan.mjs'
 
@@ -947,11 +947,11 @@ test('the judged course at 60 frames is not judged, but a fault in it leaves no 
   }
 })
 
-test('held-out seeds begin at 100001', (t) => {
+test('held-out seeds begin at 500001', (t) => {
   const at = (from) => direct(results(t, { from }), { from })
-  assert.equal(at(100001).verdict, 'PASS')
-  assert.equal(at(100000).verdict, null)
-  assert.match(at(100000).information[0], /seed 100000 is below 100001/)
+  assert.equal(at(500001).verdict, 'PASS')
+  assert.equal(at(500000).verdict, null)
+  assert.match(at(500000).information[0], /seed 500000 is below 500001/)
 })
 
 test('a block that is not held out, or of another size, is information only', (t) => {

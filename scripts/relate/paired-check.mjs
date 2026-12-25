@@ -4,8 +4,9 @@
 //     [--arm trunks] [--course rising-wolf] [--also garden-wall,numa-woods] [--seeds 100] [--json]
 // <folder> is one that fetch-measure.mjs filled: a folder a cell, each with measure.json (commit, code keys,
 // plan and cell), report.json (the settings, the seeds and the averages) and baseline.json (every heat).
-// The rule asks for two separately written computations, so this file imports nothing of the repository
-// and shares no code with marks.mjs, effects.mjs or the first computation. Keep it that way.
+// The rule asks for two separately written computations, so this file imports nothing of the repository but
+// the line of the held-out seeds (HELD_OUT in held-out.mjs, a guard that computes no mark), and shares no code
+// with marks.mjs, effects.mjs or the first computation. Keep it that way.
 //
 // Give it the folder of the first block alone. The caller must pass --from as the first seed of the first
 // registered block: the tool reads no register and cannot tell. The caller must also look for the line
@@ -52,8 +53,9 @@
 //
 // The mark passes when the upper end is below zero unpaced and at 30 frames. Exits 0 on a pass, 1 on a
 // miss and 2 without a verdict: when the pairs are not exactly those of the block, when the folder is read
-// for information only (--from below 100001, --seeds other than 100, another --arm or --course, the plan of
-// a rehearsal), or when anything unforeseen happens, such as output that cannot be written.
+// for information only (--from below HELD_OUT of held-out.mjs, --seeds other than 100, another --arm or
+// --course, the plan of a rehearsal), or when anything unforeseen happens, such as output that cannot be
+// written.
 // The figures of the courses of --also never change the verdict. A fault in their pairs, or a setting that
 // the rule is not for, is printed in their place. Any other fault named above, within a cell or between two,
 // stops everything, whatever the course: a missing key and a heat without a turn do too.
@@ -61,9 +63,9 @@ import { readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
+import { HELD_OUT } from './held-out.mjs'
 
 const REGISTERED = { arm: 'trunks', course: 'rising-wolf', seeds: 100 }
-const HELD_OUT = 100001
 const RULES = ['2', '3']
 const PACINGS = ['unpaced', '30']
 // The policy that compare.mjs races beside the minds under each rule set.
