@@ -44,7 +44,7 @@ const withFirst = (changes) => ({
   blocks: plan.blocks.map((block) => (block.start === START ? { ...block, ...changes } : block)),
 })
 // What only the heat of a mind leaves in its row.
-const minded = { turns: 700, intents: 30 }
+const minded = { turns: 700, intents: 30, errors: 0, recordsUnread: 0, late: 0, missed: 0 }
 const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length
 const round = (v) => Math.round(v * 1000) / 1000
 
@@ -391,6 +391,51 @@ test('only the first block of the racing code is judged, and the refusal names t
   assert.match(
     render(result),
     /^RACED AGAIN LATER: plan v2[^]*Earlier first block: plan old[^]*Learned trees, plan demo/,
+  )
+})
+
+test('a run whose engine failed gives no verdict, in any cell of the folder', (t) => {
+  const refused = (message, edit) => {
+    const { status, stdout, stderr } = run(results(t, { edit }))
+    assert.deepEqual([status, stdout], [2, ''])
+    assert.match(stderr, message)
+  }
+  const minds = (row) => [row.mind, row.trunks].filter(Boolean)
+  const failed = { errors: 700, missed: 700, recordsUnread: 700 }
+  refused(
+    /^No verdict: demo-r2-30-garden-wall-999000001-off counts 70000 errors and 70000 unread decisions in the heats of mind, the first on seed 999000001: /,
+    ({ baseline }) =>
+      baseline.flat().forEach((row) => minds(row).forEach((heat) => Object.assign(heat, failed))),
+  )
+  // Judged, beside it, and a block that this mark passes over.
+  for (const [name, column] of [
+    ['demo-r3-30-rising-wolf-999000001-off', 'trunks'],
+    ['demo-r2-unpaced-numa-woods-999000001-off', 'mind'],
+    ['demo-r2-unpaced-rising-wolf-999000301-off', 'mind'],
+  ]) {
+    const at = (change) => (cell) => cell.name === name && change(cell.baseline[0])
+    const no = (message, change) => refused(new RegExp(`${name} ${message}`), at(change))
+    no(
+      `counts 1 errors and 0 unread decisions in the heats of ${column}`,
+      (rows) => (rows[5][column].errors = 1),
+    )
+    no(`counts 0 errors and 2 unread`, (rows) => (rows[5][column].recordsUnread = 2))
+    no(`counts 1400 late and 0 missed decisions in the 70000 turns of ${column}`, (rows) =>
+      rows.slice(0, 2).forEach((row) => (row[column].late = 700)),
+    )
+    no(`has nothing for errors in the heat of ${column}`, (rows) => delete rows[5][column].errors)
+  }
+
+  // What an engine that worked counted stands above the verdict.
+  const edit = ({ name, baseline: [rows] }) => {
+    if (name === 'demo-r2-30-rising-wolf-999000001-off')
+      Object.assign(rows[0].mind, { late: 700, missed: 699 })
+  }
+  const { status, stdout, stderr } = run(results(t, { edit }))
+  assert.equal(status, 0, stderr)
+  assert.match(
+    stdout,
+    /^Engine of the minds, in all \d+ heats that have them: \d+ turns, 0 errors, 0 unread decisions, 700 late and 699 missed decisions\.\n\nPASS: /m,
   )
 })
 

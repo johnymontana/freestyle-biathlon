@@ -17,6 +17,8 @@
 // 60 fps follow-up or any other plan gets no verdict. Nor does any plan from a checkout that is not the code
 // it registered, or that holds changes to it. --ledger reads another file, without a history or that check:
 // a trial, which has no verdict and exits 10 in place of 0 and 11 in place of 1.
+// There is no verdict either when the engine of the minds failed in any cell of the folder, judged or passed
+// over, or lost too many of their decisions (engine-counts.mjs). What it counted is printed above the verdict.
 // Exits 0 on a pass, 1 on a miss, and 2 when the results cannot carry a verdict or measure-plan.mjs cannot be
 // loaded. Node itself exits 1 when this file cannot be read, so an exit code counts only beside its line, PASS
 // or MISS.
@@ -35,11 +37,15 @@ const cannotStart = (error) => {
 }
 const plans = await import('./measure-plan.mjs').catch(cannotStart)
 const { codeKeys } = await import('./code-key.mjs').catch(cannotStart)
+const counters = await import('./engine-counts.mjs').catch(cannotStart)
+const { addCounts, engineCounts, engineLine, noCounts } = counters
 const { DEFAULTS, LEDGER, MARK_SEEDS, PLAN, RACED, REPORTED_ARM: ARM } = plans
 const { checkPlan, entryOf, firstBlock, ledgerHistory, notesOn } = plans
 const { openRepo, planCells, span } = plans
 const used = { DEFAULTS, LEDGER, MARK_SEEDS, PLAN, RACED, ARM, checkPlan, entryOf, firstBlock, notesOn }
 if (!codeKeys) cannotStart(new Error('code-key.mjs has no codeKeys'))
+for (const [name, value] of Object.entries({ addCounts, engineCounts, engineLine, noCounts }))
+  if (!value) cannotStart(new Error(`engine-counts.mjs has no ${name}`))
 for (const [name, value] of Object.entries({ ...used, ledgerHistory, openRepo, planCells, span }))
   if (value === undefined) cannotStart(new Error(`measure-plan.mjs has no ${name}`))
 
@@ -230,10 +236,14 @@ export function readLearning(folder, ledger, history = null, judge = null) {
   const end = first.start + SEEDS
 
   const cells = new Map(planCells(plan).map((cell) => [cell.name, cell]))
+  const engines = []
   const heats = names.flatMap((name) => {
     const cell = cells.get(name)
     need(cell, `the folder ${name} is not a cell of plan ${plan.id}`)
     const options = expected(cell.args)
+    const { baseline } = load(join(folder, name), 'baseline.json')
+    const arms = options.ablate?.split(',') ?? []
+    engines.push(engineCounts(name, baseline.flat(), ['mind', ...arms]))
     const start = Number(options['seed-start'])
     const last = start + Number(options.seeds) - 1
     const raced = FPS.includes(options.fps) && options.ablate?.split(',').includes(ARM)
@@ -281,6 +291,7 @@ export function readLearning(folder, ledger, history = null, judge = null) {
       }
     }),
   )
+  for (const { fault } of engines) need(!fault, fault)
   const pass = results.every((r) => r.pass !== false)
   return {
     // First, so that nobody reads a verdict without them.
@@ -291,6 +302,7 @@ export function readLearning(folder, ledger, history = null, judge = null) {
     plan: plan.id,
     commit,
     seeds: span(first),
+    engine: engines.map(({ counts }) => counts).reduce(addCounts, noCounts()),
     results,
     pass,
     verdict: judge ? (pass ? 'pass' : 'miss') : null,
@@ -300,7 +312,7 @@ export function readLearning(folder, ledger, history = null, judge = null) {
 const pace = (fps) => (fps === 'unpaced' ? fps : fps + ' fps')
 const signed = (v) => (v > 0 ? '+' : '') + v.toFixed(3)
 
-export function render({ notes, ledgerHistory, trial, plan, commit, seeds, results, pass }) {
+export function render({ notes, ledgerHistory, trial, plan, commit, seeds, engine, results, pass }) {
   const head = [
     'course',
     'pacing',
@@ -332,6 +344,7 @@ export function render({ notes, ledgerHistory, trial, plan, commit, seeds, resul
         ]),
     [head, head.map(() => '---'), ...body].map((r) => `| ${r.join(' | ')} |`).join('\n'),
     `The interval is the ${DRAWS} bootstrap means' 2.5th to 97.5th percentile, over seeds.`,
+    engineLine(engine),
     // Copied alone, the last line of a trial must not read as a verdict.
     (trial ? 'TRIAL, not a verdict: ' : '') +
       (pass

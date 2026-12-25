@@ -14,7 +14,9 @@ on:
       - 'src/relate/**'
       - 'src/rivals/**'
       - 'tests/browser/frame-budget.spec.js'
+      - 'tests/browser/frame-marks.js'
       - 'tests/browser/race-worker-cpu.js'
+      - 'tests/browser/tree-log.js'
       - '.github/workflows/mind-frames.yml'
       # These filters match the whole pull request. The plan job decides per push.
       - 'scripts/relate/measure-plan.json'

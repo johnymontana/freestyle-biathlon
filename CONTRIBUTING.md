@@ -210,7 +210,7 @@ Manual starts are never named, so say them yourself. After `Registered later: ..
 
 A retry that the gate refused never raced, but its entry stays in history. When history lists the real first block before it, that block keeps its verdict and the retry is named. When it does not, for example because the first entry was lost and put back later, `marks.mjs` gives the first block no verdict. To mend that, give the refused retry's entry `"after"` with the first plan's id and a `"reason"` that says it never raced, in a commit that changes only the ledger.
 
-`marks.mjs` pools the blocks of each cell and prints each ratio with a 95% interval. Each cell is judged on the ratio alone, the mean over seeds for the mind divided by the mean for the rule policy. It exits 0 when every cell passes and 1 when any misses. It gives a verdict only on the full shape: exactly 400 held-out seeds from one registered range, every judged cell on every held-out block, the 60 fps check on every judged course, the reported courses and the arm `trunks` on the first 100 seeds, eight riders, normal difficulty, cross-heat learning off, and the map and senses on. On anything less it prints the ratios as information, names what is missing and exits 2. It also exits 2 when a cell raced a setting its plan does not name, a cell or seed is missing or repeated, cells come from different commits, code or plans, the keys are not those of the ledger entry, the control is not v2 under rules 2 or v3 under rules 3, the control’s and the mind’s rows have changed places, an arm lacks a heat, or the rule policy’s heats differ between frame rates. The mind must be the registered one, which `RACED` in `measure-plan.mjs` writes out. It reads the registered range from `held-out-blocks.json` and every earlier version of it, so run it on a checkout that has the entry and its full history. That checkout must hold the code that raced: `marks.mjs` compares its own two keys with those in `measure.json` and gives no verdict when they differ, or when a file other than the plan and the ledger has changes. `--ledger FILE` reads another ledger without its history and without that check. That is a trial and never a verdict to report: it prints `TRIAL`, exits 10 in place of 0 and 11 in place of 1, and its `--json` has `"trial": true` and `"verdict": null`. Add `--markdown` for a pull request or `--json` for a script. Tuning blocks and feature arms are not judged.
+`marks.mjs` pools the blocks of each cell and prints each ratio with a 95% interval. Each cell is judged on the ratio alone, the mean over seeds for the mind divided by the mean for the rule policy. It exits 0 when every cell passes and 1 when any misses. It gives a verdict only on the full shape: exactly 400 held-out seeds from one registered range, every judged cell on every held-out block, the 60 fps check on every judged course, the reported courses and the arm `trunks` on the first 100 seeds, eight riders, normal difficulty, cross-heat learning off, and the map and senses on. On anything less it prints the ratios as information, names what is missing and exits 2. It also exits 2 when a cell raced a setting its plan does not name, a cell or seed is missing or repeated, cells come from different commits, code or plans, the keys are not those of the ledger entry, the control is not v2 under rules 2 or v3 under rules 3, the control’s and the mind’s rows have changed places, an arm lacks a heat, the engine of the minds failed in any heat (see below), or the rule policy’s heats differ between frame rates. The mind must be the registered one, which `RACED` in `measure-plan.mjs` writes out. It reads the registered range from `held-out-blocks.json` and every earlier version of it, so run it on a checkout that has the entry and its full history. That checkout must hold the code that raced: `marks.mjs` compares its own two keys with those in `measure.json` and gives no verdict when they differ, or when a file other than the plan and the ledger has changes. `--ledger FILE` reads another ledger without its history and without that check. That is a trial and never a verdict to report: it prints `TRIAL`, exits 10 in place of 0 and 11 in place of 1, and its `--json` has `"trial": true` and `"verdict": null`. Add `--markdown` for a pull request or `--json` for a script. Tuning blocks and feature arms are not judged.
 
 **A second block for a cell that missed.** With 20 cells and two marks each, a mind exactly level with the rule policy misses somewhere by luck in a good share of runs. So one or two cells that miss are raced on one more registered block of 400 fresh seeds and judged on all 800 together. Three or more are a miss outright. A cell that still misses is a miss and gets fixed. There is no third block. Report both blocks, whatever they say.
 
@@ -254,25 +254,36 @@ A retry that the gate refused never raced, but its entry stays in history. When 
 
 `node scripts/relate/fill-plan.mjs sixty p1-final-sixty --of p1-final` writes it. It spends no new seed, so it gets no ledger entry: commit the plan alone. It races 40 cells, the control and the mind only, once, on the code and settings of the first plan. Fetch it into another folder and run `node scripts/relate/marks.mjs DIR --sixty SIXTY_DIR`. There are now 30 judged cells, and one, two or three misses are counted over all 30. A second block may list 60 fps cells. Judge that with both options: `node scripts/relate/marks.mjs DIR --sixty SIXTY_DIR --second SECOND_DIR`.
 
-**Run book for the outcome marks.** `SEED` is a first seed of your choice above 500000. Work in a full clone, never a shallow one, with the pull request open into `main` and without conflicts. Everything that is to be judged is merged and pushed first.
+**Run book for the outcome marks.** `SEED` is a first seed of your choice above 500000. Work in a full clone, never a shallow one. The code is merged first and judged after, on a pull request of its own that holds nothing but the plan and the ledger. The maintainer chose this order for #432 on 2026-12-25: a missed mark holds up no merge, and what it shows is mended in new code, which has a first block of its own.
+
+1. Merge the pull request with the code once its checks and its review pass. Use a merge commit, so that every earlier version of the plan and the ledger stays in the history of `main`.
+2. Branch from that merge commit, `MERGE`, and not from a later `main`.
+3. Open a pull request into `main` with an empty commit. The plan comes in later pushes: one that is there when the pull request opens starts nothing, and its id is spent.
+4. Rehearse, register, race and judge there. Merge it, with a merge commit too, after the last verdict.
 
 ```sh
 git fetch origin '+refs/heads/*:refs/remotes/origin/*'
+git switch -c BRANCH MERGE
 git status --short --untracked-files=all   # prints nothing
-node scripts/relate/code-key.mjs           # note both keys
+node scripts/relate/code-key.mjs           # note both keys: those of the merged code
+git commit --allow-empty -m "Open the pull request of the judged run"
+git push -u origin BRANCH                  # then open the pull request into main
 ```
+
+The plan and the ledger are in neither key, so every commit of this branch keeps both. Other work may go into `main` meanwhile, as the run races the branch and not its merge.
 
 From the first block until the last verdict:
 
-- Push nothing but commits of the plan and the ledger: no guide, no test, no merge of `main`. Any other commit bars the second block and the 60 fps follow-up.
+- Push nothing but commits of the plan and the ledger to the branch: no guide, no test, no merge of `main`. Any other commit bars the second block and the 60 fps follow-up.
+- Change none of the plan, the ledger and `.github/workflows/mind-frames.yml` in `main`. GitHub reads the workflow from the merge with `main`, and runs nothing while the branch conflicts with it.
 - Never push a plan commit to another branch first. It then never starts.
 - Keep result folders outside the checkout. With a new file in it, `marks.mjs` and `learning-mark.mjs` give no verdict. A change hidden with `git update-index --assume-unchanged` is one they cannot see, so never use that.
 - Rewind and delete no branch, and rehearse directly before the first block. A run lost in between then costs ten seeds, not 400.
 - After every push open the `plan` job and read its first line. The local check cannot see earlier runs, so it is not the last word.
-- Judge before you merge the pull request. A squash puts a refused retry and its first block into one commit, and then neither came first.
+- Judge before you merge the pull request of the run, and never squash it. A squash puts a refused retry and its first block into one commit, and then neither came first.
 - Repeat failed cells with **Re-run failed jobs**, never **Re-run all jobs**.
 
-Every plan goes out the same way, with `BRANCH` the branch of the pull request:
+Every plan goes out the same way, with `BRANCH` the branch of that pull request:
 
 ```sh
 git diff --stat                            # only the files named below
@@ -320,7 +331,7 @@ Before the push the check must print `Comparison: the plan changed in the last c
    - **Never give `learning-mark.mjs` a `--ledger`.** Without it, the tool finds the first block as `marks.mjs` does, in the ledger and its history. With it, the result is a trial, as for `marks.mjs`.
    - **They agree** when the means are equal, digit for digit, each end of an interval differs by no more than 0.05, and both give the same verdict. Two sound bootstraps differ a little by chance. On real tuning heats of this shape no end differed by more than 0.01, and on the noisiest made-up ones by 0.045, so explain a gap above 0.01 too. Compare Garden Wall and Numa Woods in the same way. They are printed and never judged.
    - **When the verdicts differ there is no verdict** until the pull request explains the difference. That can happen with neither at fault when an upper end lies within that chance of zero.
-   - The agreement checks the arithmetic, not the heats: both read the same files.
+   - The agreement checks the arithmetic, not the heats: both read the same files, and share the check of the engine’s counters.
 
    Six things can go wrong:
 
@@ -328,7 +339,7 @@ Before the push the check must print `Comparison: the plan changed in the last c
    - **The checkout lacks the ledger entry.** `learning-mark.mjs` refuses with `record block ... for plan p1-final`, while `paired-check.mjs`, which reads no ledger, gives a verdict. Check out the newest plan commit.
    - **`--from` is mistyped.** `paired-check.mjs` refuses with `seed ... is outside the block ...`, while `learning-mark.mjs` gives a verdict. Copy the number again. With `--from` below 500001, where no seed is held out, it exits 2 on any folder and prints information at most, never `PASS` or `MISS`.
    - **A cell does not say which code raced it.** Both refuse a `measure.json` without the code keys. Fetch the folder again.
-   - **A heat was raced without its minds.** When a mind took no turn in a heat, its engine never ran there, and `paired-check.mjs` refuses the folder. One turn is enough for it, so an engine that failed part way goes unseen. Find out why before you race anything again.
+   - **The engine of the minds failed.** A mind whose engine fails races on by the rule policy or its last choice, and its heat looks like any other. `marks.mjs` and both interval tools read the counters of every heat with minds, in every cell of the folder ([engine-counts.mjs](scripts/relate/engine-counts.mjs)). They exit 2 and name the cell and the count when a heat has an error, an unread decision, no turn or no counters, and when the late and missed decisions of the mind or of an arm reach 2% of its turns in a cell. A run without a page has none of these. Above a verdict each prints what it counted. Find out why before you race anything again.
    - **The block replaces one that started nothing,** so its entry has `after`. `learning-mark.mjs` refuses with `... is a retry after plan ...`, while `paired-check.mjs` prints `PASS` or `MISS`. Such a block can settle the falls and overtakes marks only. The learned trees then have no verdict, whatever `paired-check.mjs` prints: stop there and ask the maintainer, with the run that started nothing as the evidence.
 
 4. **60 fps follow-up,** only if `marks.mjs` asks for `sixty`: `node scripts/relate/fill-plan.mjs sixty p1-final-sixty --of p1-final`. The plan file alone, `40 cells`. Read it with `--sixty ../results/p1-final-sixty`.
