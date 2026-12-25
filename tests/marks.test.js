@@ -909,7 +909,7 @@ test('a second block counts only as the one decision 14 allows', (t) => {
   no({ cells: [wolf] }, /left out rules 3, 30 fps, garden-wall, which missed/)
   no({ cells: [wolf, wall, woods] }, /second\.cells must list 1 to 2 cells/)
   no({ keys: { code: 'd'.repeat(64) } }, /raced different code: demo at a+ has key c+/)
-  no({ flags: { learning: 'on' } }, /plan demo raced --learning off and plan demo-second on/)
+  no({ flags: { senses: 'off' } }, /plan demo raced --senses on and plan demo-second off/)
   no({ flags: { difficulty: 'none' } }, /raced --difficulty normal and plan demo-second none/)
 
   const name = 'demo-second-r2-unpaced-rising-wolf-950101-off'
@@ -1043,7 +1043,7 @@ test('a 60 fps follow-up counts only for the run it follows', (t) => {
     { change: (cell) => cell.baseline[0].forEach((row) => (row.v2.winner = 'x')) },
     /the 60 fps race does not repeat: rules 2, 60 fps, logan-pass differs on seed 940001 between plans demo/,
   )
-  no({ flags: { learning: 'on' } }, /plan demo raced --learning off and plan demo-sixty on/)
+  no({ flags: { senses: 'off' } }, /plan demo raced --senses on and plan demo-sixty off/)
   no(
     { change: (cell) => (cell.measure.code = 'd'.repeat(64)) },
     /plan demo-sixty raced code d+ .* and its ledger entry is for code c/,

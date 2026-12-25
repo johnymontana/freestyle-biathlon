@@ -342,6 +342,16 @@ test('each check of a plan and a ledger refuses by its own words', () => {
   assert.throws(() => dispatchPlan('940001', '5x', spent), /the run id must be a number/)
 })
 
+test('no plan sets learning on, whatever its arms', () => {
+  const why = /^flags\.learning cannot be on: no mind in this build keeps what it learned from one heat/
+  const flags = { learning: 'on' }
+  for (const ablate of [[], ['trunks']])
+    assert.throws(() => checkPlan(plan({ ablate, flags }), spent), { message: why })
+  assert.throws(() => checkPlan(second({ flags }), [...wide(), secondEntry()]), { message: why })
+  assert.throws(() => checkPlan(sixtyPlan({ flags }), wide()), { message: why })
+  assert.ok(checkPlan(plan({ ablate: [], flags: { learning: 'off' } }), spent))
+})
+
 test('a plan may race only the arms that compare.mjs would race for the judged mind', () => {
   // Each switches off what this mind leaves off, or sets what it has: the runner would refuse it after the
   // block was registered.
@@ -966,8 +976,8 @@ test('a 60 fps follow-up spends no seed, and starts once on the code of its firs
       /entry of plan p1-sixty is for other code/,
     )
   assert.throws(
-    () => next({ [PLAN]: sixtyPlan({ flags: { learning: 'on' } }) }),
-    /plan p1-first set learning off and plan p1-sixty sets on/,
+    () => next({ [PLAN]: sixtyPlan({ flags: { senses: 'off' } }) }),
+    /plan p1-first set senses on and plan p1-sixty sets off/,
   )
   // No other plan races those seeds again, and the follow-up no others.
   assert.throws(() => next({ [PLAN]: final({ id: 'p1-again' }) }), /overlap the spent block 940001-940400/)
@@ -1167,10 +1177,7 @@ test('a second plan that could never be judged does not start', (t) => {
   assert.equal(next(files()).run, true)
   // Other riders or another setting than the first plan.
   assert.throws(() => next(files({ flags: { riders: 4 } })), /set riders 8 and plan p1-second sets 4/)
-  assert.throws(
-    () => next(files({ flags: { learning: 'on' } })),
-    /set learning off and plan p1-second sets on/,
-  )
+  assert.throws(() => next(files({ flags: { senses: 'off' } })), /set senses on and plan p1-second sets off/)
   assert.equal(next(files({ flags: DEFAULTS })).run, true)
   // Other code. Its own entry names that code, so only the first plan's tells.
   for (const code of [{ 'src/a.js': '2' }, { 'docs/b.md': 'c' }])
