@@ -87,7 +87,8 @@ export const intends = statement(
   `MATCH (me:Self)
    CALL (me) { MATCH (me)-[old:INTENDS]->() DELETE old }
    WITH me MATCH (t:Tactic) WHERE t.name = $tactic
-   CREATE (me)-[:INTENDS {target: $target, lane: $lane, expiry: $expiry, reason: $reason, t: $t}]->(t)`,
+   CREATE (me)-[:INTENDS {target: $target, lane: $lane, expiry: $expiry, reason: $reason, t: $t}]->(t)
+   RETURN t.name AS tactic`,
   'write',
   0.5,
 )
@@ -152,7 +153,8 @@ export const witness = statement(
   `UNWIND $seen AS e
    CREATE (:Seen {seq: e.seq, kind: e.kind, rider: e.rider, other: e.other, d: e.d, t: e.t})
    WITH count(*) AS added
-   MATCH (old:Seen) WITH old ORDER BY old.seq DESC SKIP 32 DETACH DELETE old`,
+   MATCH (old:Seen) WITH old ORDER BY old.seq DESC SKIP 32 DETACH DELETE old
+   RETURN count(*) AS gone`,
   'write',
   1,
 )

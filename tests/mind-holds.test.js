@@ -29,6 +29,7 @@ import {
   mindView,
   observations,
   recordTurn,
+  SAME_TRUNK,
   STRIKE_SOURCES,
   strike,
 } from '../src/relate/record.js'
@@ -192,6 +193,52 @@ test('strikes on both sides of one trunk are one trunk, and trunks 13 m apart ar
   assert.equal(n(mind, '(p:Trunk)'), 4)
   await learnAll({ ...mind, run: 1 }, [saw(42)])
   assert.equal(n(mind, '(p:Trunk)'), 5)
+})
+
+test('a strike just as far off as the limit is another trunk, and one between two joins the same one either way', async (t) => {
+  const { along, across } = SAME_TRUNK
+  const mind = await openMind(t)
+  await learnAll(mind, [
+    saw(1, { d: 600, x: 0 }),
+    saw(2, { d: 600 + along, x: 0 }),
+    saw(3, { d: 600, x: across }),
+  ])
+  assert.equal(n(mind, '(p:Trunk)'), 3)
+  // As near to both: the first by name, whichever of them the rider learned of first.
+  for (const pair of [
+    [saw(1, { d: 700, x: 0 }), saw(2, { d: 704, x: 0 })],
+    [saw(1, { d: 704, x: 0 }), saw(2, { d: 700, x: 0 })],
+  ]) {
+    const other = await openMind(t)
+    await learnAll(other, [...pair, saw(3, { d: 702, x: 0 })])
+    const [{ d }] = read(other.handle, 'MATCH (s:Strike)-[:AT]->(p:Trunk) WHERE s.seq = 3 RETURN p.d AS d')
+    assert.equal(d, 700)
+  }
+})
+
+test('the wider read gives beliefs about the snow of the rider’s own run alone, as the usual one does', async (t) => {
+  const mind = await openMind(t, { scouting: 0 })
+  const cell = (st) => lattice.cells.find((c) => c.station === st && c.lane === 4 && c.line === -1)
+  const belief = (st) => ({
+    kind: 'ice',
+    spot: cell(st).key,
+    station: st,
+    lane: 4,
+    conf: 0.9,
+    t: 1,
+    source: 'saw',
+  })
+  await observe(engine, mind, belief(55))
+  // What a rider keeps from another course at the same station.
+  await observe(engine, { ...mind, run: RUN + 1 }, { ...belief(56), spot: 'elsewhere' })
+  assert.equal(n(mind, `(b:Belief) WHERE b.run = ${RUN + 1} AND b.st = 56`), 1)
+  for (const wide of [undefined, { d: 550, to: 750, line: -1 }]) {
+    const { beliefs } = await readTurn(engine, mind, 55, [], wide)
+    assert.deepEqual(
+      beliefs.map((b) => b.st),
+      [55],
+    )
+  }
 })
 
 test('a strike beside a known trunk leaves no stray spot', async (t) => {

@@ -406,11 +406,11 @@ test('the trees a rider knew come from its graph, by distance, the surest way fi
 })
 
 test('a graph with more strikes and trees than any view shows is read whole', async (t) => {
-  // Forty strikes at twelve trunks within 80 m, the first with eighteen of them, each learned at a time
+  // Fifty strikes at twelve trunks within 80 m, the first with eighteen of them, each learned at a time
   // that says nothing of its number.
-  const strikes = Array.from({ length: 40 }, (_, i) => {
+  const strikes = Array.from({ length: 50 }, (_, i) => {
     const at = i < 18 ? 0 : 1 + (i % 11)
-    return [100 + i, i % 3 ? 'saw' : 'mark', 600 + 6.5 * at, (at % 5) - 2, (17 * i + 5) % 40]
+    return [100 + i, i % 3 ? 'saw' : 'mark', 600 + 6.5 * at, (at % 5) - 2, (17 * i + 5) % 50]
   })
   const learned = await knowing(
     t,

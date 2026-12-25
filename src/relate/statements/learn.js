@@ -30,7 +30,8 @@ export const report = statement(
    MERGE (p)-[:IN]->(c)
    MERGE (p)-[:OF]->(t)
    FOREACH (o IN CASE WHEN r IS NULL THEN [] ELSE [r] END | MERGE (p)-[:AGAINST]->(o))
-   FOREACH (s IN $scars | CREATE (:Scar {tactic: $tactic, run: $run, at: point({x: s.d, y: s.x})}))`,
+   FOREACH (s IN $scars | CREATE (:Scar {tactic: $tactic, run: $run, at: point({x: s.d, y: s.x})}))
+   RETURN p.n AS n`,
   'write',
   1,
 )

@@ -521,6 +521,20 @@ test('the intent of a dropped record is written by the next one', async (t) => {
   t.diagnostic(`${carried} carried, ${replaced.size} replaced, ${field.stats.records.dropped} dropped`)
 })
 
+test('of two intents that wait when a field closes only the newer counts as dropped', async (t) => {
+  const { field, messages, step } = await faulty(t, () => true, PRESENT)
+  const waiting = () => messages.at(-1)?.records ?? []
+  const intents = () => waiting().filter((r) => r.intent).length
+  for (let i = 0; i < 3000 && !(intents() > 1 && !field.busy); i++) await step()
+  assert.ok(intents() > 1, 'no two intents waited together')
+  const { dropped } = field.stats.records
+  const seen = waiting().reduce((sum, r) => sum + observations(r), 0)
+  await field.close()
+  // The fourth record of a message was the one too many, and its oldest is gone already.
+  const gone = waiting().length > 3 ? observations(waiting()[0]) : 0
+  assert.equal(field.stats.records.dropped - dropped, seen - gone + 1)
+})
+
 test('on simulated time a paced heat repeats exactly, however busy the machine is', async () => {
   const run = async () => {
     let ms = 0

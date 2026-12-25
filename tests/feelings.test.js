@@ -28,7 +28,7 @@ const [wren, ilse, , tobin, noor] = cast
 const open = course.ranges[0] - 120
 
 // A scripted player, an Iceline pair, an authored rival and an ally.
-async function fixture(t, event) {
+async function fixture(t, event, db = engine) {
   const entries = [
     { id: 'player', name: 'You', drive: human },
     ...[wren, tobin, ilse, noor].map((p) => ({
@@ -42,7 +42,7 @@ async function fixture(t, event) {
   const [player, me, mate, other, ally] = heat.riders
   for (const [i, r] of heat.riders.entries())
     Object.assign(r.race, { phase: 'ski', d: open + i, x: 1 - i, speed: 20, elapsed: 30 })
-  const field = await openMinds(engine, heat, { event, lines, lattice, map: false, budgetMs: Infinity })
+  const field = await openMinds(db, heat, { event, lines, lattice, map: false, budgetMs: Infinity })
   t.after(() => field.close())
   const [self, friend] = field.minds().map((r) => r.mind)
   return { heat, field, player, me, mate, other, ally, self, friend }
@@ -230,6 +230,44 @@ test('a teammate vetoes only the matching block or shove, live and from the tape
     assert.equal(field.inputs(me, changed, heat, hostile), null)
     await field.close()
   }
+})
+
+// The race worker keeps what it wrote to itself, but for what its answer brings back. The page engine of the
+// other tests here writes to the page's own lists.
+test('with a race worker the next heat of an event starts with what this one made riders feel', async (t) => {
+  const event = {}
+  const db = await mindEngine({ worker: true })
+  const first = await fixture(t, event, db)
+  const { heat, field, me, mate, ally } = first
+  const before = [await feelings(first.self, mate.id), await feelings(first.self, ally.id)]
+  heat.log(mate, 'shove', '', { victim: me.id })
+  heat.log(ally, 'overtake', '', { passed: me.id })
+  while (field.stats.turns < 2) {
+    field.frame()
+    await field.settle()
+    heat.clock += 0.05
+  }
+  assert.equal(field.stats.records.failed, 0)
+  assert.ok(field.stats.recorded['mind.react'] && field.stats.recorded['mind.cleanPass'])
+  field.remember()
+  await field.close()
+
+  const next = await fixture(t, event, db)
+  const causes = [
+    { heat: 1, seq: 0, kind: 'shove', rider: mate.id, other: me.id, anger: 0.3, respect: 0 },
+    { heat: 1, seq: 1, kind: 'overtake', rider: ally.id, other: me.id, anger: 0, respect: 0.04 },
+  ]
+  const told = 'heat seq kind rider other anger respect'.split(' ')
+  assert.deepEqual(
+    next.self.social.causes.map((c) => Object.fromEntries(told.map((key) => [key, c[key]]))),
+    causes,
+  )
+  const inGraph = `MATCH (:Rival)-[:BECAUSE]->(c:Cause) RETURN ${told.map((key) => `c.${key} AS ${key}`)} ORDER BY seq`
+  assert.deepEqual(read(next.self.handle, inGraph), causes)
+  // A fifth of it has faded.
+  const after = [await feelings(next.self, mate.id), await feelings(next.self, ally.id)]
+  assert.ok(Math.abs(after[0].grudge - before[0].grudge - 0.24) < 1e-9, `${after[0].grudge}`)
+  assert.ok(Math.abs(after[1].respect - before[1].respect - 0.032) < 1e-9, `${after[1].respect}`)
 })
 
 // Matched close contests, one with the player beside the rider and three
