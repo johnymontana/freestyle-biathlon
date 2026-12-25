@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { downloadsMeta, lazyAsset, relateDownloads, workerSource } from './scripts/release.mjs'
+import { downloadsMeta, relateDownloads, workerSource } from './scripts/release.mjs'
 import { stripShaderComments } from './scripts/shader-comments.mjs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, relative, sep } from 'node:path'
@@ -95,8 +95,6 @@ export default defineConfig({
         const files = readdirSync(dir, { recursive: true, withFileTypes: true })
           .filter((f) => f.isFile() && f.name !== 'sw.js')
           .map((f) => relative(dir, join(f.parentPath, f.name)).split(sep).join('/'))
-          .filter((file) => !lazyAsset(file))
-          .sort()
         writeFileSync(join(dir, 'sw.js'), workerSource(dir, files))
       },
     },

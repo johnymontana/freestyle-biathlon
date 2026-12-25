@@ -3,7 +3,7 @@
 // tests/e2e/relate.e2e.js times both in the built game.
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { relateFiles } from '../src/relate/files.js'
+import { relateFiles, saveOffline } from '../src/relate/files.js'
 import { START_MS, heatStart } from '../src/relate/start.js'
 
 const turn = () => new Promise((resolve) => setImmediate(resolve))
@@ -31,9 +31,10 @@ function server() {
   return { get, asked, open, answer }
 }
 
-test('the files come one at a time, and the last makes the set complete', async () => {
+test('the files come one at a time, and the last makes the set complete', async (t) => {
   const s = server()
-  const files = relateFiles(['a.js', 'b.wasm'], s.get)
+  const onDone = t.mock.fn()
+  const files = relateFiles(['a.js', 'b.wasm'], { get: s.get, onDone })
   assert.equal(files.done, false)
   assert.deepEqual(s.asked, [], 'nothing is fetched before it is asked for')
   const all = files.load()
@@ -41,17 +42,19 @@ test('the files come one at a time, and the last makes the set complete', async 
   await s.answer('a.js')
   assert.deepEqual(s.asked, ['a.js', 'b.wasm'])
   assert.equal(files.done, false)
+  assert.equal(onDone.mock.callCount(), 0)
   await s.answer('b.wasm')
   assert.equal(await all, true)
   assert.equal(files.done, true)
   assert.equal(await files.load(), true)
+  assert.equal(onDone.mock.callCount(), 1)
   assert.deepEqual(s.asked, ['a.js', 'b.wasm'], 'and none is fetched twice')
 })
 
 test('a pause stops the file under way, and the next call goes on from it', async (t) => {
   const warned = quiet(t)
   const s = server()
-  const files = relateFiles(['a.js', 'b.wasm'], s.get)
+  const files = relateFiles(['a.js', 'b.wasm'], { get: s.get })
   const first = files.load()
   await s.answer('a.js')
   files.pause()
@@ -71,9 +74,12 @@ test('a pause stops the file under way, and the next call goes on from it', asyn
 test('a missing or cut file leaves the set open, and only the next call tries again', async (t) => {
   const warned = quiet(t)
   const s = server()
-  const files = relateFiles(['a.js', 'b.wasm'], s.get)
+  const files = relateFiles(['a.js', 'b.wasm'], { get: s.get })
   const cut = async () => Promise.reject(new TypeError('cut short'))
-  for (const bad of [{ ok: false, status: 404 }, { ok: true, blob: cut }]) {
+  for (const bad of [
+    { ok: false, status: 404 },
+    { ok: true, blob: cut },
+  ]) {
     const all = files.load()
     await s.answer('a.js', bad)
     assert.equal(await all, false)
@@ -90,6 +96,17 @@ test('a missing or cut file leaves the set open, and only the next call tries ag
 
 test('a page with no list, as on the dev server, has nothing to wait for', () => {
   assert.equal(relateFiles([]).done, true)
+})
+
+test('an installed game asks its service worker to save Relate, and a waiting one too', async () => {
+  const sent = []
+  const worker = (name) => ({ postMessage: ({ type }) => sent.push(name + ' ' + type) })
+  const ready = (registration) => ({ ready: Promise.resolve(registration) })
+  await saveOffline(ready({ active: worker('active'), waiting: null }))
+  await saveOffline(ready({ active: worker('active'), waiting: worker('waiting') }))
+  assert.deepEqual(sent, ['active relate', 'active relate', 'waiting relate'])
+  // Over plain HTTP a browser has no service workers.
+  await saveOffline(undefined)
 })
 
 // A start on a clock the test moves.

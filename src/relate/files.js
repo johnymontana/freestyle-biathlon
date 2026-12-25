@@ -1,6 +1,14 @@
+// Asks the service worker of an installed game, when there is one, to save Relate for play offline:
+// the worker in charge, and one of a newer release that waits for the windows to close.
+export async function saveOffline(workers = navigator.serviceWorker) {
+  const { active, waiting } = (await workers?.ready) ?? {}
+  for (const worker of [active, waiting]) worker?.postMessage({ type: 'relate' })
+}
+
 // The files a heat's Relate needs, fetched one at a time into the browser's cache before a start
-// asks for them (ADR 0062). They are not run or compiled here. `list` is their addresses.
-export function relateFiles(list, get = (url, options) => fetch(url, options)) {
+// asks for them (ADR 0062). They are not run or compiled here. `list` is their addresses; onDone()
+// hears once that all of it is in.
+export function relateFiles(list, { get = (...args) => fetch(...args), onDone = () => {} } = {}) {
   const left = [...list]
   let job = null
   async function run(signal) {
@@ -11,6 +19,7 @@ export function relateFiles(list, get = (url, options) => fetch(url, options)) {
       await response.blob()
       if (signal.aborted) return
       left.shift()
+      if (!left.length) onDone()
     }
   }
   function pause() {

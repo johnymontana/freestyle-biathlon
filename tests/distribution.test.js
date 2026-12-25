@@ -5,7 +5,7 @@ import { basename, extname, join, relative, sep } from 'node:path'
 import test from 'node:test'
 import { build } from 'vite'
 import { checkDist } from '../scripts/check-dist.mjs'
-import { gameAssets, lazyAsset, relateAssets } from '../scripts/release.mjs'
+import { gameAssets, lazyAsset, pageDownloads, relateAssets } from '../scripts/release.mjs'
 import config from '../vite.config.js'
 import { lines } from '../src/geo.js'
 import { nextTitleArt } from '../src/title-art.js'
@@ -24,6 +24,14 @@ const toolStatements = [
   'capture.intentLog',
   'capture.becauseOf',
 ]
+
+// The two lists the service worker of the build in `dir` holds: the precache, and Relate's own.
+const saved = (dir) => {
+  const [, files, relate] = readFileSync(join(dir, 'sw.js'), 'utf8').match(
+    /FILES=(\[.*?\]), RELATE=(\[.*?\]);/,
+  )
+  return { core: JSON.parse(files), relate: JSON.parse(relate) }
+}
 
 test('all three title scenes are equally available and returning excludes the current one', () => {
   const scenes = ['bearhat', 'grinnell', 'wild-goose']
@@ -150,9 +158,24 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       name,
     )
   }
-  const precached = readFileSync(join(dir, 'sw.js'), 'utf8')
+  const { core: precached, relate } = saved(dir)
   for (const file of lazy) assert.ok(!precached.includes(file), file)
-  for (const file of files) if (!lazy.includes('assets/' + file)) assert.ok(precached.includes(file), file)
+  for (const name of files) {
+    const file = 'assets/' + name
+    if (!lazy.includes(file)) assert.ok(precached.includes(file), file)
+  }
+  // The service worker saves Relate on its own (ADR 0062), all but the debug tools.
+  const tools = /\/(debug|graph-overlay|graph-view|inspect)-[\w-]{8}\.js$/
+  assert.deepEqual(relate.toSorted(), lazy.filter((file) => !tools.test(file)).sort())
+  // The page fetches the same from the title but for the packs, which come with their course. The
+  // engine, by far the largest, is last.
+  const page = readFileSync(join(dir, 'index.html'), 'utf8')
+  const downloads = pageDownloads(page)
+  assert.deepEqual(
+    downloads,
+    relate.filter((file) => !/\.rl-/.test(file)),
+  )
+  assert.match(downloads.at(-1), /\.wasm$/)
   assert.ok(!files.some((name) => name.includes('relief-close')))
   // Flight rules 2 (ADR 0049) is a precached chunk of its own, kept out of the entry.
   const rules2 = files.filter((name) => /^flight-rules2-[\w-]{8}\.js$/.test(name))
@@ -217,6 +240,11 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
   const html = readFileSync(index, 'utf8')
   writeFileSync(index, html.replace('./assets/', '/assets/'))
   assert.throws(() => checkDist(dir), /relative entry URL/)
+  writeFileSync(index, html)
+  writeFileSync(index, html.replace(/ assets\/relate\/minds-[\w-]+\.js/, ''))
+  assert.throws(() => checkDist(dir), /does not fetch minds.js/)
+  writeFileSync(index, html.replace(/(assets\/relate\/scheduler-)[\w-]{8}/, '$1aaaaaaaa'))
+  assert.throws(() => checkDist(dir), /Missing Relate file/)
   writeFileSync(index, html)
   const sw = join(dir, 'sw.js')
   const worker = readFileSync(sw, 'utf8')
@@ -353,7 +381,9 @@ test('the Relate bench page is built only with RELATE_BENCH=1 or in a Vercel pre
   )
   assert.ok(files.includes(join('scripts', 'relate', 'bench.html')))
   assert.ok(files.some((file) => file.startsWith(join('assets', 'relate', 'worker-'))))
-  const precached = readFileSync(join(dir, 'sw.js'), 'utf8')
-  assert.ok(!precached.includes('bench') && !precached.includes('worker-'))
+  const { core, relate } = saved(dir)
+  assert.ok(!core.some((file) => /bench|worker-/.test(file)))
+  assert.ok(!relate.some((file) => /bench|\/worker-/.test(file)))
+  assert.equal(relate.filter((file) => /\/career-worker-/.test(file)).length, 1, 'only the game’s own')
   assert.match(readFileSync(join(dir, bench), 'utf8'), /src="\.\.\/\.\.\/assets\/relate\/bench-/)
 })

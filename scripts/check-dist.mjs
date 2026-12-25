@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { checkFlightCues, gameAssets, lazyAsset, relateAssets, workerSource } from './release.mjs'
+import { checkFlightCues, gameAssets, pageDownloads, relateAssets, workerSource } from './release.mjs'
 
 const hash = /-[\w-]{8}(?=\.[a-z0-9]+$)/i
 
@@ -22,7 +22,7 @@ export function checkDist(dir) {
   }
 
   // The Relate files that the page fetches from the title (relateDownloads in ./release.mjs).
-  const downloads = html.match(/<meta name="relate" content="([^"]+)"/)?.[1].split(' ') ?? []
+  const downloads = pageDownloads(html)
   for (const name of ['boot.js', 'race-worker.js', 'minds.js', 'relate_bg.wasm'])
     assert.ok(
       downloads.some((file) => file.replace(hash, '') === 'assets/relate/' + name),
@@ -82,8 +82,6 @@ export function checkDist(dir) {
     'LICENSE',
     ...manifest.icons.map((icon) => icon.src.slice(2)),
   ]
-    .filter((file) => !lazyAsset(file))
-    .sort()
   assert.ok(read('sw.js') === workerSource(dir, files), 'Incomplete worker manifest or stale release hash')
   assert.equal(read('LICENSE'), readFileSync('LICENSE', 'utf8'))
   assert.equal(read('credits.txt'), readFileSync('public/credits.txt', 'utf8'))

@@ -111,7 +111,7 @@ import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
 import { enabled as relateOn, loadRelate as localEngine } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
-import { relateFiles } from './relate/files.js'
+import { relateFiles, saveOffline } from './relate/files.js'
 import { heatStart } from './relate/start.js'
 import { Storyteller, caption, spoken } from './relate/stories.js'
 import { careerSlot } from './relate/career-slot.js'
@@ -1391,7 +1391,9 @@ function offerRuns(arrival, title = 'Tour resumed') {
 // a scene loads (ADR 0062). The build writes the list into the page; the dev server has none.
 const relateFetch =
   __RELATE__ && relateOn
-    ? relateFiles(document.querySelector('meta[name="relate"]')?.content.split(' ') ?? [])
+    ? relateFiles(document.querySelector('meta[name="relate"]')?.content.split(' ') ?? [], {
+        onDone: () => saveOffline().catch(() => {}),
+      })
     : null
 if (relateFetch)
   Promise.all([ready, worldModule]).then(() =>

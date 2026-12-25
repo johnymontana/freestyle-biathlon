@@ -61,12 +61,25 @@ export function relateDownloads(bundle) {
 }
 export const downloadsMeta = (files) => ({ tag: 'meta', attrs: { name: 'relate', content: files.join(' ') } })
 
+const pack = /\.rl-[\w-]{8}\.(?:gz|js)$/
+// What the page fetches, read back from it.
+export const pageDownloads = (html) =>
+  html.match(/<meta name="relate" content="([^"]+)"/)?.[1].split(' ') ?? []
+
+// `files` are all those of the built `dir`. The precache takes the ones the game cannot do without;
+// the service worker saves what the page fetches of Relate, and the packs, on their own.
 export function workerSource(dir, files) {
   const worker = readFileSync(new URL('../src/offline-worker.js', import.meta.url), 'utf8')
-  const hash = createHash('sha256').update(worker)
-  for (const file of files) hash.update(file).update(readFileSync(join(dir, file)))
+  const core = files.filter((file) => !lazyAsset(file)).sort()
+  const relate = [
+    ...pageDownloads(readFileSync(join(dir, 'index.html'), 'utf8')),
+    ...files.filter((file) => lazyAsset(file) && pack.test(file)).sort(),
+  ]
+  const hash = createHash('sha256').update(worker).update(relate.join())
+  for (const file of core) hash.update(file).update(readFileSync(join(dir, file)))
   const id = hash.digest('hex').slice(0, 16)
-  return `const BUILD_ID="${id}", FILES=${JSON.stringify(files)};\n` + worker
+  const lists = `FILES=${JSON.stringify(core)}, RELATE=${JSON.stringify(relate)}`
+  return `const BUILD_ID="${id}", ${lists};\n` + worker
 }
 
 // Vite compiles the JSON cue sheet into JS alongside the player.
