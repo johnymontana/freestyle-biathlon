@@ -8,6 +8,7 @@ import {
   BUILT_FLAGS,
   PRESENT,
   baselineKey,
+  codeDigest,
   columnMind,
   comparisonArms,
   racedSwitches,
@@ -483,6 +484,22 @@ test('baseline reuse allows a new arm but rejects a new seed order or learning m
   assert.notEqual(baselineKey({ ...plan, learning: 'off' }, [7, 1]), saved)
 })
 
+test('a saved baseline is only for the same heats, by each setting that decides them', () => {
+  const plan = {
+    ...{ courses: 'rising-wolf', riders: '8', rules: '2', difficulty: 'normal' },
+    ...{ senses: 'on', map: 'on', learning: 'off', fps: 'unpaced' },
+  }
+  const other = {
+    ...{ courses: 'logan-pass', riders: '7', rules: '3', difficulty: 'none' },
+    ...{ senses: 'off', map: 'off', learning: 'on', fps: '30' },
+  }
+  assert.deepEqual(Object.keys(other), Object.keys(plan))
+  const saved = baselineKey(plan, [1])
+  assert.equal(baselineKey({ ...plan }, [1]), saved)
+  for (const [name, value] of Object.entries(other))
+    assert.notEqual(baselineKey({ ...plan, [name]: value }, [1]), saved, name)
+})
+
 test('a saved baseline survives a new measurement plan but not new code or bands', (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'baseline-key-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -494,15 +511,20 @@ test('a saved baseline survives a new measurement plan but not new code or bands
   const code = ['src/heat.js', 'scripts/relate/compare.mjs', 'scripts/relate/quality-bands.json']
   for (const path of ['pnpm-lock.yaml', 'src/assets/geo/glacier.bin', ...records, ...code]) write(path, 'a')
   const key = () => baselineKey({ map: 'on' }, [1], pathToFileURL(dir + '/'))
+  const alone = () => codeDigest(pathToFileURL(dir + '/'))
   let saved = key()
+  let digest = alone()
   for (const path of records) {
     write(path, 'b')
     assert.equal(key(), saved, path)
+    assert.equal(alone(), digest, path)
   }
   for (const path of code) {
     write(path, 'b')
     assert.notEqual(key(), saved, path)
+    assert.notEqual(alone(), digest, path)
     saved = key()
+    digest = alone()
   }
 })
 

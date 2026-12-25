@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { heatSetup } from '../scripts/relate/heat-runner.mjs'
+import { heatSetup, runHeat } from '../scripts/relate/heat-runner.mjs'
 import { courseWorld, mindEngine, runMindHeat } from '../scripts/relate/minds-runner.mjs'
 import { entrances, trunkMemory } from '../scripts/relate/stand-in.mjs'
 import { makeCourse } from '../src/geo.js'
@@ -42,6 +42,31 @@ async function learned(field) {
   return counts
 }
 
+// What anyone could count in a finished heat, from its events and its riders' clocks. The marks are judged on
+// the first two.
+function counted(heat) {
+  const events = (kind, test = () => true) => heat.events.filter((e) => e.kind === kind && test(e)).length
+  const times = heat.riders.map((r) => r.finishedAt)
+  return {
+    falls: events('fall'),
+    overtakesPerKm: events('overtake') / Number(course.km),
+    treeFalls: events('fall', (e) => e.cause === 'tree'),
+    riders: heat.riders.length,
+    finishes: Object.fromEntries(heat.riders.map((r) => [r.id, ms(r.finishedAt)])),
+    finishTime: mean(times),
+    meanFinish: mean(times),
+    winnerTime: Math.min(...times),
+    winner: heat.standings()[0].id,
+  }
+}
+
+// The heat of the frozen policy that a ruleset holds the minds to. Its row has nothing that only a mind has.
+function control({ seed, riders, rules, difficulty = 'normal' }) {
+  const setup = heatSetup(course, { seed, riders, rules, difficulty, policy: rules === '3' ? 'v3' : 'v2' })
+  const { heat } = runHeat(course, setup.make(), { seed, rules, start: setup.start, ...setup.options })
+  return { ...counted(heat), turns: undefined, intents: undefined, decided: null, trunksKnown: null }
+}
+
 // What one heat came to, in the terms of a saved baseline. mind: every switch of its riders.
 async function race({ seed, riders, rules, fps = 'unpaced', senses = true, difficulty = 'normal' }, mind) {
   const setup = heatSetup(course, { seed, riders, rules, difficulty, policy: 'mind' })
@@ -59,17 +84,9 @@ async function race({ seed, riders, rules, fps = 'unpaced', senses = true, diffi
     for (const { kind, d, x, cause } of holds)
       if (kind === 'avoid' && !decided.has([rider, d, x].join()))
         decided.set([rider, d, x].join(), { rider, d, how: cause.how, t: ms(t) })
-  const { events } = heat
   return {
     heat,
-    did: {
-      riders,
-      finishes: Object.fromEntries(heat.riders.map((r) => [r.id, ms(r.finishedAt)])),
-      winner: heat.standings()[0].id,
-      falls: events.filter((e) => e.kind === 'fall').length,
-      turns: field.stats.turns,
-      intents: heat.intents.length,
-    },
+    did: { ...counted(heat), turns: field.stats.turns, intents: heat.intents.length },
     learned: { trunksKnown, decided: [...decided.values()] },
   }
 }
@@ -132,8 +149,10 @@ function assertHeat(row, { did, learned }, learns, name) {
 test('the mind goes round trees its graph learned of, and the trunks arm is the heat without them', async () => {
   const at = { seed: 1, riders: 8, rules: '2' }
   const [on, off] = [await race(at, BUILT), await race(at, { ...BUILT, knows: 'none' })]
-  const { rows, report } = await runs.trees
-  const [{ mind, trunks }] = rows
+  const { rows, report, switches } = await runs.trees
+  const [{ v2, mind, trunks }] = rows
+  const rule = control(at)
+  assert.deepEqual(pick(v2, rule), rule)
   assertHeat(mind, on, true, 'mind')
   assertHeat(trunks, off, false, 'trunks')
   // Learning did something here: trees were learned of, riders were held for some, and the race changed.
@@ -144,9 +163,22 @@ test('the mind goes round trees its graph learned of, and the trunks arm is the 
   // The report has each heat on its own side.
   const [{ mind: said, ablations }] = report
   assert.deepEqual([said.fallsPerHeat, ablations.trunks.off.fallsPerHeat], [on.did.falls, off.did.falls])
+  assert.ok(rule.overtakesPerKm > 0 && on.did.overtakesPerKm !== off.did.overtakesPerKm)
+  assert.deepEqual(
+    [report[0].v2, said, ablations.trunks.off].map((side) => side.overtakesPerKm),
+    [rule, on.did, off.did].map((side) => ms(side.overtakesPerKm)),
+  )
+  assert.equal(report[0].v2.fallsPerHeat, rule.falls)
   assert.deepEqual([said.turns, ablations.trunks.off.turns], [on.did.turns, off.did.turns])
   assert.equal(said['trunksKnown.saw'], mind.trunksKnown.saw)
   assert.equal(ablations.trunks.off['trunksKnown.saw'], null)
+  // It says what each column had on, and the arm's switches are not the mind's.
+  const EVERY = { ...BUILT, learning: false, trunks: null, entry: null, history: true, luck: 0 }
+  assert.deepEqual(switches, {
+    mind: EVERY,
+    arms: { trunks: { ...EVERY, knows: 'none' } },
+    splitChanges: {},
+  })
   const first = ablations.trunks.paired.firstLane
   assert.deepEqual(
     [first.on, first.off],
@@ -157,12 +189,17 @@ test('the mind goes round trees its graph learned of, and the trunks arm is the 
 test('the arms and halves of a paced comparison are their own heats, for each seed in order', async () => {
   const at = { riders: 4, rules: '3', fps: '30' }
   const MARKS = { ...BUILT, knows: 'marks' }
-  const { rows, seeds, report } = await runs.paced
+  const { rows, seeds, report, switches } = await runs.paced
   // Two workers take turns with three seeds, so the rows come back out of order.
   const order = [5, 2, 3]
   assert.deepEqual([seeds, rows.map((row) => row.seed)], [order, order])
+  assert.deepEqual([switches.mind.knows, switches.mind.teach], ['marks', 'strikes'])
+  assert.deepEqual(switches.arms, { 'teach-falls': { ...switches.mind, teach: 'falls' } })
+  assert.deepEqual(switches.splitChanges, { trunks: { knows: 'none' } })
   for (const row of rows.slice(0, 2)) {
     const { seed } = row
+    const rule = control({ ...at, seed })
+    assert.deepEqual(pick(row.v2, rule), rule, `control, seed ${seed}`)
     assertHeat(row.mind, await race({ ...at, seed }, MARKS), true, `mind, seed ${seed}`)
     if (row === rows[1]) continue
     const falls = await race({ ...at, seed }, { ...MARKS, teach: 'falls' })

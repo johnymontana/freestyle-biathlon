@@ -505,6 +505,51 @@ test('a plan starts only from a commit of its own, and the refusal names the oth
   assert.equal(at(repo).run, true)
 })
 
+test('a number above the limit is refused in every form that Number() reads', () => {
+  const tried = (value) => () => checkPlan(plan({ flags: { first: value } }), BRANCH)
+  const large = ['1.e6', '6.e5', '1.E6', '1.0e6', '2e6', 2e6, '600001.5', '20000.5', '20001', 'Infinity']
+  // One entry of a list is a number of its own to a program that splits it.
+  const inList = ['1,1.e6', '1,Infinity', '1,.6e6', '7,600001,8']
+  // An exponent or a hexadecimal number, whatever its size.
+  const small = ['1.e-6', '1e2', '0x92']
+  for (const value of [...large, ...inList, ...small])
+    assert.throws(
+      tried(value),
+      /flags\.first cannot hold a number above 20000, an exponent or/,
+      String(value),
+    )
+  // Number() reads a sign or blanks around it too, and no value may hold any.
+  for (const value of [
+    '+600001',
+    '-600001',
+    ' 600001',
+    '600001 ',
+    '\t600001',
+    '-Infinity',
+    '1.e+6',
+    1e21,
+    -5,
+  ])
+    assert.throws(tried(value), /flags\.first must be a short plain value/, String(value))
+  // Within the limit, or no number to Number().
+  const harmless = [
+    20000,
+    '20000.0',
+    '1.600001',
+    '0b1111',
+    '0o17',
+    'infinity',
+    'NaN',
+    'e6',
+    '1e',
+    '1_000_000',
+  ]
+  for (const value of harmless) {
+    assert.ok(tried(value)(), String(value))
+    assert.ok(!(Number(value) > 20000), String(value))
+  }
+})
+
 test('a plan cannot ask for a pursuit start, which races a held-out seed', () => {
   for (const flags of [
     { start: 'pursuit' },

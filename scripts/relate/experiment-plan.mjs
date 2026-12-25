@@ -77,12 +77,16 @@ const isValue = (v) =>
   ['string', 'number'].includes(typeof v) && /^[A-Za-z0-9][A-Za-z0-9.,_-]{0,79}$/.test(String(v))
 // A flag or arm of a new program could be read as a seed. No held-out seed is this small, and settings
 // rarely need more. Decimals are not whole numbers, so 0.123456 is fine. Exponents and hexadecimal are
-// refused whatever their size. Octal and binary digits read as a decimal number larger than their value.
+// refused whatever their size, also with a bare point (1.e6). Octal and binary digits read as a decimal number
+// larger than their value. Whatever else Number() reads as more, Infinity for one, is refused by its value.
 const LARGEST = 20000
 const holdsSeed = (v) =>
-  /\de[+-]?\d|0x[\da-f]/i.test(v) ||
+  /\d\.?e[+-]?\d|0x[\da-f]/i.test(v) ||
+  String(v)
+    .split(',')
+    .some((n) => Number(n) > LARGEST) ||
   (String(v).match(/(?<!\d|\d\.)\d+/g) ?? []).some((n) => Number(n) > LARGEST)
-const SEEDLIKE = `a whole number above ${LARGEST}, an exponent or a hexadecimal number`
+const SEEDLIKE = `a number above ${LARGEST}, an exponent or a hexadecimal number`
 const isCount = (n) => Number.isInteger(n) && n >= 1 && n <= SEEDS
 const only = (value, keys, where) => {
   need(isObject(value), where + ' must be an object')

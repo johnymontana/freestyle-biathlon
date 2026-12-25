@@ -8,6 +8,8 @@
 // An interval without width is not marked: a few seeds can agree by chance.
 // The placebo arm switches nothing off, so its rows show chance alone, at the least it makes.
 // Blocks of seeds are pooled. A cell may hold several courses or one, but no heat may be in two cells. Position cannot move when the whole field changes at once.
+// The two files of a cell must be of one run of compare.mjs, and cells are pooled only when they raced one code
+// with the same settings, switches and controls. Files saved before compare.mjs wrote those down are refused.
 // This is information, not a verdict. The exit code is 0 whatever the figures are, and 2 when the
 // results cannot be read together.
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
@@ -42,18 +44,75 @@ const load = (path) => {
     throw new Error(`cannot read ${path}: ${error.message}`)
   }
 }
+// What differs between two values, by name and with both sides where they are objects.
+const gap = (a, b) => {
+  const isObject = (v) => v !== null && typeof v === 'object'
+  if (!isObject(a) || !isObject(b)) return `${JSON.stringify(a)} and ${JSON.stringify(b)}`
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])]
+    .filter((key) => !isDeepStrictEqual(a[key], b[key]))
+    .map((key) => `${key} ${gap(a[key], b[key])}`)
+    .join(', ')
+}
 const same = (cells, key) => {
   for (const cell of cells)
     need(
       isDeepStrictEqual(cell[key], cells[0][key]),
-      `${cells[0].dir} and ${cell.dir} have a different ${key}`,
+      `${cells[0].dir} and ${cell.dir} have a different ${key}: ${gap(cells[0][key], cell[key])}`,
+    )
+}
+// Cells of one plan can race different arms, and rules 2 and 3 have different controls. Whatever two cells
+// share must be the same.
+function sameRun(cells) {
+  for (const key of ['commit', 'plan', 'settings', 'code']) same(cells, key)
+  const seen = new Map()
+  for (const { dir, rules, control, switches } of cells) {
+    const said = [[`control under rules ${rules}`, control]]
+    said.push(['mind', switches.mind])
+    for (const kind of ['arms', 'splitChanges'])
+      for (const [name, value] of Object.entries(switches[kind] ?? {})) said.push([`${kind} ${name}`, value])
+    for (const [what, value] of said) {
+      const first = seen.get(what) ?? { dir, value }
+      seen.set(what, first)
+      need(
+        isDeepStrictEqual(first.value, value),
+        `${first.dir} and ${dir} have a different ${what}: ${gap(first.value, value)}`,
+      )
+    }
+  }
+}
+
+// What compare.mjs writes into both files of a run.
+const BOTH = ['key', 'control', 'settings', 'switches', 'code']
+function checkPair(dir, report, saved) {
+  for (const [file, holds] of [
+    ['report.json', report],
+    ['baseline.json', saved],
+  ]) {
+    const lacks = BOTH.filter((key) => !holds[key])
+    need(!lacks.length, `${dir}/${file} does not say its ${lacks.join(', ')}, so nothing shows what it holds`)
+  }
+  for (const key of BOTH)
+    need(
+      isDeepStrictEqual(report[key], saved[key]),
+      `the report.json and baseline.json of ${dir} are not of one run, with a different ${key}: ${gap(report[key], saved[key])}`,
+    )
+  for (const [i, rows] of saved.baseline.entries())
+    need(
+      isDeepStrictEqual(
+        report.seeds,
+        rows.map((row) => row.seed),
+      ),
+      `${dir} reports other seeds than it saved for ${report.report[i].course}`,
     )
 }
 
 function readCell(dir) {
-  const { settings, report } = load(join(dir, 'report.json'))
-  const { baseline } = load(join(dir, 'baseline.json'))
+  const said = load(join(dir, 'report.json'))
+  const saved = load(join(dir, 'baseline.json'))
+  const { settings, report, control, switches, code } = said
+  const { baseline } = saved
   need(Array.isArray(report) && baseline?.length === report.length, `${dir} did not save every course`)
+  checkPair(dir, said, saved)
   const measure = existsSync(join(dir, 'measure.json')) ? load(join(dir, 'measure.json')) : {}
   const { rules, fps, courses, ...rest } = settings
   need(courses === report.map((r) => r.course).join(), `${dir} did not report the courses it was given`)
@@ -61,6 +120,9 @@ function readCell(dir) {
     dir,
     rules,
     fps,
+    control,
+    switches,
+    code,
     commit: measure.commit ?? null,
     plan: measure.plan ?? null,
     settings: Object.fromEntries(Object.entries(rest).filter(([key]) => !OWN.includes(key))),
@@ -92,7 +154,7 @@ export function readEffects(folder) {
         .sort()
   need(dirs.length, folder + ' holds no races')
   const cells = dirs.map(readCell)
-  for (const key of ['commit', 'plan', 'settings']) same(cells, key)
+  sameRun(cells)
 
   // Feature, ruleset, pacing and course -> the differences of its seeds, for each kind of arm.
   const groups = new Map()
@@ -189,7 +251,13 @@ export function render({ plan, commit, settings, interval, effects }) {
     const table = [head, head.map(() => '---'), ...body].map((r) => `| ${r.join(' | ')} |`)
     parts.push(`## ${feature}`)
     if (feature === 'placebo')
-      parts.push('Nothing is off. The minds only draw other random numbers, so every difference is chance.')
+      parts.push(
+        'Nothing is off. The minds only draw other random numbers, so every difference is chance.' +
+          // The mind of a report without a candidate.
+          (settings.mind === 'built'
+            ? ' This arm is no measure of noise on the built mind, which reads few of those draws.'
+            : ''),
+      )
     parts.push(table.join('\n'))
   }
   const tally = (list) => {
