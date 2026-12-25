@@ -139,7 +139,10 @@ function results(t, { change = () => {}, plan: p = plan, ledger: l = ledger } = 
 // read 0 and 1 for them, once that is seen to.
 const untried = ({ status, stdout, stderr }, args) => {
   assert.ok(![0, 1].includes(status), `a trial exited ${status}`)
-  if (stdout && !args.includes('--json')) assert.match(stdout, /^TRIAL, no verdict to report: /m)
+  if (args.includes('--json') && stdout) {
+    const { trial, verdict } = JSON.parse(stdout)
+    assert.deepEqual([trial, verdict], [true, null])
+  } else if (stdout) assert.match(stdout, /^TRIAL, no verdict to report: /m)
   return { status: { 10: 0, 11: 1 }[status] ?? status, stdout, stderr }
 }
 const run = (dir, ...args) =>

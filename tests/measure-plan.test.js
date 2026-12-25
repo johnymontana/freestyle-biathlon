@@ -1773,7 +1773,8 @@ test('a first block whose commit is gone still bars a second one', async (t) => 
   assert.equal((await at({ BEFORE: first, HEAD: follows })).run, true)
   await assert.rejects(at({ BEFORE: first, HEAD: follows }, elsewhere), gone)
   const byHand = { EVENT: 'workflow_dispatch', HEAD: follows, HELD_OUT_START: '980001' }
-  assert.equal((await at(byHand)).run, true)
+  // It is told what the ledger lists, so a run that it lists is not taken for a lost one.
+  assert.equal((await at(byHand, [{ ...ran[0], head: 'd'.repeat(40) }])).run, true)
   await assert.rejects(at(byHand, elsewhere), gone)
 
   // A lost follow-up at 60 fps has no entry to put back: its first plan's is enough.
