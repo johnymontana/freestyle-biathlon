@@ -95,10 +95,18 @@ function results(t, { gap = () => -1, plan: p = plan, ledger: l = ledger, edit =
   writeFileSync(join(dir, 'ledger.json'), JSON.stringify(l))
   return dir
 }
-const run = (dir, ...args) =>
-  spawnSync(process.execPath, [script, dir, '--ledger', join(dir, 'ledger.json'), ...args], {
-    encoding: 'utf8',
-  })
+// With --ledger the tool says that it judges nothing, and exits 10 for a pass and 11 for a miss. The tests here
+// read 0 and 1 for them, once that is seen to.
+function run(dir, ...args) {
+  const all = [script, dir, '--ledger', join(dir, 'ledger.json'), ...args]
+  const { status, stdout, stderr } = spawnSync(process.execPath, all, { encoding: 'utf8' })
+  assert.ok(![0, 1].includes(status), `a trial exited ${status}`)
+  if (args.includes('--json') && stdout) {
+    const { trial, verdict } = JSON.parse(stdout)
+    assert.deepEqual([trial, verdict], [true, null])
+  } else if (stdout) assert.match(stdout, /^TRIAL, no verdict to report: /m)
+  return { status: { 10: 0, 11: 1 }[status] ?? status, stdout, stderr }
+}
 const judged = (result) => result.results.filter((r) => r.course === 'rising-wolf')
 
 test('a difference below zero at both pacings passes, and the same folder prints the same twice', (t) => {

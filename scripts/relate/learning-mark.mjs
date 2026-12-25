@@ -14,7 +14,9 @@
 // arms and later blocks are passed over.
 // It is judged once, on the first block of the racing code, which is found as marks.mjs finds it: in the
 // ledger and every version of it in the repository's history. A second block (decision 14), a retry, a
-// 60 fps follow-up or any other plan gets no verdict. --ledger reads another file, without a history.
+// 60 fps follow-up or any other plan gets no verdict. Nor does any plan from a checkout that is not the code
+// it registered, or that holds changes to it. --ledger reads another file, without a history or that check:
+// a trial, which has no verdict and exits 10 in place of 0 and 11 in place of 1.
 // Exits 0 on a pass, 1 on a miss, and 2 when the results cannot carry a verdict or measure-plan.mjs cannot be
 // loaded. Node itself exits 1 when this file cannot be read, so an exit code counts only beside its line, PASS
 // or MISS.
@@ -32,10 +34,12 @@ const cannotStart = (error) => {
   process.exit(2)
 }
 const plans = await import('./measure-plan.mjs').catch(cannotStart)
-const { DEFAULTS, LEDGER, MARK_SEEDS, RACED, REPORTED_ARM: ARM } = plans
+const { codeKeys } = await import('./code-key.mjs').catch(cannotStart)
+const { DEFAULTS, LEDGER, MARK_SEEDS, PLAN, RACED, REPORTED_ARM: ARM } = plans
 const { checkPlan, entryOf, firstBlock, ledgerHistory, notesOn } = plans
 const { openRepo, planCells, span } = plans
-const used = { DEFAULTS, LEDGER, MARK_SEEDS, RACED, ARM, checkPlan, entryOf, firstBlock, notesOn }
+const used = { DEFAULTS, LEDGER, MARK_SEEDS, PLAN, RACED, ARM, checkPlan, entryOf, firstBlock, notesOn }
+if (!codeKeys) cannotStart(new Error('code-key.mjs has no codeKeys'))
 for (const [name, value] of Object.entries({ ...used, ledgerHistory, openRepo, planCells, span }))
   if (value === undefined) cannotStart(new Error(`measure-plan.mjs has no ${name}`))
 
@@ -47,6 +51,8 @@ const FPS = ['unpaced', '30']
 export const SEEDS = 100
 export const DRAWS = 10000
 const RANDOM_SEED = 430
+// What a trial adds to the exit code of a pass or a miss.
+const TRIAL = 10
 
 const need = (ok, message) => {
   if (!ok) throw new Error(message)
@@ -187,8 +193,9 @@ function checkFirst(plan, ledger, history, { code, race }) {
   return notesOn(entry, ledger, history)
 }
 
-// `history` is what ledgerHistory found, or null when only the one ledger is known.
-export function readLearning(folder, ledger, history = null) {
+// `history` is what ledgerHistory found, or null when only the one ledger is known, and `judge` the keys of the
+// code that judges, or null for a trial.
+export function readLearning(folder, ledger, history = null, judge = null) {
   need(existsSync(folder), folder + ' does not exist')
   const names = readdirSync(folder, { withFileTypes: true })
     .filter((e) => e.isDirectory() && !e.name.startsWith('.'))
@@ -205,6 +212,11 @@ export function readLearning(folder, ledger, history = null) {
     need(other.code === code && other.race === race, `${names[0]} and ${other.name} raced different code`)
     need(isDeepStrictEqual(other.plan, plan), `${names[0]} and ${other.name} hold different plans`)
   }
+  need(
+    !judge || (judge.code === code && judge.race === race),
+    `this checkout is not the judge of plan ${plan.id}. Its keys are code ${judge?.code} and race ${judge?.race}, and the run ` +
+      `recorded code ${code} and race ${race}. Check out commit ${commit}, or a later one that changed only the plan and the ledger`,
+  )
   checkPlan(plan, ledger)
   const notes = checkFirst(plan, ledger, history, { code, race })
   for (const [name, value] of Object.entries(plan.flags ?? {}))
@@ -269,15 +281,19 @@ export function readLearning(folder, ledger, history = null) {
       }
     }),
   )
+  const pass = results.every((r) => r.pass !== false)
   return {
     // First, so that nobody reads a verdict without them.
     notes,
     ledgerHistory: history !== null,
+    // A trial carries no verdict, whatever `pass` says of the interval.
+    trial: !judge,
     plan: plan.id,
     commit,
     seeds: span(first),
     results,
-    pass: results.every((r) => r.pass !== false),
+    pass,
+    verdict: judge ? (pass ? 'pass' : 'miss') : null,
   }
 }
 
@@ -311,7 +327,8 @@ export function render({ notes, ledgerHistory, plan, commit, seeds, results, pas
     ...(ledgerHistory
       ? []
       : [
-          'Other blocks were looked up in the given ledger file alone, not in the history of the repository.',
+          'TRIAL, no verdict to report: with --ledger, earlier blocks were looked up in the given ledger file alone, ' +
+            'not in the history of the repository, and nothing checked that this checkout is the registered judge.',
         ]),
     [head, head.map(() => '---'), ...body].map((r) => `| ${r.join(' | ')} |`).join('\n'),
     `The interval is the ${DRAWS} bootstrap means' 2.5th to 97.5th percentile, over seeds.`,
@@ -337,9 +354,16 @@ if (isMain) {
     const root = fileURLToPath(new URL('../../', import.meta.url))
     const ledger = JSON.parse(readFileSync(values.ledger ?? join(root, LEDGER), 'utf8'))
     // An entry that was taken out of the ledger still tells of a block.
-    const result = readLearning(positionals[0], ledger, values.ledger ? null : ledgerHistory(openRepo(root)))
+    const history = values.ledger ? null : ledgerHistory(openRepo(root))
+    let judge = null
+    try {
+      if (!values.ledger) judge = codeKeys(root, undefined, [PLAN, LEDGER])
+    } catch (error) {
+      throw new Error(`this checkout cannot judge: ${error.message}`)
+    }
+    const result = readLearning(positionals[0], ledger, history, judge)
     console.log(values.json ? JSON.stringify(result, null, 2) : render(result))
-    process.exitCode = result.pass ? 0 : 1
+    process.exitCode = (result.pass ? 0 : 1) + (result.trial ? TRIAL : 0)
   } catch (error) {
     console.error('No verdict: ' + error.message)
     process.exitCode = 2

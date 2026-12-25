@@ -13,6 +13,7 @@ import { readMarks } from '../scripts/relate/marks.mjs'
 import {
   DEFAULTS,
   LEDGER,
+  PLAN,
   RACED,
   firstBlock,
   ledgerHistory,
@@ -222,10 +223,50 @@ function checkout(t) {
   writeFileSync(join(cwd, LEDGER), JSON.stringify([entry]))
   commit()
   const folder = results(t, plan, keys)
-  const run = (name) =>
-    spawnSync(process.execPath, [join(cwd, `scripts/relate/${name}.mjs`), folder], { encoding: 'utf8' })
-  return { cwd, run }
+  const run = (name, ...args) =>
+    spawnSync(process.execPath, [join(cwd, `scripts/relate/${name}.mjs`), folder, ...args], {
+      encoding: 'utf8',
+    })
+  return { cwd, run, commit, keys }
 }
+
+test('only the code that raced judges the learned trees, as for the other marks', (t) => {
+  const { cwd, run, commit, keys } = checkout(t)
+  const judged = (...args) => {
+    const { status, stdout, stderr } = run('learning-mark', ...args)
+    return [status, stdout + stderr]
+  }
+  // The plan and the ledger may differ from HEAD.
+  writeFileSync(join(cwd, PLAN), '{}')
+  const { trial, verdict, pass } = JSON.parse(judged('--json')[1])
+  assert.deepEqual([judged()[0], trial, verdict, pass], [0, false, 'pass', true])
+  // A judge that asks for another result, not committed and then committed. A trial with it is no verdict.
+  const path = join(cwd, 'scripts/relate/learning-mark.mjs')
+  const source = readFileSync(path, 'utf8')
+  const edited = source.replace('range[1] < 0', 'range[1] < -9')
+  assert.notEqual(edited, source)
+  writeFileSync(path, edited)
+  assert.deepEqual(judged(), [
+    2,
+    'No verdict: this checkout cannot judge: the checkout has changes that HEAD does not hold\n',
+  ])
+  const [status, text] = judged('--ledger', join(cwd, LEDGER))
+  assert.equal(status, 11, text)
+  assert.match(text, /^TRIAL, no verdict to report: /m)
+  commit()
+  const [refusal, why] = judged()
+  assert.equal(refusal, 2)
+  assert.match(
+    why,
+    /^No verdict: this checkout is not the judge of plan one\. Its keys are code [0-9a-f]{64} and/,
+  )
+  assert.ok(why.includes(`the run recorded code ${keys.code} and race ${keys.race}. Check out commit aaaa`))
+  // A document changes only the code key, and that is another checkout too.
+  writeFileSync(path, source)
+  writeFileSync(join(cwd, 'notes.md'), 'x')
+  commit()
+  assert.match(judged().join(' '), /^2 No verdict: this checkout is not the judge/)
+})
 
 test('both tools run without --ledger, and a tool that cannot start reports no miss', (t) => {
   const { cwd, run } = checkout(t)
@@ -236,7 +277,7 @@ test('both tools run without --ledger, and a tool that cannot start reports no m
     const { status, stdout, stderr } = run(name)
     assert.equal(status, 0, stderr)
     assert.match(stdout, line)
-    assert.doesNotMatch(stdout, /given ledger file alone/)
+    assert.doesNotMatch(stdout, /given ledger file alone|TRIAL/)
   }
   // What it needs of measure-plan.mjs has another name, that file is broken, or one that it loads is gone.
   const path = join(cwd, 'scripts/relate/measure-plan.mjs')
