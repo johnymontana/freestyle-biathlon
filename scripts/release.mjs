@@ -43,6 +43,24 @@ export const relateAssets = lines.map(({ id }) => 'packs/' + id + '.rl.gz')
 // service worker leaves them out of the precache, which must save every file or none.
 export const lazyAsset = (file) => file === 'scripts/relate/bench.html' || file.startsWith('assets/relate/')
 
+// What a heat's Relate loads up to the results, for the page to fetch from the title (ADR 0062): the
+// lazy chunks of these modules with what they import, then the engine. A course's pack loads with
+// the course, and the debug tools and the bench page load on request.
+const heatModules =
+  /\/src\/relate\/(boot|race-client|race-worker|minds|scheduler|pack|heat-session|career|career-worker)\.js$/
+export function relateDownloads(bundle) {
+  const files = new Set()
+  const add = (name) => {
+    if (!lazyAsset(name) || files.has(name)) return
+    files.add(name)
+    bundle[name].imports?.forEach(add)
+  }
+  for (const [name, file] of Object.entries(bundle))
+    if (file.type === 'chunk' && file.moduleIds.some((id) => heatModules.test(id))) add(name)
+  return [...files, ...Object.keys(bundle).filter((name) => lazyAsset(name) && name.endsWith('.wasm'))]
+}
+export const downloadsMeta = (files) => ({ tag: 'meta', attrs: { name: 'relate', content: files.join(' ') } })
+
 export function workerSource(dir, files) {
   const worker = readFileSync(new URL('../src/offline-worker.js', import.meta.url), 'utf8')
   const hash = createHash('sha256').update(worker)

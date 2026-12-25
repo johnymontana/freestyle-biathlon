@@ -111,6 +111,8 @@ import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
 import { enabled as relateOn, loadRelate as localEngine } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
+import { relateFiles } from './relate/files.js'
+import { heatStart } from './relate/start.js'
 import { Storyteller, caption, spoken } from './relate/stories.js'
 import { careerSlot } from './relate/career-slot.js'
 import { careerSettings } from './relate/career-settings.js'
@@ -1052,6 +1054,7 @@ function releaseFlight() {
 async function loadScene(mode, course, drill = null) {
   if (loading) return
   loading = true
+  relateFetch?.pause()
   practice = mode === 'ski' ? drill : null
   closeCard()
   resetInput()
@@ -1114,6 +1117,7 @@ async function loadScene(mode, course, drill = null) {
     )
   } finally {
     loading = false
+    relateFetch?.load()
   }
 }
 
@@ -1383,30 +1387,42 @@ function offerRuns(arrival, title = 'Tour resumed') {
   drawFlight()
 }
 
+// What a heat's Relate loads, fetched from the title once that is drawn and idle, and held back while
+// a scene loads (ADR 0062). The build writes the list into the page; the dev server has none.
+const relateFetch =
+  __RELATE__ && relateOn
+    ? relateFiles(document.querySelector('meta[name="relate"]')?.content.split(' ') ?? [])
+    : null
+if (relateFetch)
+  Promise.all([ready, worldModule]).then(() =>
+    (window.requestIdleCallback ?? setTimeout)(() => loading || relateFetch.load(), { timeout: 5000 }),
+  )
 // One worker for the race graphs. If the browser cannot start workers, retain
-// the original page engine. A failed engine in mid-heat still falls back to v2.
-let loadingRace
-function loadRelate() {
-  return (loadingRace ??=
-    __RELATE__ && relateOn
-      ? import('./relate/race-client.js')
-          .then(({ raceEngine }) => raceEngine())
-          .catch(() => null)
-          .then((engine) => engine ?? localEngine())
-      : Promise.resolve(null))
+// the original page engine, but never start it once the race is on (`signal`).
+// A failed engine in mid-heat still falls back to v2.
+let raceWorker
+async function loadRelate(signal) {
+  raceWorker ??= import('./relate/race-client.js').then(({ raceEngine }) => raceEngine()).catch(() => null)
+  return (await raceWorker) ?? (signal.aborted ? null : localEngine())
 }
-const relateWorlds = __RELATE__ ? relateWorld(() => import('./relate/pack.js'), loadRelate) : null
-// Opens a mind for each rival of a heat (#59). Best effort: until the minds open, or if
-// they fail, the rivals race as policy v2. Compiles away with Relate, as relateWorlds does.
+// The Relate of the heat that starts or runs (src/relate/start.js), or null in a run without rivals.
+let relateIn = null
+const relateWorlds = __RELATE__
+  ? relateWorld(
+      () => import('./relate/pack.js'),
+      () => relateIn.engine,
+    )
+  : null
+// Opens a mind for each rival of a heat (#59). Best effort: if they are not open when the start
+// can wait no longer, or if they fail, the rivals race as policy v2. Compiles away with Relate, as
+// relateWorlds does. `start` is the heat's relateIn, `scene` the signal of its load.
 const openFieldMinds =
   __RELATE__ && relateOn
-    ? async (heat, lines, brains, signal) => {
-        const field = await Promise.all([
-          loadRelate(),
-          import('./relate/minds.js'),
-          import('./relate/scheduler.js'),
-        ])
-          .then(([engine, { openMinds }, { FRAME_CALL_MS, rateFor }]) =>
+    ? async (heat, lines, brains, { engine: opening, signal }, scene) => {
+        const engine = await opening
+        if (!engine) return
+        const field = await Promise.all([import('./relate/minds.js'), import('./relate/scheduler.js')])
+          .then(([{ openMinds }, { FRAME_CALL_MS, rateFor }]) =>
             openMinds(engine, heat, {
               lines,
               event: circuitHeat ? circuit.event : null,
@@ -1414,6 +1430,7 @@ const openFieldMinds =
               rate: rateFor(graphics.level),
               callMs: FRAME_CALL_MS,
               brains,
+              signal,
             }),
           )
           .catch((error) => {
@@ -1432,12 +1449,12 @@ const openFieldMinds =
               career,
               field,
               world,
-              signal,
-              engine: await loadRelate(),
+              signal: scene,
+              engine,
               course: () => relateWorlds.current,
               inspect: showMind,
             })
-            if (signal.aborted || run?.heat !== heat) tools?.dispose()
+            if (scene.aborted || run?.heat !== heat) tools?.dispose()
             else debug = tools
           } catch (error) {
             console.warn('Graph tools unavailable', error)
@@ -1463,7 +1480,7 @@ const careerPanel = career ? careerSettings(career, $('profileStatus')) : null
 // it, the run is replaced or the menu opens.
 const relateHeats = __RELATE__ ? () => import('./relate/heat-session.js') : null
 async function openHeatSession(r, signal) {
-  const engine = await loadRelate()
+  const engine = await relateIn.engine
   if (!engine || signal.aborted || r !== run) return
   const session = await (await relateHeats()).openHeatSession(engine, r.heat)
   if (signal.aborted || r !== run) return session?.close()
@@ -1535,11 +1552,12 @@ function fieldDone(r) {
       : null
   // The career (#71) records the heat once every place is final, with the tour stop it ran from.
   // A failure is logged and never reaches play.
+  // It waits a second for the story, whose moments it keeps, and no longer.
   if (__RELATE__ && career)
     try {
       const site = tour.active ? (dropFor(r.race.course.id)?.id ?? null) : null
       const capture = captureHeat(r.heat)
-      Promise.resolve(story)
+      Promise.race([story, story && new Promise((resolve) => setTimeout(resolve, 1000))])
         .then(() => career.recordHeat(capture, { site, story: r.story }))
         .catch((error) => console.warn('Career write failed', error))
     } catch (error) {
@@ -1775,23 +1793,33 @@ async function startSki(course, signal) {
   race.assist = options.trickAssist
   if (run.heat) sound.hearRivals(run.heat)
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
-  loadRelate().then((engine) => (relate = engine))
+  // Without rivals nothing reads a graph, so nothing of Relate starts.
+  relateIn =
+    __RELATE__ && run.heat && thinking ? heatStart({ load: loadRelate, files: relateFetch, signal }) : null
+  relate = null
   // Stories read places from the order riders reach each mark, so only formats ranked by finish
   // order with riders on the road together tell them: a Race and a Pursuit.
   stories = run.heat && (format === 'race' || format === 'pursuit') ? new Storyteller(run.heat) : null
   // A lead change or pass already said by a named call (#181) is told once, by the call.
   if (stories) stories.covered = (story) => sound.covers(story)
-  if (relateHeats && stories)
-    openHeatSession(run, signal).catch((error) => console.warn('No heat graph', error))
+  if (relateIn && stories) openHeatSession(run, signal).catch((error) => console.warn('No heat graph', error))
   if (tour.active && !tour.ski(race)) throw new Error('No landing for this descent')
   // Best effort, beside the terrain load and not awaited: the world's open time and source go
   // to the performance monitor's Relate line unless this start is aborted first.
-  relateWorlds?.open(course, signal).then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
-  // The minds open beside the terrain, one rider after another, and are ready before the start.
-  await Promise.all([
-    world.load(race),
-    thinking && run.heat && openFieldMinds(run.heat, lines.value, brains, signal),
-  ])
+  if (__RELATE__ && relateIn)
+    relateIn.engine
+      .then((engine) => {
+        if (!engine || signal.aborted) return
+        relate = engine
+        return relateWorlds.open(course, signal)
+      })
+      .then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
+  // The minds open beside the terrain, one rider after another. Once it is in, the start waits for
+  // them a moment longer and no more.
+  const minds = relateIn && openFieldMinds(run.heat, lines.value, brains, relateIn, signal)
+  await world.load(race)
+  signal.throwIfAborted()
+  await relateIn?.land(minds)
   signal.throwIfAborted()
   // Practice shoots in the forecast it was given (#325).
   if (drill) chooseWeather(practice.weather ?? 0)

@@ -320,6 +320,8 @@ export async function openMinds(
     callMs = Infinity,
     brains = brainsOf(heat),
     clock = meter(engine),
+    // Aborted when the heat goes on without its minds: none opens after that.
+    signal = null,
   } = {},
 ) {
   const riders = heat.riders.filter((r) => brains.has(r.id))
@@ -353,8 +355,8 @@ export async function openMinds(
         social,
         seed: seeds[i],
       })
-      if (!mind) return abandon()
-      minds.push(mind)
+      if (mind) minds.push(mind)
+      if (!mind || signal?.aborted) return abandon()
     }
   } catch (error) {
     await abandon()

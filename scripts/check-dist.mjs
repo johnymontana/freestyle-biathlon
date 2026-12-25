@@ -21,6 +21,15 @@ export function checkDist(dir) {
     if (url.startsWith('./assets/')) assert.ok(assets.includes(url.slice(9)), 'Missing entry asset: ' + url)
   }
 
+  // The Relate files that the page fetches from the title (relateDownloads in ./release.mjs).
+  const downloads = html.match(/<meta name="relate" content="([^"]+)"/)?.[1].split(' ') ?? []
+  for (const name of ['boot.js', 'race-worker.js', 'minds.js', 'relate_bg.wasm'])
+    assert.ok(
+      downloads.some((file) => file.replace(hash, '') === 'assets/relate/' + name),
+      'The page does not fetch ' + name,
+    )
+  for (const file of downloads) assert.ok(assets.includes(file.slice(7)), 'Missing Relate file: ' + file)
+
   // Small layers can live inside their lazy URL modules. Larger layers
   // must have both a relative module reference and the original gzip bytes.
   for (const file of gameAssets) {

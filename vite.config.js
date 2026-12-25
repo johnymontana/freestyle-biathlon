@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { lazyAsset, workerSource } from './scripts/release.mjs'
+import { downloadsMeta, lazyAsset, relateDownloads, workerSource } from './scripts/release.mjs'
 import { stripShaderComments } from './scripts/shader-comments.mjs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, relative, sep } from 'node:path'
@@ -64,6 +64,17 @@ export default defineConfig({
           const ref = this.emitFile({ type: 'chunk', id: join(dirname(id), file) })
           return 'new Worker(import.meta.ROLLUP_FILE_URL_' + ref
         })
+      },
+    },
+    {
+      // The game page names the Relate files it fetches from the title. The page is never cached for
+      // long, and the names are final only once the whole build is.
+      name: 'relate-downloads',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        handler: (html, { path, bundle }) =>
+          path === '/index.html' ? [downloadsMeta(relateDownloads(bundle))] : [],
       },
     },
     {
