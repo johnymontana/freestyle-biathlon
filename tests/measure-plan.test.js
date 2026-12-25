@@ -1090,7 +1090,7 @@ test('a rehearsal starts, bars no first block and stands in for none', (t) => {
   }
   const tried = rehearse()
   const started = at(before, tried)
-  assert.deepEqual([started.run, started.firsts, started.rehearsals], [true, [], []])
+  assert.deepEqual([started.run, started.firsts, started.told], [true, [], []])
   assert.equal(planCells(started.plan).length, 144)
   const after = repo.git('rev-parse', 'HEAD')
 
@@ -1098,14 +1098,21 @@ test('a rehearsal starts, bars no first block and stands in for none', (t) => {
   const first = () => fill('first', { id: 'p1-first', start: 950001 })
   const same = at(after, first(), [...spent, tried.entry])
   assert.deepEqual(
-    [same.run, same.firsts, same.rehearsals],
-    [true, [], ['Rehearsal: plan try, seeds 940001 to 940010']],
+    [same.run, same.firsts, same.told],
+    [
+      true,
+      [],
+      [`Rehearsal: plan try, seeds 940001 to 940010, on this racing code, code key ${tried.entry.code}`],
+    ],
   )
   const block = repo.git('rev-parse', 'HEAD')
   const both = [...spent, tried.entry, first().entry]
   repo.branch('pr', after)
   repo.commit({ 'src/a.js': '2' })
-  assert.deepEqual(at(after, first(), [...spent, tried.entry], { 'src/a.js': '2' }).rehearsals ?? [], [])
+  const changed = at(after, first(), [...spent, tried.entry], { 'src/a.js': '2' })
+  assert.deepEqual(changed.told, [
+    `Rehearsal: plan try, seeds 940001 to 940010, on other racing code, code key ${tried.entry.code}`,
+  ])
   // A rehearsal after a first block, on its code too.
   repo.branch('pr', block)
   assert.equal(at(block, rehearse({ id: 'try-2', start: 960001 }), both).run, true)
@@ -1113,7 +1120,7 @@ test('a rehearsal starts, bars no first block and stands in for none', (t) => {
   const { code, race, ...bare } = tried.entry
   assert.equal(at(before, { ...tried, entry: bare }).run, true)
   const unkeyed = repo.git('rev-parse', 'HEAD')
-  assert.deepEqual(at(unkeyed, first(), [...spent, bare]).rehearsals, [
+  assert.deepEqual(at(unkeyed, first(), [...spent, bare]).told, [
     'Rehearsal: plan try, seeds 940001 to 940010, its code not recorded',
   ])
   const no = (message, ...args) => assert.throws(() => at(...args), message)
@@ -1121,6 +1128,47 @@ test('a rehearsal starts, bars no first block and stands in for none', (t) => {
     ...tried,
     entry: { ...tried.entry, race: 'd'.repeat(64) },
   })
+
+  // A rehearsal cut down by hand to a hundred seeds, with no word of what it is, shows the learned trees. It
+  // starts, and the first block after it is told, on whatever code. So is one that names its code.
+  const { rehearsal: _flag, ...whole } = tried.plan
+  const hundred = { ...whole, blocks: [{ ...whole.blocks[0], seeds: 100 }] }
+  const { rehearsal: _mark, code: _code, race: _race, ...cut } = { ...tried.entry, seeds: 100 }
+  assert.equal(at(before, { plan: hundred, entry: cut }).run, true)
+  const looked = repo.git('rev-parse', 'HEAD')
+  const line = 'Held-out plan: plan try, seeds 940001 to 940100, '
+  assert.deepEqual(at(looked, first(), [...spent, cut]).told, [line + 'its code not recorded'])
+  // Its entry taken out since.
+  assert.deepEqual(at(looked, first()).told, [line + 'its code not recorded'])
+  const keyed = { ...cut, ...repo.keys() }
+  assert.equal(at(before, { plan: hundred, entry: keyed }).run, true)
+  const from = repo.git('rev-parse', 'HEAD')
+  assert.deepEqual(at(from, first(), [...spent, keyed]).told, [
+    `${line}on this racing code, code key ${keyed.code}`,
+  ])
+  assert.throws(
+    () => at(before, { plan: hundred, entry: { ...keyed, race: 'd'.repeat(64) } }),
+    /is for other code than this commit/,
+  )
+  // The gate prints them, before it says that it starts.
+  const twice = at(after, first(), [...spent, tried.entry, { ...cut, start: 960001, plan: 'look' }])
+  const lines = [
+    `Rehearsal: plan try, seeds 940001 to 940010, on this racing code, code key ${tried.entry.code}`,
+    'Held-out plan: plan look, seeds 960001 to 960100, its code not recorded',
+  ]
+  assert.deepEqual(twice.told, lines)
+  const clone = repo.clone()
+  execFileSync('git', ['checkout', '--quiet', 'origin/pr'], { cwd: clone })
+  execFileSync('git', ['update-ref', 'refs/remotes/origin/pr', after], { cwd: clone })
+  const { stdout, stderr } = spawnSync(process.execPath, [script, '--before', 'origin/pr'], {
+    cwd: clone,
+    encoding: 'utf8',
+  })
+  assert.deepEqual(
+    stdout.split('\n').slice(0, 3),
+    [...lines, 'Comparison: the plan changed in the last commit of this push.'],
+    stderr,
+  )
 
   // Its seeds are spent, and none of a registered block are free for it.
   no(/overlap the spent block 940001-940010/, after, fill('first', { id: 'p1-x', start: 940010 }), [
@@ -1354,7 +1402,7 @@ test('of two first blocks the one that history listed first keeps its verdict', 
   }
   const barred = /is a new first block for racing code that already had one/
   const kept =
-    /^Registered later: plan p1-late, seeds 950001-950400, for the same racing code and without a reason\. .* history lists plan p1-first first/
+    /^Registered later: plan p1-late, seeds 950001-950400, for the same racing code and without a reason\. History lists plan p1-first first\. Check on GitHub that plan p1-late never raced\. /
 
   // The gate refused p1-late, whose entry stays or is taken out again.
   const first = listing(own)

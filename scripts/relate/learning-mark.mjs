@@ -33,10 +33,10 @@ const cannotStart = (error) => {
 }
 const plans = await import('./measure-plan.mjs').catch(cannotStart)
 const { DEFAULTS, LEDGER, MARK_SEEDS, RACED, REPORTED_ARM: ARM } = plans
-const { checkPlan, entryOf, firstBlock, heardFirsts, ledgerHistory } = plans
-const { openRepo, planCells, span, tellFirsts } = plans
-const used = { DEFAULTS, LEDGER, MARK_SEEDS, RACED, ARM, checkPlan, entryOf, firstBlock, heardFirsts }
-for (const [name, value] of Object.entries({ ...used, ledgerHistory, openRepo, planCells, span, tellFirsts }))
+const { checkPlan, entryOf, firstBlock, ledgerHistory, notesOn } = plans
+const { openRepo, planCells, span } = plans
+const used = { DEFAULTS, LEDGER, MARK_SEEDS, RACED, ARM, checkPlan, entryOf, firstBlock, notesOn }
+for (const [name, value] of Object.entries({ ...used, ledgerHistory, openRepo, planCells, span }))
   if (value === undefined) cannotStart(new Error(`measure-plan.mjs has no ${name}`))
 
 export const JUDGED = 'rising-wolf'
@@ -184,7 +184,7 @@ function checkFirst(plan, ledger, history, { code, race }) {
     entry.code === code && entry.race === race,
     `plan ${id} raced code ${code} (race key ${race}), and its ledger entry is for other code`,
   )
-  return tellFirsts(entry, heardFirsts(entry, ledger, history))
+  return notesOn(entry, ledger, history)
 }
 
 // `history` is what ledgerHistory found, or null when only the one ledger is known.

@@ -235,15 +235,39 @@ export function firstBlock(race, ledger, history) {
   return first?.[0] ?? null
 }
 
-// The rehearsals on the racing code of a first block, one line each. They judge nothing and bar nothing, but
-// their seeds were raced before it. Without a key in its entry, a rehearsal counts as one on this code.
-export function tellRehearsals(own, entries) {
-  const known = entries.filter((e) => e.rehearsal === true && (!isKey(e.race) || e.race === own.race))
-  return [...Map.groupBy(known, span).values()].map(([{ plan, start, seeds, race }]) => {
-    const line = `Rehearsal: plan ${plan}, seeds ${start} to ${start + seeds - 1}`
-    return isKey(race) ? line : line + ', its code not recorded'
-  })
+// The other held-out plans that the ledger or its history lists, for a first block, one line each and those on
+// its racing code first. Each showed something of the marks before this block or beside it: the learned trees
+// are judged on a hundred seeds. They judge nothing and bar nothing. Blocks without a plan's id are left out,
+// as are the second block of this one and the first blocks, which tellFirsts names.
+export function tellOthers(own, entries) {
+  const others = entries.filter(
+    (e) => isName(e.plan) && e.plan !== own.plan && e.secondOf !== own.plan && !isFirst(e),
+  )
+  return [...Map.groupBy(others, span).values()]
+    .map((versions) => {
+      // Any version of an entry may tell what a later one leaves out.
+      const said = (key) => versions.find((e) => e[key])?.[key]
+      const [{ plan, start, seeds }] = versions
+      const what = said('rehearsal')
+        ? 'Rehearsal'
+        : said('secondOf')
+          ? `Second block of ${said('secondOf')}`
+          : 'Held-out plan'
+      const same = said('race') === own.race
+      const code = said('code')
+        ? `on ${same ? 'this' : 'other'} racing code, code key ${said('code')}`
+        : 'its code not recorded'
+      return { same, line: `${what}: plan ${plan}, seeds ${start} to ${start + seeds - 1}, ${code}` }
+    })
+    .toSorted((a, b) => b.same - a.same)
+    .map(({ line }) => line)
 }
+
+// Everything that a first block's verdict must be read with, in the words that belong in the pull request.
+export const notesOn = (own, ledger, history) => [
+  ...tellFirsts(own, heardFirsts(own, ledger, history)),
+  ...tellOthers(own, [...ledger, ...(history?.entries ?? [])]),
+]
 
 // Those blocks in words, the ones on the same racing code first. The reasons are quoted word for word.
 export function tellFirsts({ plan, race, after, reason }, blocks) {
@@ -254,7 +278,7 @@ export function tellFirsts({ plan, race, after, reason }, blocks) {
       const keys = `Its code key is ${block.code ?? 'not recorded'} and its race key ${block.race ?? 'not recorded'}.`
       const where = `plan ${block.plan}, seeds ${block.seeds}`
       if (block.later && !block.reason)
-        return `Registered later: ${where}, for the same racing code and without a reason. The gate starts no such block, and history lists plan ${plan} first. ${keys}`
+        return `Registered later: ${where}, for the same racing code and without a reason. History lists plan ${plan} first. Check on GitHub that plan ${block.plan} never raced. ${keys}`
       if (block.later)
         return `RACED AGAIN LATER: ${where}, is another first block on this racing code. ${keys}${why(block.plan, block.reason)}`
       const text = block.same
@@ -727,8 +751,8 @@ export function pushedPlan({ before, head, base, others, repo }) {
   )
   const keys = repo.keys(head)
   const range = entryOf(plan, ledger)
-  // A rehearsal needs no keys. When it names them, a later first block is told what code it was on.
-  const named = range ?? ledger.find((entry) => entry.plan === plan.id && entry.rehearsal && entry.code)
+  // A smaller plan needs no keys. When it names them, a later first block is told what code it was on.
+  const named = range ?? ledger.find((entry) => entry.plan === plan.id && entry.code)
   need(
     !named || (named.code === keys.code && named.race === keys.race),
     `the ledger entry of plan ${plan.id} is for other code than this commit holds. Its keys are ` +
@@ -742,9 +766,9 @@ export function pushedPlan({ before, head, base, others, repo }) {
   // Those of this push too, as marks.mjs will find them in the ledger.
   const entries = [...used, ...now, ...ledger]
   const firsts = range && !of && !plan.sixty ? otherFirsts(range, entries, { starting: true }) : []
-  const rehearsals = range && !of && !plan.sixty ? tellRehearsals(range, entries) : []
+  const told = range && !of && !plan.sixty ? tellOthers(range, entries) : []
   const why = 'the plan changed in the last commit of this push'
-  return { run: true, why, plan, ledger, entries, keys, firsts, rehearsals }
+  return { run: true, why, plan, ledger, entries, keys, firsts, told }
 }
 
 // What history says of the ledger, for marks.mjs, which judges from a checkout: every entry that any version
@@ -1002,10 +1026,9 @@ export const github =
     }
   }
 
-function show({ run, why, plan, ledger, keys, firsts = [], rehearsals = [] }, commit) {
+function show({ run, why, plan, ledger, keys, firsts = [], told = [] }, commit) {
   if (run)
-    for (const line of [...tellFirsts(entryOf(plan, ledger) ?? {}, firsts), ...rehearsals])
-      console.log(plain(line))
+    for (const line of [...tellFirsts(entryOf(plan, ledger) ?? {}, firsts), ...told]) console.log(plain(line))
   console.log(plain(`${run ? 'Comparison' : 'No comparison'}: ${why}.`))
   if (!run) return
   console.log('commit ' + commit)

@@ -46,16 +46,15 @@ import {
   heldOutBlocks,
   ledgerHistory,
   marksGaps,
+  notesOn,
   openRepo,
   ownerOf,
   planCells,
   span,
-  tellFirsts,
-  tellRehearsals,
 } from './measure-plan.mjs'
+
 // What a trial adds to the exit code of a pass or a miss.
 const TRIAL = 10
-
 export const MARKS = [
   { name: 'falls', title: 'Falls per heat', row: 'falls', report: 'fallsPerHeat', most: 1.05 },
   {

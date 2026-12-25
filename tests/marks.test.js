@@ -670,11 +670,26 @@ test('a rehearsal judges nothing and lacks only seeds, and a later first block n
   assert.ok(readFileSync(join(root, 'CONTRIBUTING.md'), 'utf8').includes(REHEARSED))
 
   const one = (...entries) => run(results(t, { plan: full, ledger: [...entries, ...fullLedger] }))
-  const line = 'Rehearsal: plan try, seeds 930001 to 930010'
+  const line = `Rehearsal: plan try, seeds 930001 to 930010, on this racing code, code key ${CODE}`
   const told = one(entry)
   assert.equal(told.status, 0, told.stderr)
   assert.ok(told.stdout.startsWith(line + '\n'), told.stdout)
-  assert.doesNotMatch(one({ ...entry, race: 'f'.repeat(64) }).stdout, /Rehearsal/)
+  const elsewhere = { ...entry, race: 'f'.repeat(64), code: 'f'.repeat(64) }
+  assert.match(one(elsewhere).stdout, /^Rehearsal: plan try, .*, on other racing code, code key f{64}\n/)
+  // A hundred seeds show the learned trees, so a plan of them is named as well, in every form.
+  const look = { start: 920001, seeds: 100, date: '2026-12-23', plan: 'look', measured: 'Arms' }
+  const looked = results(t, { plan: full, ledger: [look, ...fullLedger] })
+  const lines = ['Held-out plan: plan look, seeds 920001 to 920100, its code not recorded']
+  assert.ok(run(looked).stdout.startsWith(lines[0] + '\n'))
+  assert.ok(run(looked, '--markdown').stdout.startsWith(`**${lines[0]}**\n`))
+  assert.deepEqual(JSON.parse(run(looked, '--json').stdout).notes, lines)
+  // One without a plan's id has nothing to be named by, and this plan's own second block needs no line.
+  assert.deepEqual(
+    JSON.parse(
+      run(results(t, { plan: full, ledger: [{ ...look, plan: null }, ...bothRanges] }), '--json').stdout,
+    ).notes,
+    [],
+  )
 })
 
 test('results must be of the code that their ledger entry names', (t) => {
@@ -734,6 +749,26 @@ test('without --ledger the history of the checkout is read too', (t) => {
   const alone = judged()
   assert.match(alone.stdout, /^No verdict: the marks also need rules 3/m, alone.stderr)
   assert.doesNotMatch(alone.stdout, /ledger file alone|TRIAL/)
+  // With --ledger the same is a trial, in words and in the JSON.
+  const file = join(cwd, 'trial.txt')
+  writeFileSync(file, JSON.stringify(listed))
+  const trial = (...args) =>
+    spawnSync(process.execPath, [join(cwd, 'scripts/relate/marks.mjs'), dir, '--ledger', file, ...args], {
+      encoding: 'utf8',
+    }).stdout
+  assert.match(trial(), /^TRIAL, no verdict to report: with --ledger, /m)
+  const { trial: tried, verdict } = JSON.parse(trial('--json'))
+  assert.deepEqual([tried, verdict], [true, null])
+  rmSync(file)
+  // A rehearsal and another plan that the ledger no longer lists are still named.
+  const small10 = { start: 920001, seeds: 10, date: '2026-12-23', plan: 'try', measured: 'A try' }
+  commit([{ ...small10, rehearsal: true }, { ...small10, start: 920101, plan: 'look' }, ...listed])
+  commit(listed)
+  const gone = judged().stdout.split('\n\n')
+  assert.deepEqual(gone.slice(0, 2), [
+    'Rehearsal: plan try, seeds 920001 to 920010, its code not recorded',
+    'Held-out plan: plan look, seeds 920101 to 920110, its code not recorded',
+  ])
   // One that history lists after this plan takes nothing from it. It is named.
   commit(old)
   commit(listed)
