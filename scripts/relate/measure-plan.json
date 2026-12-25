@@ -1,11 +1,53 @@
 {
-  "id": "p1-smoke-2",
-  "purpose": "Proves the changed gate and comparison cells without feature arms, end to end. Judges nothing.",
-  "blocks": [{ "label": "tuning", "start": 1 }],
-  "seeds": 3,
+  "id": "p2-rehearsal",
+  "purpose": "Rehearses the run of the marks on ten seeds. Judges nothing.",
+  "blocks": [
+    {
+      "label": "rehearsal-1",
+      "start": 1290001,
+      "fps": ["unpaced", 60, 30],
+      "courses": [
+        "logan-pass",
+        "rising-wolf",
+        "lake-mcdonald",
+        "garden-wall",
+        "numa-woods",
+        "hidden-lake",
+        "reynolds-creek",
+        "many-glacier",
+        "two-medicine",
+        "bowman-lake",
+        "piegan-shoulder",
+        "josephine-bowl",
+        "mount-brown",
+        "iceberg-lake"
+      ],
+      "ablate": ["trunks"],
+      "seeds": 3
+    },
+    {
+      "label": "rehearsal-2",
+      "start": 1290004,
+      "seeds": 3
+    },
+    {
+      "label": "rehearsal-3",
+      "start": 1290007,
+      "seeds": 2
+    },
+    {
+      "label": "rehearsal-4",
+      "start": 1290009,
+      "seeds": 2
+    }
+  ],
   "rules": [2, 3],
   "fps": ["unpaced", 30],
-  "courses": ["logan-pass"],
+  "courses": ["logan-pass", "rising-wolf", "lake-mcdonald", "garden-wall", "numa-woods"],
   "ablate": [],
-  "flags": { "learning": "off" }
+  "seeds": 100,
+  "flags": {
+    "learning": "off"
+  },
+  "rehearsal": true
 }
