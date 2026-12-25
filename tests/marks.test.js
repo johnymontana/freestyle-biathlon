@@ -135,10 +135,20 @@ function results(t, { change = () => {}, plan: p = plan, ledger: l = ledger } = 
   return dir
 }
 
+// With --ledger the tool says that it judges nothing, and exits 10 for a pass and 11 for a miss. The tests here
+// read 0 and 1 for them, once that is seen to.
+const untried = ({ status, stdout, stderr }, args) => {
+  assert.ok(![0, 1].includes(status), `a trial exited ${status}`)
+  if (stdout && !args.includes('--json')) assert.match(stdout, /^TRIAL, no verdict to report: /m)
+  return { status: { 10: 0, 11: 1 }[status] ?? status, stdout, stderr }
+}
 const run = (dir, ...args) =>
-  spawnSync(process.execPath, [script, dir, '--ledger', join(dir, 'ledger.json'), ...args], {
-    encoding: 'utf8',
-  })
+  untried(
+    spawnSync(process.execPath, [script, dir, '--ledger', join(dir, 'ledger.json'), ...args], {
+      encoding: 'utf8',
+    }),
+    args,
+  )
 // The same in each of the forms at once, as most of the time here goes into starting the tool.
 const runForms = (dir, ...forms) =>
   Promise.all(
@@ -148,7 +158,7 @@ const runForms = (dir, ...forms) =>
       const ended = once(child, 'close')
       const [stdout, stderr] = await Promise.all([text(child.stdout), text(child.stderr)])
       const [status] = await ended
-      return { status, stdout, stderr }
+      return untried({ status, stdout, stderr }, args)
     }),
   )
 const refused = (dir, message, ...args) => {
@@ -820,6 +830,11 @@ const secondPlan = (cells, changes) => ({
   id: 'demo-second',
   second: { of: 'demo', cells },
   blocks: [1, 2, 3, 4].map((i) => ({ label: 'second-' + i, start: 949901 + 100 * i })),
+  const form = JSON.parse(
+    spawnSync(process.execPath, [join(cwd, 'scripts/relate/marks.mjs'), dir, '--json'], { encoding: 'utf8' })
+      .stdout,
+  )
+  assert.deepEqual([form.trial, form.verdict, form.pass], [false, 'miss', false])
   seeds: 100,
   ...changes,
 })
@@ -828,6 +843,12 @@ const bothRanges = [...fullLedger, { ...fullLedger[0], start: 950001, plan: 'dem
 function pair(t, { values = misses, cells = [wolf, wall], again = {}, change, keys, ...changes } = {}) {
   // `keys` are those of the second run's code, in its results and its ledger entry.
   const ledger = [bothRanges[0], { ...bothRanges[1], ...keys }]
+  // Not even a trial with it ends as a pass does.
+  const lenient = spawnSync(process.execPath, [marks, dir, '--ledger', join(cwd, LEDGER)], {
+    encoding: 'utf8',
+  })
+  assert.equal(lenient.status, 10, lenient.stderr)
+  assert.match(lenient.stdout, /^TRIAL, no verdict to report: /m)
   const first = results(t, { plan: full, ledger, change: minds(values) })
   const second = results(t, {
     plan: secondPlan(cells, changes),

@@ -24,6 +24,7 @@
 // history and without that check: it is for trials, and what it prints is no verdict to report.
 // Exits 0 when every cell passes, 1 when any misses, and 2 when there is no verdict, because the plan
 // falls short of that shape or the evidence is incomplete or inconsistent.
+// A trial with --ledger exits 10 in place of 0 and 11 in place of 1, so that nothing takes it for a verdict.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -52,6 +53,8 @@ import {
   tellFirsts,
   tellRehearsals,
 } from './measure-plan.mjs'
+// What a trial adds to the exit code of a pass or a miss.
+const TRIAL = 10
 
 export const MARKS = [
   { name: 'falls', title: 'Falls per heat', row: 'falls', report: 'fallsPerHeat', most: 1.05 },
@@ -450,6 +453,7 @@ export function readMarks(
       `recorded code ${code} and race ${race}. Check out commit ${commit}, or a later one that changed only the plan and the ledger`,
   )
   // Whether these seeds are a second try of code that already had its block.
+  const trial = !own
   const firsts = entry ? heardFirsts(entry, ledger, history) : []
   const gaps = marksGaps(plan, ledger)
   checkControls(run.pooled)
@@ -489,6 +493,8 @@ export function readMarks(
       ...tellFirsts(entry ?? {}, firsts),
       ...(entry ? tellRehearsals(entry, [...ledger, ...(history?.entries ?? [])]) : []),
     ],
+    // A trial carries no verdict, whatever `pass` says of the ratios.
+    trial,
     firsts,
     after: entry?.after ?? null,
     reason: entry?.reason ?? null,
@@ -522,6 +528,7 @@ export function readMarks(
     next:
       !gaps.length && !second && missed.length && missed.length <= SECOND_CELLS
         ? { of: plan.id, cells: missed }
+    verdict: trial || gaps.length ? null : (second ? second.missed : missed).length ? 'miss' : 'pass',
         : null,
     decidedBy: gaps.length ? null : second ? 'decision 14, on both blocks' : 'the first block',
     // Null when there is no verdict, whatever the ratios are.
@@ -714,7 +721,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       history,
     })
     console.log(values.json ? JSON.stringify(result, null, 2) : render(result, values.markdown))
-    process.exitCode = result.pass === null ? 2 : result.pass ? 0 : 1
+    process.exitCode = result.pass === null ? 2 : (result.pass ? 0 : 1) + (result.trial ? TRIAL : 0)
   } catch (error) {
     console.error('No verdict: ' + error.message)
     process.exitCode = 2
