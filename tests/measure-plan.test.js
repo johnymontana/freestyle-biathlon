@@ -1109,8 +1109,8 @@ test('a rehearsal starts, bars no first block and stands in for none', (t) => {
   const both = [...spent, tried.entry, first().entry]
   repo.branch('pr', after)
   repo.commit({ 'src/a.js': '2' })
-  const changed = at(after, first(), [...spent, tried.entry], { 'src/a.js': '2' })
-  assert.deepEqual(changed.told, [
+  const onOther = at(after, first(), [...spent, tried.entry], { 'src/a.js': '2' })
+  assert.deepEqual(onOther.told, [
     `Rehearsal: plan try, seeds 940001 to 940010, on other racing code, code key ${tried.entry.code}`,
   ])
   // A rehearsal after a first block, on its code too.
