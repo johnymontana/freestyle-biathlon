@@ -4,9 +4,10 @@
 import { SAME_TRUNK } from '../../src/relate/record.js'
 
 // A decision counts as in time only when it came more than this many seconds before the rider reached
-// the tree, because that moment is worked out and not logged. Over 201 decisions in 24 heats on Rising
-// Wolf (seeds 1 to 12, rules 2 and 3, 30 draws a second) it was off by 0.16 s at the 95th percentile and
-// 0.61 s at most, mostly where a rider fell in between. No decision that was really too late passed.
+// the tree, because that moment is worked out and not logged. It is no safe bound: over 799 decisions in
+// 84 heats on Rising Wolf (seeds 1 to 12 and 24041 to 24070, rules 2 and 3, 30 draws a second) the
+// moment was off by less than 0.2 s in 19 of 20, but by 1.10 s at the worst. None of the 542 decisions
+// counted there was really too late, and 170 of the 712 in time, about a quarter, were left out.
 export const IN_TIME = 0.6
 
 // About where a rider was at heat time t and when it was at d metres, between the places the log has it
