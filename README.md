@@ -133,3 +133,7 @@ part of the code, runs no CI and is never merged. The plan and the decisions are
 - `start-p1-hold-verify.md`: the start instructions of the fresh verifier of that fix (seeds 24321 to 24420).
 - `p1-marks3-verify-report-5.md`: the verifier's short check of the judging tools at 3bcb59f5, word for word (PASS WITH FINDINGS, fit for a held-out run: learning on refused in every form, the run book works word for word against a local origin, 30 of 30 planted faults caught; one should-fix in the run book).
 - `p1-marks3-fix-5.md`: job brief of the judging tools' last small round before the first block (the run book's warning for a replacement block, a trial's last line, one more spelling in the held-out test).
+- `p1-marks3-report-6.md`: the judging tools' fixer, report on the last small round at 12af5376, word for word (claims), with the orchestrator's check by git under it.
+- `p1-marks3-check-6.md`: brief for the verifier's short look at that round's diff.
+- `review2-compare-report.md`: the second review of pull request #432, area `compare`, on bfa54d4c, word for word ("blockers found": no test checks the saved overtakes figure a hard mark is judged on; an exponent written `1.e6` passes the experiment gate; two guide sentences untrue; two should-fix; three notes. The heats themselves held).
+- `p1-compare3.md`: job brief of the comparison tools' third fix round (that review's findings compare-1 to compare-6).
