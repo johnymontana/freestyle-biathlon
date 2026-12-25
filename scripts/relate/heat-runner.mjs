@@ -11,6 +11,7 @@ import { difficultyCast, directed, director } from '../../src/rivals/director.js
 import { LINES_FORMAT, parFor as linesParFor } from '../../src/relate/lines.js'
 import { randomFrom } from '../../src/botany.js'
 import { rulesetOf } from '../../src/race.js'
+import { guardSeed } from './held-out.mjs'
 import { causeObserver } from './range-measures.mjs'
 import { formatOf } from '../../src/formats.js'
 import { qualityObserver } from './race-quality.mjs'
@@ -79,6 +80,7 @@ export function runHeat(
   entries,
   { seed, rules = '1', start, penalties = null, format = 'race', each = () => {}, limit = LIMIT },
 ) {
+  guardSeed(seed, 'runHeat')
   const heat = new Heat(course, entries, { seed, rules, start, penalties, format })
   let updates = 0
   for (; heat.clock < limit && !heat.done; updates++) {
@@ -122,6 +124,7 @@ export function startFor(type, course, make, { seed, rules, pursuit = 'heat', pe
   if (type !== 'pursuit') return { type }
   const par = pursuit === 'par' && parFor(course, rules)
   if (par) return { type, delays: pursuitDelays(parTimes(par, make())) }
+  // runHeat refuses a held-out seed, so one that this sum reaches too.
   // The previous heat is the same field on another seed, so its gaps carry that heat's luck.
   const { heat } = runHeat(course, make(), { seed: seed + 100000, rules, penalties })
   // runHeat refuses an unfinished heat, so every rider has a finish time.

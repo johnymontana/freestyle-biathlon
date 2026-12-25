@@ -380,7 +380,7 @@ test('a tape without a heat is frame-for-frame what it was before rivals reached
 })
 
 // Coverage instrumentation adds to the heap as it does to timings, which the coverage run skips
-// for the same reason; CI's verify job measures without it.
+// for the same reason; CI's unit job measures without it.
 const coverage = !!process.env.NODE_V8_COVERAGE
 test(
   'a 100 s heat with seven rivals keeps its tape under 13 MB',

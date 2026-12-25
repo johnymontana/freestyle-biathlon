@@ -13,6 +13,7 @@ import { absent } from './statements/history.js'
 import { recordStrike } from './statements/holds.js'
 import { recordSnow } from './statements/record.js'
 import * as catalog from './statements/mind.js'
+import { TACTIC_NAMES } from './tactic-names.js'
 
 // What a belief can be about. #208 appends race-knowledge kinds here.
 export const BELIEF_KINDS = Object.freeze(['ice', 'powder', 'well', 'crossing', 'goodLine', 'shortcut'])
@@ -44,12 +45,16 @@ export const byKey =
   }
 
 // Records the intent the rider now holds (#201): `it` from intent() in src/rivals/intent.js, at
-// heat clock t.
+// heat clock t. A mind has nodes for the range's tactics too, which no intent may name. Such a name is a
+// fault of the caller and refused here, since the statement lets go of the old intent first. As with any
+// record that fails, its turn's is then sent again until the intent is let go (HAND_ONS in ./minds.js),
+// and with a worker a good strike in that record goes with it.
 export async function intend(engine, mind, it, t) {
-  if (!isOpen(mind)) return null
   const { tactic, target, lane, expiry, reason } = it
+  if (!TACTIC_NAMES.includes(tactic)) throw new Error(`an intent cannot name ${tactic}`)
+  if (!isOpen(mind)) return null
   const rows = await engine.call(mind.handle, catalog.intends, { tactic, target, lane, expiry, reason, t })
-  return rows && true
+  return rows?.length ? true : null
 }
 
 // The race situation and the riders in view, on the Self and its NEAR links. No race decision reads
@@ -101,7 +106,7 @@ export async function perceive(engine, mind, { situation, near, seen }, saw, t, 
   // Finish a committed observation before another can supersede its price.
   if (mind.unpriced && !(await finishChange(engine, mind))) return null
   if (situation && !(await writeTraffic(engine, mind, { situation, near }, t, progress?.stale))) return null
-  if (seen.length && (await engine.call(mind.handle, catalog.witness, { seen })) === null) return null
+  if (seen.length && !(await engine.call(mind.handle, catalog.witness, { seen }))?.length) return null
   progress?.witnessed()
   if (seen.length && !(await reactToSeen(engine, mind, seen, progress?.felt))) return null
   // The witnessing write comes first so a crash can name its Seen event.
@@ -224,8 +229,9 @@ export const hasWork = (r) =>
   !!(r.traffic || r.seen.length || r.felt.length || r.crashes.length || r.saw.length) ||
   !!(r.absent.length || r.report || r.intent || r.strikes?.length)
 
-// The observations in a record, for the count of those a turn finally drops. The intent is no
-// observation, and the traffic is superseded by the next turn's.
+// The observations in a record, for the count of what a rider learned and its graph never got. The
+// traffic is superseded by the next turn's and does not count. An intent counts too, but not here: a
+// newer one supersedes it (dropOldest and dropBacklog in ./minds.js).
 export const observations = (r) =>
   r.seen.length +
   r.felt.length +

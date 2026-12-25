@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -85,6 +85,37 @@ test('the shards number from one, and the coverage job merges the report of each
     )
   const merge = jobs.coverage.steps.find((step) => step.run).run
   assert.equal(merge.match(/coverage-\{(.*)\}/)[1], jobs['coverage-tests'].strategy.matrix.shard.join())
+})
+
+test('the required check verify always runs, and passes only when the checks and every unit shard did', () => {
+  const { needs, if: condition, steps, strategy } = jobs.verify
+  // A job that is skipped because one it needs failed would count as passed.
+  assert.equal(condition, 'always()')
+  assert.deepEqual(needs, ['checks', 'unit'])
+  assert.equal(strategy, undefined)
+  // Nothing in the jobs it reads may turn a failure into a success, and the shards wait for nothing.
+  for (const name of needs) {
+    assert.ok(!JSON.stringify(jobs[name]).includes('continue-on-error'), name)
+    assert.deepEqual([jobs[name].needs, jobs[name].if], [undefined, undefined], name)
+  }
+  assert.equal(steps.length, 1)
+  const [{ run, if: stops }] = steps
+  // The condition reads the same in JavaScript. Without a status function in it a first step still runs.
+  assert.match(stops, /^needs\.checks\.result != 'success' \|\| needs\.unit\.result != 'success'$/)
+  const stopped = new Function('needs', 'return ' + stops)
+  const results = ['success', 'failure', 'cancelled', 'skipped', '']
+  for (const checks of results)
+    for (const unit of results)
+      assert.equal(
+        stopped({ checks: { result: checks }, unit: { result: unit } }),
+        checks !== 'success' || unit !== 'success',
+        `${checks}, ${unit}`,
+      )
+  const { status, stdout } = spawnSync('bash', ['-e', '-c', run.replace(/\$\{\{.*?\}\}/g, 'failure')], {
+    encoding: 'utf8',
+  })
+  assert.equal(status, 1)
+  assert.match(stdout, /^::error::checks: failure, unit shards: failure\./)
 })
 
 test('each shard is expected to finish in half its limit on a typical runner', () => {

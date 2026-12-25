@@ -2,9 +2,18 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { dirname, extname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { parse } from 'yaml'
 import {
@@ -32,7 +41,7 @@ const plan = (changes) => ({
   rules: [2, 3],
   fps: ['unpaced', 60],
   courses: ['logan-pass', 'rising-wolf'],
-  ablate: ['map', 'repeat'],
+  ablate: ['trunks', 'repeat'],
   ...changes,
 })
 const block = (start, seeds = 100) => ({ blocks: [{ label: 'b', start, seeds }] })
@@ -496,6 +505,51 @@ test('a plan starts only from a commit of its own, and the refusal names the oth
   assert.equal(at(repo).run, true)
 })
 
+test('a number above the limit is refused in every form that Number() reads', () => {
+  const tried = (value) => () => checkPlan(plan({ flags: { first: value } }), BRANCH)
+  const large = ['1.e6', '6.e5', '1.E6', '1.0e6', '2e6', 2e6, '600001.5', '20000.5', '20001', 'Infinity']
+  // One entry of a list is a number of its own to a program that splits it.
+  const inList = ['1,1.e6', '1,Infinity', '1,.6e6', '7,600001,8']
+  // An exponent or a hexadecimal number, whatever its size.
+  const small = ['1.e-6', '1e2', '0x92']
+  for (const value of [...large, ...inList, ...small])
+    assert.throws(
+      tried(value),
+      /flags\.first cannot hold a number above 20000, an exponent or/,
+      String(value),
+    )
+  // Number() reads a sign or blanks around it too, and no value may hold any.
+  for (const value of [
+    '+600001',
+    '-600001',
+    ' 600001',
+    '600001 ',
+    '\t600001',
+    '-Infinity',
+    '1.e+6',
+    1e21,
+    -5,
+  ])
+    assert.throws(tried(value), /flags\.first must be a short plain value/, String(value))
+  // Within the limit, or no number to Number().
+  const harmless = [
+    20000,
+    '20000.0',
+    '1.600001',
+    '0b1111',
+    '0o17',
+    'infinity',
+    'NaN',
+    'e6',
+    '1e',
+    '1_000_000',
+  ]
+  for (const value of harmless) {
+    assert.ok(tried(value)(), String(value))
+    assert.ok(!(Number(value) > 20000), String(value))
+  }
+})
+
 test('a plan cannot ask for a pursuit start, which races a held-out seed', () => {
   for (const flags of [
     { start: 'pursuit' },
@@ -504,6 +558,10 @@ test('a plan cannot ask for a pursuit start, which races a held-out seed', () =>
     { 'with-pursuit': 'on' },
     { starts: 'mass,pursuit' },
     { formats: 'Pursuit' },
+    // quality.mjs --format all races every format, a pursuit among them.
+    { format: 'all' },
+    { format: 'race' },
+    { 'heat-format': 'all' },
   ])
     assert.throws(
       () => checkPlan(plan({ flags }), BRANCH),
@@ -512,6 +570,66 @@ test('a plan cannot ask for a pursuit start, which races a held-out seed', () =>
     )
   for (const flags of [{ learning: 'off' }, { starts: 'mass' }, { 'start-gap': 2 }])
     assert.ok(checkPlan(plan({ flags }), BRANCH))
+})
+
+test('a plan whose arms compare.mjs refuses starts nothing, and says what compare.mjs would', (t) => {
+  const repo = history(t)
+  repo.commit({ [PLAN]: plan(), ...COMPARE, 'scripts/relate/split.mjs': "'seed-start'" })
+  let n = 0
+  const starts = (changes) => {
+    repo.commit({ [PLAN]: plan({ id: 'exp-n' + n++, ...changes }) })
+    return at(repo).run
+  }
+  const present = { mind: 'present' }
+  const dead = ['map', 'knowledge', 'payoffs', 'what-if']
+  for (const name of dead) {
+    const why = new RegExp(`^--ablate ${name} would race the same heats twice: .* is off by default now`)
+    assert.throws(() => starts({ ablate: ['trunks', name] }), { message: why }, name)
+  }
+  assert.throws(
+    () => starts({ ablate: ['map'], flags: { candidate: 'on' } }),
+    /--ablate map .* in the candidate/,
+  )
+  assert.throws(() => starts({ split: ['map'] }), /^Error: --split map would race the same heats twice/)
+  // A block's own arms are raced in place of the plan's.
+  const later = { label: 'b', start: 51, seeds: 50, ablate: ['map'] }
+  assert.throws(() => starts({ blocks: [{ ...tuning, seeds: 50 }, later] }), /--ablate map/)
+  assert.throws(() => starts({ ablate: ['trunks', 'knows-own'] }), /trunks and knows-own .*Keep trunks/)
+  assert.throws(() => starts({ ablate: ['no-such-arm'] }), /--ablate expects distinct names from/)
+  // No mind remembers from heat to heat, whatever its arms, so learning on fails in every cell.
+  for (const flags of [{}, present, { candidate: 'on' }])
+    for (const ablate of [[], ['repeat']]) {
+      const why = /^Error: --learning on cannot race: no mind in this build keeps/
+      assert.throws(() => starts({ ablate, flags: { ...flags, learning: 'on' } }), why)
+      assert.equal(starts({ ablate, flags: { ...flags, learning: 'off' } }), true)
+    }
+  // The mind that has those parts races them, and another program's arms are its own.
+  assert.equal(starts({ ablate: dead, flags: present }), true)
+  assert.equal(starts({ ablate: ['map', 'new-arm'], script: 'split' }), true)
+})
+
+test('the job that decides needs no installed package', (t) => {
+  const repo = history(t)
+  repo.commit({ [PLAN]: plan(), ...COMPARE })
+  repo.commit({ [PLAN]: plan({ id: 'exp-two' }) })
+  const bare = mkdtempSync(join(tmpdir(), 'experiment-bare-'))
+  t.after(() => rmSync(bare, { recursive: true, force: true }))
+  const code = (path) => !path.includes('assets') && ['', '.js', '.mjs', '.json'].includes(extname(path))
+  for (const dir of ['src', 'scripts/relate'])
+    cpSync(new URL(dir, root), join(bare, dir), { recursive: true, filter: code })
+  writeFileSync(join(bare, 'package.json'), '{ "type": "module" }')
+  const gate = (cwd) =>
+    spawnSync(process.execPath, [join(bare, 'scripts/relate/experiment-plan.mjs'), '--branch', BRANCH], {
+      cwd,
+      encoding: 'utf8',
+    })
+  const go = gate(repo.clone())
+  assert.equal(go.status, 0, go.stderr)
+  assert.match(go.stdout, /^Experiment: /)
+  repo.commit({ [PLAN]: plan({ id: 'exp-three', ablate: ['map'] }) })
+  const refused = gate(repo.clone())
+  assert.equal(refused.status, 1)
+  assert.match(refused.stderr, /^Refused: --ablate map would race the same heats twice/)
 })
 
 test('every cell of the committed plan names arms that compare.mjs races', () => {

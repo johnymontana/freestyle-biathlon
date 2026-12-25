@@ -5,6 +5,9 @@ import { sampleStats } from '../../scripts/relate/measure.mjs'
 import { circuitFeelings } from '../../src/relate/feelings.js'
 import { createMind, freeMind, readTurn } from '../../src/relate/mind.js'
 import { mindView, recordTurn } from '../../src/relate/record.js'
+import { absent } from '../../src/relate/statements/history.js'
+import { recordStrike, turnAhead } from '../../src/relate/statements/holds.js'
+import { turn } from '../../src/relate/statements/mind.js'
 import { read } from '../count.js'
 import { engine, entries, lattice, lines } from '../minds.js'
 
@@ -15,12 +18,18 @@ import { engine, entries, lattice, lines } from '../minds.js'
 // 0.026 to 0.041 of a unit (2.3 to 3.3 ms), a busy one 0.145 to 0.233 (13.3 to 20.4 ms),
 // mind.recordStrike 0.024 to 0.036 (2.2 to 3.2 ms), mind.turnAhead 0.014 to 0.022 (1.2 to 2.0 ms) and
 // every other statement at most 0.022. Each limit is 2.1 to 2.8 times the slowest run, or more.
+//
+// What a statement declares (budgetMs) is for a machine with a unit of 80 ms. The four that say so here
+// may take twice that at the median. Nothing in the game reads the figure.
+const declared = ({ budgetMs }) => (2 * budgetMs) / 80
 const OTHER = 1 / 20
 const LIMITS = {
   usual: 1 / 10,
   busy: 1 / 2,
-  'mind.recordStrike': 1 / 10,
-  'mind.turnAhead': 1 / 20,
+  'mind.recordStrike': declared(recordStrike),
+  'mind.turnAhead': declared(turnAhead),
+  'mind.turn': declared(turn),
+  'mind.absent': declared(absent),
   'mind.witness': OTHER,
   'mind.cleanPass': OTHER,
   'mind.defendMate': OTHER,
@@ -32,10 +41,20 @@ const LIMITS = {
   'mind.report': OTHER,
   'mind.intends': OTHER,
 }
-
-// The median alone passes a statement that is slow on every third call. The two that a race sends most of
-// its Relate time on have a limit here too.
-const P95 = { 'mind.recordStrike': 1 / 5, 'mind.turnAhead': 1 / 5 }
+// The median passes a statement that is slow on every third call. Each limit on the 95th percentile is at
+// least twice the worst share of 45 runs alone, and over the worst of 20 beside four busy processes:
+//   mind.turnAhead      0.032 alone, 0.083 beside them (0.026 and 0.061 in 20 runs each by a second hand)
+//   mind.recordStrike   0.058, 0.101
+//   any other statement 0.024, 0.082, with a unit of 66 to 68 ms
+//   a usual record      0.057, 0.095
+//   a busy one          0.315, 0.560
+// A race gives a read up after 8 ms. With every third mind.turnAhead 14 ms longer its share was 0.20 to 0.24,
+// and 0.120 on a machine with a unit of 137 ms. 14 and 11 ms failed in every run and 8 ms in three of four.
+// 6 ms passed, at 0.097 to 0.100, so the limit does not catch a read that is only just over those 8 ms. 14 ms
+// also fail a usual record, mind.recordStrike and the statements tried of the rest, but not a busy record,
+// which took 0.44 with them. The share of a delay is smaller where the unit is longer.
+const SLOW = 1 / 10
+const P95 = { usual: 1 / 8, busy: 3 / 4, 'mind.recordStrike': 1 / 8, 'mind.turnAhead': 1 / 10 }
 
 // Each block opens a mind of its own, as a default race does, so its graph never outgrows the block.
 // It starts with 20 known strikes and ends with 40. Riders on Rising Wolf ended six heats with 0 to 7.
@@ -82,7 +101,7 @@ const usual = (i, [a, b]) => ({
   ],
 })
 // All that one turn can bring at once.
-const busy = (i, [a, b, ...free]) => ({
+const busy = (i, [a, b, ...free], gone) => ({
   ...usual(i, [a, b]),
   strikes: [strike(OLD + i, i % 2 ? 'crashed' : 'saw')],
   seen: [
@@ -92,6 +111,7 @@ const busy = (i, [a, b, ...free]) => ({
     { seq: 10 * i + 3, kind: 'fall', rider: me, other: null, d: i, t: 100 + i },
   ],
   crashes: [{ ...free[i], t: 100 + i, event: 10 * i + 3 }],
+  absent: [gone[i]],
   report: {
     key: 'timing|draft|' + ana,
     context: 'timing',
@@ -124,6 +144,7 @@ test('a turn’s record and the read of known trunks take under their shares of 
       const cells = lattice.cells
         .filter((c) => !held.has(c.key))
         .map(({ key, station, lane }) => ({ kind: 'ice', spot: key, station, lane }))
+      const believed = cells.slice(100, 130)
       const send = async (name, record) => {
         const message = structuredClone({ mind: mindView(mind), records: [record] })
         const start = performance.now()
@@ -139,11 +160,11 @@ test('a turn’s record and the read of known trunks take under their shares of 
       await send(null, {
         ...blank(50),
         strikes: Array.from({ length: OLD }, (_, n) => strike(n, n % 3 ? 'saw' : 'crashed')),
-        saw: cells.slice(100, 130).map((c) => ({ ...c, conf: 0.6 })),
+        saw: believed.map((c) => ({ ...c, conf: 0.6 })),
       })
       for (let i = 0; i < TURNS; i++) await send('usual', usual(i, cells))
       for (let i = 0; i < TURNS; i++) {
-        const done = await send('busy', busy(i, cells))
+        const done = await send('busy', busy(i, cells, believed))
         assert.equal(done.strikes.length, 1)
         // The 200 m ahead of a rider, with eight known trunks in them.
         const ms = []
@@ -151,7 +172,9 @@ test('a turn’s record and the read of known trunks take under their shares of 
         const near = [ana, ben, mate].map((id) => ({ id }))
         const { trunks } = await readTurn(timed, mind, 40, near, { d: 400, to: 600, line: -1 })
         assert.equal(trunks.length, 8)
-        if (block >= 0) add('mind.turnAhead', ms[0])
+        // And the read of a rider with none ahead.
+        await readTurn(timed, mind, 40, near)
+        if (block >= 0) (add('mind.turnAhead', ms[0]), add('mind.turn', ms[1]))
       }
     } finally {
       await freeMind(engine, mind)
@@ -170,7 +193,8 @@ test('a turn’s record and the read of known trunks take under their shares of 
     )
     if (share >= LIMITS[name]) missed.push(text + ', limit ' + LIMITS[name])
     const slow = p95 / unit
-    if (slow >= P95[name]) missed.push(`${name}: p95 ${slow.toFixed(4)} of a unit, limit ${P95[name]}`)
+    const most = P95[name] ?? SLOW
+    if (slow >= most) missed.push(`${name}: p95 ${slow.toFixed(4)} of a unit, limit ${most.toFixed(4)}`)
   }
   assert.deepEqual(missed, [])
 })

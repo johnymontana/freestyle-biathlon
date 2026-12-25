@@ -12,6 +12,7 @@
 import { spawn } from 'node:child_process'
 import { cpus } from 'node:os'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { guardSeed } from './relate/held-out.mjs'
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { chromium } from 'playwright'
@@ -55,6 +56,7 @@ if (values.gate)
     gpu: 'software',
     extra: '',
   })
+guardSeed(values.seed, 'the frame bench')
 if (values.update && !values.gate) throw new Error('--update rewrites the gate baseline: use it with --gate')
 if (values.from && !values.gate) throw new Error('--from reads gate reports: use it with --gate')
 const baselineUrl = new URL('frame-baseline.json', import.meta.url)

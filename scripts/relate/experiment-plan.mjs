@@ -7,18 +7,35 @@
 //   node scripts/relate/experiment-plan.mjs --check
 //     fails unless report.json and baseline.json hold exactly the seeds of the cell in CELL.
 // An experiment explores, and marks.mjs gives no verdict on one: use measure-plan.mjs for that. New
-// arms and flags are allowed, as measuring them is the point, so they are checked as plain tokens.
+// arms and flags are allowed, as measuring them is the point, so they are checked as plain tokens. The
+// arms of compare.mjs must also be ones that the branch's own comparison-plan.mjs races.
 // The plan is untrusted input and never supplies an argument itself.
 // The seed limit binds the plan, not the branch's code. A plan can't hand a program a held-out seed in
 // any form that Number() reads, and --check rejects results that name other seeds. But a branch runs the
 // code it commits, and code with a seed written in it could race that seed and report others. Only
 // reading the code finds that.
-// This file needs no installed packages, so the job that decides installs nothing.
+// This file runs without installed packages, so the job that decides installs nothing.
 import { execFileSync } from 'node:child_process'
 import { appendFileSync, readFileSync } from 'node:fs'
+import * as module from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { lines } from '../../src/geo.js'
+
+// comparison-plan.mjs reads what the arms switch from the game's own modules, one of which imports three
+// and uses it only to draw. An empty module takes the place of a package that is not installed.
+const absent = module.registerHooks?.({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context)
+    } catch (error) {
+      if (error.code !== 'ERR_MODULE_NOT_FOUND' || /^[./]|^\w+:/.test(specifier)) throw error
+      return { url: 'data:text/javascript,', format: 'module', shortCircuit: true }
+    }
+  },
+})
+const { columnMind, comparisonArms, splitArms } = await import('./comparison-plan.mjs')
+absent?.deregister()
 
 export const PLAN = 'scripts/relate/experiment-plan.json'
 // The committed example. Putting it back after an experiment must not start one.
@@ -48,7 +65,7 @@ const RESERVED = [
 ]
 
 // heat-runner.mjs builds a pursuit start from an earlier heat on the seed plus 100000, a held-out seed.
-// The plan's flags cannot ask for one. A script that asks by itself is not found here, only by reading it.
+// quality.mjs races one for --format all. The plan's flags cannot ask for one. A script that asks by itself is not found here, only by reading it.
 const PURSUIT = 'a pursuit start, which first races a heat on the seed plus 100000, a held-out seed'
 
 const need = (ok, message) => {
@@ -60,12 +77,16 @@ const isValue = (v) =>
   ['string', 'number'].includes(typeof v) && /^[A-Za-z0-9][A-Za-z0-9.,_-]{0,79}$/.test(String(v))
 // A flag or arm of a new program could be read as a seed. No held-out seed is this small, and settings
 // rarely need more. Decimals are not whole numbers, so 0.123456 is fine. Exponents and hexadecimal are
-// refused whatever their size. Octal and binary digits read as a decimal number larger than their value.
+// refused whatever their size, also with a bare point (1.e6). Octal and binary digits read as a decimal number
+// larger than their value. Whatever else Number() reads as more, Infinity for one, is refused by its value.
 const LARGEST = 20000
 const holdsSeed = (v) =>
-  /\de[+-]?\d|0x[\da-f]/i.test(v) ||
+  /\d\.?e[+-]?\d|0x[\da-f]/i.test(v) ||
+  String(v)
+    .split(',')
+    .some((n) => Number(n) > LARGEST) ||
   (String(v).match(/(?<!\d|\d\.)\d+/g) ?? []).some((n) => Number(n) > LARGEST)
-const SEEDLIKE = `a whole number above ${LARGEST}, an exponent or a hexadecimal number`
+const SEEDLIKE = `a number above ${LARGEST}, an exponent or a hexadecimal number`
 const isCount = (n) => Number.isInteger(n) && n >= 1 && n <= SEEDS
 const only = (value, keys, where) => {
   need(isObject(value), where + ' must be an object')
@@ -103,7 +124,7 @@ function checkRace(plan, branch) {
     need(isValue(value), `flags.${name} must be a short plain value`)
     need(![name, value].some(holdsSeed), `flags.${name} cannot hold ${SEEDLIKE}`)
     need(
-      name !== 'start' && ![name, value].some((v) => /pursuit/i.test(v)),
+      name !== 'start' && !/format/i.test(name) && ![name, value].some((v) => /pursuit/i.test(v)),
       `flags.${name} could ask for ${PURSUIT}`,
     )
   }
@@ -183,6 +204,17 @@ export function planCells(plan) {
   ]
 }
 
+// Throws what compare.mjs would throw at the arms of a race cell, which costs a runner for each cell once
+// the plan has started. Another program's arms are its own.
+export function checkRacedArms({ script, args }) {
+  if (script !== 'compare') return
+  const given = Object.fromEntries(args.flatMap((arg, i) => (i % 2 ? [] : [[arg.slice(2), args[i + 1]]])))
+  const values = { map: 'on', learning: 'off', ...given }
+  values.mind = columnMind(values)
+  comparisonArms(values)
+  splitArms(values)
+}
+
 const parse = (text) => {
   try {
     return JSON.parse(text)
@@ -216,6 +248,7 @@ export function decide({ EVENT, BRANCH, HEAD }, repo) {
     need(source !== null, path + ' is not in this commit as an ordinary file')
     // Finds a script written without these arguments in mind. Whether it obeys them, --check tells.
     need(source.includes('seed-start'), path + ' does not take --seed-start')
+    planCells(plan).forEach(checkRacedArms)
   }
   if (old === null) return no('the last commit adds the plan file. Change its id in a later commit to start')
   if (plan.id === before?.id) return no(`the plan changed but kept its id, ${plan.id}`)

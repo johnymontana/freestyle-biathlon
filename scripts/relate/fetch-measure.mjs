@@ -16,8 +16,8 @@ import { planCells as experimentCells } from './experiment-plan.mjs'
 import { planCells } from './measure-plan.mjs'
 
 const REPO = 'johnymontana/freestyle-biathlon'
-// Runs from before the plan file have no id in front.
-const CELL = /^(?:([A-Za-z0-9][A-Za-z0-9-]*)-)?r[23]-(?:unpaced|60|30)-[1-9]\d*-(?:on|off)$/
+// Runs from before the plan file have no id in front, and older plans raced all courses in one cell.
+const CELL = /^(?:([A-Za-z0-9][A-Za-z0-9-]*)-)?r[23]-(?:unpaced|60|30)-(?:[a-z-]+-)?[1-9]\d*-(?:on|off)$/
 // An experiment's plan holds its one learning setting, so its cells leave that out.
 const EXPERIMENT = /^(exp-[a-z0-9-]+)-(?:r[23]-(?:unpaced|60|30)-[1-9]\d*|frames-[146])$/
 

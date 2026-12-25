@@ -242,6 +242,13 @@ function cell(dir, name, start, change = () => {}) {
   }))
   const saved = {
     report: {
+      ...{ key: 'k'.repeat(64), code: 'c'.repeat(64), control: 'v3' },
+      switches: {
+        mind: { routes: true },
+        arms: { map: { routes: false } },
+        splitChanges: { map: { routes: false } },
+      },
+      seeds: rows.map((row) => row.seed),
       settings: { rules: '3', fps: '30', courses: 'logan-pass', seeds: '3', ablate: 'map', split: 'map' },
       report: [{ course: 'logan-pass' }],
     },
@@ -249,6 +256,9 @@ function cell(dir, name, start, change = () => {}) {
     measure: { commit: 'a'.repeat(40), plan: { id: 'demo' } },
   }
   change(saved)
+  // compare.mjs writes these into both files of a run. A cell that sets one in the baseline keeps it.
+  const { key, code, control, switches, settings } = saved.report
+  saved.baseline = { key, code, control, switches, settings, ...saved.baseline }
   mkdirSync(join(dir, name))
   for (const [file, data] of Object.entries(saved))
     writeFileSync(join(dir, name, file + '.json'), JSON.stringify(data))
@@ -344,4 +354,114 @@ test('effects.mjs refuses results that do not belong together', (t) => {
   refuse(/different commit/, [1], [4, ({ measure }) => (measure.commit = 'b'.repeat(40))])
   refuse(/different settings/, [1], [4, ({ report }) => (report.settings.senses = 'off')])
   refuse(/lacks map on logan-pass, seed 1/, [1, ({ baseline }) => delete baseline.baseline[0][0].map])
+  // Settings, code, controls and minds, each named with what differs. The commit is unknown to a local run.
+  refuse(
+    /c0 and .*c1 have a different settings: senses "on" and "off"/,
+    [1, ({ report }) => (report.settings.senses = 'on')],
+    [4, ({ report }) => (report.settings.senses = 'off')],
+  )
+  const local = (change) => (saved) => {
+    saved.measure = {}
+    change?.(saved.report)
+  }
+  refuse(
+    /c0 and .*c1 have a different code: "c+" and "other"/,
+    [1, local()],
+    [4, local((r) => (r.code = 'other'))],
+  )
+  refuse(
+    /c1 have a different control under rules 3: "v3" and "v2"/,
+    [1],
+    [4, ({ report }) => (report.control = 'v2')],
+  )
+  refuse(
+    /c1 have a different mind: routes true and false/,
+    [1],
+    [4, ({ report }) => (report.switches.mind.routes = false)],
+  )
+  refuse(
+    /c1 have a different arms map: routes false and true/,
+    [1],
+    [4, ({ report }) => (report.switches.arms.map.routes = true)],
+  )
+  refuse(
+    /c1 have a different splitChanges map: routes false and true/,
+    [1],
+    [4, ({ report }) => (report.switches.splitChanges.map.routes = true)],
+  )
+})
+
+test('effects.mjs pools rules 2 with 3 and blocks with other arms, each with its own control', (t) => {
+  const dir = folder(t)
+  cell(dir, 'a', 1)
+  cell(dir, 'b', 1, ({ report }) => {
+    report.settings.rules = '2'
+    report.control = 'v2'
+  })
+  cell(dir, 'c', 4, ({ report, baseline }) => {
+    report.settings.ablate = 'trunks'
+    delete report.settings.split
+    report.switches.arms = { trunks: { knows: 'none' } }
+    for (const row of baseline.baseline[0]) row.trunks = row.map
+  })
+  assert.deepEqual(
+    readEffects(dir).effects.map((e) => [e.feature, e.rules]),
+    [
+      ['map', '2'],
+      ['map', '3'],
+      ['trunks', '3'],
+    ],
+  )
+})
+
+test('effects.mjs refuses a report beside the baseline of another run', (t) => {
+  const refuse = (message, change) => {
+    const dir = folder(t)
+    cell(dir, 'c0', 1, change)
+    assert.throws(() => readEffects(dir), message)
+  }
+  const other = {
+    settings: { rules: '2', fps: 'unpaced', courses: 'logan-pass', seeds: '3', ablate: 'map', split: 'map' },
+    control: 'v2',
+    code: 'other',
+    key: 'other',
+    switches: { mind: { routes: false } },
+  }
+  const said = {
+    settings: /settings: rules "3" and "2", fps "30" and "unpaced"$/,
+    control: /control: "v3" and "v2"$/,
+    code: /code: "c+" and "other"$/,
+    key: /key: "k+" and "other"$/,
+    switches: /switches: mind routes true and false, arms .* and undefined/,
+  }
+  for (const [key, value] of Object.entries(other)) {
+    const change = ({ baseline }) => (baseline[key] = value)
+    refuse(
+      new RegExp(
+        `report\\.json and baseline\\.json of .*c0 are not of one run, with a different ${said[key].source}`,
+      ),
+      change,
+    )
+  }
+  refuse(/c0 reports other seeds than it saved for logan-pass/, ({ report }) => (report.seeds = [1, 2, 4]))
+  // As saved before compare.mjs wrote them down: nothing shows whether the two belong together.
+  refuse(/c0\/baseline\.json does not say its control, code, so nothing shows/, ({ baseline }) =>
+    Object.assign(baseline, { control: undefined, code: undefined }),
+  )
+  refuse(/c0\/report\.json does not say its key, so/, ({ report }) => delete report.key)
+})
+
+test('effects.mjs says that the placebo of the built mind measures no noise, and of no other mind', (t) => {
+  const said = (settings) => {
+    const dir = folder(t)
+    cell(dir, 'one', 1, ({ report, baseline }) => {
+      Object.assign(report.settings, { ablate: 'placebo', split: undefined, ...settings })
+      for (const row of baseline.baseline[0]) row.placebo = row.map
+    })
+    return render(readEffects(dir))
+  }
+  const why = /every difference is chance\. This arm is no measure of noise on the built mind/
+  assert.match(said({ mind: 'built', candidate: 'off' }), why)
+  for (const settings of [{ mind: 'present', candidate: 'off' }, { candidate: 'on' }])
+    assert.doesNotMatch(said(settings), /no measure of noise/)
 })

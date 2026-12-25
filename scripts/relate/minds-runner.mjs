@@ -6,6 +6,7 @@ import { FRAME_BUDGET_MS, FRAME_CALL_MS } from '../../src/relate/scheduler.js'
 import { Heat } from '../../src/heat.js'
 import { courseLattice } from '../../src/relate/lattice.js'
 import { isWasmTrap, loadEngine } from './engine.mjs'
+import { guardSeed } from './held-out.mjs'
 import { LIMIT, heatRecord, heatSetup } from './heat-runner.mjs'
 import { qualityObserver } from './race-quality.mjs'
 
@@ -64,7 +65,7 @@ export async function runMindHeat(
     world = null,
     event,
     lines,
-    lattice = courseLattice(course),
+    lattice,
     // The mind. What is not named here is openMinds' own default, so it is the mind the game races.
     rate,
     map,
@@ -92,6 +93,8 @@ export async function runMindHeat(
     onDone,
   },
 ) {
+  guardSeed(seed, 'runMindHeat')
+  lattice ??= courseLattice(course)
   const paced = fps !== 'unpaced'
   const ticksPerDraw = fps === '30' ? 2 : 1
   const heat = new Heat(course, entries, { seed, rules, start, penalties, format })

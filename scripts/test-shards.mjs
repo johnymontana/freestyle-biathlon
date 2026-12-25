@@ -1,5 +1,5 @@
-// Shares the Node test files out among CI's runners: `node scripts/test-shards.mjs coverage 3/10`
-// prints the files of the third of ten. Every file goes to exactly one runner, the longest first
+// Shares the Node test files out among CI's runners: `node scripts/test-shards.mjs coverage 3/12`
+// prints the files of the third of twelve. Every file goes to exactly one runner, the longest first
 // and each to the runner with the least to do so far, so a new file needs no entry here.
 // tests/test-shards.test.js runs the workflow's own steps to check that.
 import { readdirSync } from 'node:fs'
@@ -9,15 +9,17 @@ import { pathToFileURL } from 'node:url'
 // 10 s. From the logs of six CI runs of 22 and 23 December 2026. A slow runner takes half as long
 // again, or more. When CI warns that a shard passed half its limit, time the new or grown file and
 // set it here.
-// The times of experiment-plan, holds, intent, marks, measure-plan, mind-holds, mind-record,
-// perceive and timing/shortcut are from CI run 51356130572. Coverage logs give no time per file, so the
-// coverage times of the first eight are estimates: 1.15 times plain for those that race
-// minds, and 2.2 times, as quality-gate, for the three that test a tool (experiment-plan, marks and
-// measure-plan). Replace them when they can be measured. The runner of marks, measure-plan and
-// timing/shortcut was slow, so their times are those of the log divided by 0.72. minds-equal was timed
+// The times of holds, intent, mind-holds, perceive and timing/shortcut are from CI run 51356130572.
+// Coverage logs give no time per file, so the coverage times of the first four are estimates: 1.15 times
+// plain. Replace them when they can be measured. The runner of
+// timing/shortcut was slow, so its time is that of the log divided by 0.72. minds-equal was timed
 // alone on a machine with four cores, all of which it uses, and its coverage time is an estimate too.
-// mind-trees, compare-arms, compare-control, learn, learning-mark, record-abort and timing/record were timed
-// alone on such machines, with coverage estimated in the same way. mind-trees took 113 to 178 s on three of them.
+// mind-trees, compare-arms, compare-control, learn, record-abort and timing/record were timed alone on such
+// machines, with coverage estimated in the same way. mind-trees took 113 to 178 s on three of them,
+// before it grew by about 15 s.
+// compare-failure, compare-heats, experiment-plan, first-block, graph-view, learning-mark, marks, marks-real,
+// measure-plan, mind-record and paired-check were timed so both ways. compare-heats uses all four cores: on
+// two it took 158 s, not 91.
 export const SECONDS = {
   'autopilot.test.js': [6, 28],
   'calls.test.js': [3, 15],
@@ -25,11 +27,14 @@ export const SECONDS = {
   'carto-relief.test.js': [4, 12],
   'compare-arms.test.js': [20, 23],
   'compare-control.test.js': [10, 12],
+  'compare-failure.test.js': [22, 25],
+  'compare-heats.test.js': [100, 130],
   'course-graph.test.js': [11, 12],
   'course-lint.test.js': [9, 16],
   'distribution.test.js': [15, 2],
-  'experiment-plan.test.js': [5, 11],
+  'experiment-plan.test.js': [7, 8],
   'feelings.test.js': [2, 12],
+  'first-block.test.js': [8, 12],
   'flight-audio.test.js': [3, 16],
   'flight-motion.test.js': [4, 16],
   'flight-mountain.test.js': [4, 13],
@@ -39,6 +44,7 @@ export const SECONDS = {
   'flight-zones.test.js': [7, 30],
   'follow.test.js': [6, 22],
   'golden-heats.test.js': [25, 77],
+  'graph-view.test.js': [7, 9],
   'heat-capture.test.js': [5, 8],
   'heat-graph.test.js': [11, 14],
   'heat.test.js': [26, 56],
@@ -46,20 +52,22 @@ export const SECONDS = {
   'holds.test.js': [33, 38],
   'intent.test.js': [39, 45],
   'learn.test.js': [5, 6],
-  'learning-mark.test.js': [20, 23],
+  'learning-mark.test.js': [18, 26],
   'map-cache.test.js': [46, 267],
   'map-golden.test.js': [3, 15],
-  'marks.test.js': [8, 18],
-  'measure-plan.test.js': [12, 26],
+  'marks.test.js': [44, 53],
+  'marks-real.test.js': [18, 23],
+  'measure-plan.test.js': [36, 37],
   'mind-history.test.js': [7, 8],
   'mind-holds.test.js': [12, 14],
   'mind-loop.test.js': [57, 74],
-  'mind-record.test.js': [55, 63],
-  'mind-trees.test.js': [165, 190],
+  'mind-record.test.js': [90, 105],
+  'mind-trees.test.js': [180, 207],
   'mind-turn.test.js': [6, 9],
   'mind.test.js': [16, 16],
   'minds-equal.test.js': [105, 135],
   'packs.test.js': [12, 6],
+  'paired-check.test.js': [8, 13],
   'payoff-choice.test.js': [13, 15],
   'perceive.test.js': [8, 9],
   'poses.test.js': [36, 84],

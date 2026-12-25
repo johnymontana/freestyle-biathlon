@@ -47,7 +47,9 @@ const BACKLOG = 3
 // record of its rider out until it is let go: for 15 turns after its own, three seconds or more. An
 // intent goes sooner if the next record has a newer one. What else those turns saw is dropped as from any
 // record. A worker does not say which part of a record failed, so a good strike or intent of the same turn
-// is let go with it. One from a later turn is not.
+// is let go with a bad one. On the page each part is written alone, strikes first, so there a bad strike
+// still takes a good intent with it, and a bad intent takes no strike. A strike or intent from a later
+// turn is kept.
 export const HAND_ONS = 12
 
 // How a rider comes to know a tree on the piste that was struck, each level knowing at least what the
@@ -427,6 +429,8 @@ export async function openMinds(
     // turns counts those started. Each finished one is in exactly one of four counts, taken as it
     // finishes: its record was committed whole, failed (also when a look at the snow threw before
     // there was a record), was empty for want of anything new, or its decision read failed (unread).
+    // dropped counts, over all riders, what a record held that will never be in the graph: each
+    // observation, and an intent unless a newer one replaced it.
     turns: 0,
     finished: 0,
     records: { committed: 0, failed: 0, empty: 0, unread: 0, reasons: {}, dropped: 0 },
@@ -605,8 +609,10 @@ export async function openMinds(
     stats.records.dropped += intents.length
   }
 
-  // Once the field is closed no later turn is left to write what a failed one kept.
+  // Once the field is closed no later turn is left to write what a failed one kept. Of the intents that
+  // wait only the newest is lost: it would have replaced the others.
   function dropBacklog(state) {
+    if (state.backlog.some((e) => e.record.intent)) stats.records.dropped++
     for (const { record } of state.backlog) stats.records.dropped += observations(record)
     state.backlog = []
   }
