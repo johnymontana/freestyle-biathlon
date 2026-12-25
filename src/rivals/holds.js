@@ -112,12 +112,13 @@ function treesBy({ course, d, line }, trunk) {
   return out
 }
 
-// The way round `trunk` on one side, as { at, by, wait }: the offset to aim at and the distance to be
-// there by. A tree of `trees` that this way would pass too near joins the trunk as one obstacle, to be
-// passed on the same side: the aim moves outside it, and is due where the first tree of them stands.
+// The way round `trunk` on one side, as { at, by, wait, beside }: the offset to aim at and the distance
+// to be there by. A tree of `trees` that this way would pass too near joins the trunk as one obstacle, to
+// be passed on the same side: the aim moves outside it, and is due where the first tree of them stands.
+// beside: the trees that joined.
 // wait: the rider is on the other side of one and too late to get across in front of it.
 function wayRound(trunk, side, trees, { d, x, v }, { ahead, speed }) {
-  const way = { at: trunk.x + side * HOLDS.aim, by: trunk.d, wait: false }
+  const way = { at: trunk.x + side * HOLDS.aim, by: trunk.d, wait: false, beside: [] }
   const near = (t) => {
     const reach = Math.max(NEAREST_AIM, Math.min(ahead, way.by - d))
     return Math.abs(x + (way.at - x) * Math.min(1, (t.d - d) / reach) - t.x) < HOLDS.clear
@@ -125,6 +126,7 @@ function wayRound(trunk, side, trees, { d, x, v }, { ahead, speed }) {
   const others = [...trees]
   for (let i = others.findIndex(near); i >= 0; i = others.findIndex(near)) {
     const [t] = others.splice(i, 1)
+    way.beside.push(t)
     // Where its skis are taking it. Once it is in front of the trunk it goes through with the crossing:
     // to give up there is to hit it.
     const over = side * (t.x - x - v * ANSWER)
@@ -137,8 +139,9 @@ function wayRound(trunk, side, trees, { d, x, v }, { ahead, speed }) {
 
 // The steer the holds ask for in place of `own`, or null where they leave the rider alone.
 // gain, damping and margin are those of the rider's follower. kept: the side the rider took round its last
-// trunk, { d, x, side }, which this writes. Pass the same object all heat, empty at the start: a rider
-// that has begun to go round a trunk goes on round it on that side, whatever its own steer asks since.
+// trunk and the trees that joined it, { d, x, side, beside }, which this writes. Pass the same object all
+// heat, empty at the start: a rider that has begun to go round a trunk goes on round it on that side, and
+// round the trees that joined it, whatever its own steer asks since.
 export function heldSteer(race, own, holds, { gain, damping, margin }, kept = {}) {
   // In a range's run-in Race steers the rider into its lane, and a rider down cannot steer.
   if (race.phase !== 'ski' || race.down || race.runIn) return null
@@ -154,17 +157,21 @@ export function heldSteer(race, own, holds, { gain, damping, margin }, kept = {}
   const want = race.air ? x : x + (((own * CUT[snow] + damping * v) / (gain + damping)) * ahead) / speed
 
   const isKept = (h) => kept.d === h.d && kept.x === h.x
+  // How far to the right of a tree the rider's own steer takes it by.
+  const off = (t) => x + (want - x) * Math.min(1, Math.max(0, t.d - d) / ahead) - t.x
+  // Whether its own steer leads into a tree it is going round along with the trunk.
+  const intoBeside = () => kept.beside?.some((t) => t.d > d && Math.abs(off(t)) < HOLDS.clear)
   // The next trunk the rider would pass too near. One just passed counts only when none is ahead.
   let trunk = null
   let nearest = Infinity
   for (const h of here) {
     if (h.kind !== 'avoid' || h.d - d > HOLDS.before) continue
-    const gap = Math.max(0, h.d - d)
-    const order = h.d < d ? HOLDS.before + d - h.d : gap
-    const off = x + (want - x) * Math.min(1, gap / ahead) - h.x
-    // Its own steer leaves the rider clear of a trunk it is going round only on the side it took.
-    const clear = h.d > d && isKept(h) ? kept.side * off : Math.abs(off)
-    if (clear >= HOLDS.clear || order >= nearest) continue
+    const order = h.d < d ? HOLDS.before + d - h.d : h.d - d
+    if (order >= nearest) continue
+    // Its own steer leaves the rider clear of a trunk it is going round only on the side it took, and
+    // only when it is clear of the trees that joined the trunk as well.
+    const clear = h.d > d && isKept(h) ? kept.side * off(h) : Math.abs(off(h))
+    if (clear >= HOLDS.clear && !(isKept(h) && intoBeside())) continue
     trunk = h
     nearest = order
   }
@@ -183,7 +190,7 @@ export function heldSteer(race, own, holds, { gain, damping, margin }, kept = {}
     if (cost(way.at) === 99) way = cheaper(round(-1, []), round(1, []))
     // Too late to get across, it keeps to its own steer until it is past that tree.
     if (way.wait) return null
-    Object.assign(kept, { d: trunk.d, x: trunk.x, side: way.at < trunk.x ? -1 : 1 })
+    Object.assign(kept, { d: trunk.d, x: trunk.x, side: way.at < trunk.x ? -1 : 1, beside: way.beside })
     return pursue(way.at, Math.min(ahead, way.by - d))
   }
 

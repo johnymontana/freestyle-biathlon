@@ -250,6 +250,14 @@ test('a tree the way round would pass too near is passed on the same side', () =
   assert.ok(ask(right, { d: 122, x: 2.6 }) > ask(right))
   // Just past the trunk counts too, to HOLDS.past.
   assert.ok(ask(held, { d: 135, x: 2.6 }) < 0)
+  // Of several that join, the aim lies outside the outermost and not outside the last one that joined.
+  const three = [
+    { d: 112, x: 2.1 },
+    { d: 134, x: 2.6 },
+    { d: 135, x: 4.6 },
+  ]
+  for (const off of rideBy(three, [trunk(three[1])], { want: 2.3, speed: 40 }).clear)
+    assert.ok(off > 1.5, `round three: by ${off} m`)
   // In a fork the trees are measured from its middle.
   const fork = { i: 0, offset: (d) => 20 + d / 10 }
   const inFork = (...trees) =>
@@ -292,6 +300,42 @@ test('a rider that has begun to go round a trunk stays on that side of it', () =
   assert.equal(ask(held, { x: 3, d: 131 }, { ...kept }), null)
 })
 
+test('a side taken or named is left when a tree beside the trunk turns it past the edge', () => {
+  // Right of the trunk a tree leaves no way inside the edge. Left of it there is one, wide of another.
+  const trees = [
+    { d: 122, x: 3.5 },
+    { d: 125, x: 7.5 },
+  ]
+  const at = { x: 6.5, course: among(...trees) }
+  const ask = (side, keep) => heldSteer(race(at), 0, [trunk({ x: 5.5, side })], follower, keep)
+  const left = ask(-1)
+  assert.ok(left < roundAlone(race(at), 0, trunk({ x: 5.5, side: -1 })))
+  assert.equal(ask(1), left)
+  assert.equal(ask(undefined, { d: 130, x: 5.5, side: 1 }), left)
+})
+
+test('a rider goes on round the trees beside a trunk when its own steer is clear of the trunk alone', () => {
+  // Its way round the held tree lies outside the other one. Halfway there its own steer, which makes for
+  // the gap between them, is clear of the held tree and leads into the other.
+  const trees = [
+    { d: 126, x: -1.8 },
+    { d: 129, x: -4.8 },
+  ]
+  const held = [trunk(trees[1])]
+  assert.ok(rideBy(trees, [], { want: -3.2, speed: 40 }).clear[0] > 1.3)
+  for (const off of rideBy(trees, held, { want: -3.2, speed: 40 }).clear) assert.ok(off > 1.7, `by ${off} m`)
+  const kept = { d: 129, x: -4.8, side: 1, beside: [trees[0]] }
+  const ask = (over, keep) =>
+    heldSteer(race({ d: 115, course: among(...trees), ...over }), 0, held, follower, { ...keep })
+  assert.ok(ask({ x: -1.5 }, kept) > 0)
+  // Clear of both it is let go, and so is one that goes round the held tree alone.
+  assert.equal(ask({ x: 0 }, kept), null)
+  assert.equal(ask({ x: -1.5 }, { ...kept, beside: [] }), null)
+  // A tree it has passed does not hold it, nor do those beside another trunk.
+  assert.equal(ask({ x: -1.5, d: 127 }, kept), null)
+  assert.equal(ask({ x: -1.5 }, { ...kept, d: 90 }), null)
+})
+
 test('two held trunks close together are gone round one after the other, each clear of both', () => {
   // The two on Rising Wolf, fifteen metres apart.
   const pair = [
@@ -313,11 +357,21 @@ test('a rider too late to get across in front of a tree keeps to its own way unt
   const ask = (d, x = 9, v = 0) => heldSteer(race({ d, x, v, course: among(...inLine) }), 0, held, follower)
   assert.ok(ask(113) < 0)
   assert.equal(ask(129), null)
+  // At 25 m/s it needs the last sixteen metres.
+  assert.ok(ask(117) < 0)
+  assert.equal(ask(119), null)
   assert.ok(ask(134.1) < 0)
   // Already on the inner side it has nothing to get across.
   assert.ok(ask(129, 7) !== null)
   // Nor does it give up halfway, in front of the tree.
   assert.ok(ask(129, 8.3, -4) < 0)
+  // A side on which it need not wait comes first, also when it is the longer one.
+  for (const [want, ...trees] of [
+    [-5, { d: 113, x: -4.3 }, { d: 128, x: -6.4 }],
+    [1.8, { d: 111, x: 0.9 }, { d: 117, x: 3 }],
+  ])
+    for (const off of rideBy(trees, [trunk(trees[1])], { want }).clear)
+      assert.ok(off > 1.5, `making for ${want}: by ${off} m`)
   // Wherever it is told, at any speed of a race.
   for (const speed of [10, 25, 45])
     for (let d = 112; d < 134; d += 2) {
