@@ -1,0 +1,11 @@
+{
+  "id": "p1-smoke-2",
+  "purpose": "Proves the changed gate and comparison cells without feature arms, end to end. Judges nothing.",
+  "blocks": [{ "label": "tuning", "start": 1 }],
+  "seeds": 3,
+  "rules": [2, 3],
+  "fps": ["unpaced", 30],
+  "courses": ["logan-pass"],
+  "ablate": [],
+  "flags": { "learning": "off" }
+}

@@ -4,7 +4,7 @@ import { raceDebug } from '../src/relate/debug.js'
 import { unchangedGraph } from '../src/relate/graph-reads.js'
 import { graphColor, graphLayout } from '../src/relate/graph-view.js'
 
-test('gate tips refresh during the countdown, then at Go, and wait until the finish', async (t) => {
+async function graphFixture(t) {
   const element = () => ({
     style: {},
     dataset: {},
@@ -32,6 +32,7 @@ test('gate tips refresh during the countdown, then at Go, and wait until the fin
   let elapsed = 0
   let panels = 0
   const reads = []
+  const field = { minds: () => [{ id: early.id, mind: { handle: 3 } }], paddock: { handle: 4 } }
   const view = await raceDebug({
     graphs: true,
     run: { heat, session: { handle: 2 } },
@@ -47,7 +48,7 @@ test('gate tips refresh during the countdown, then at Go, and wait until the fin
       return { handle: 1 }
     },
     world: { race: {} },
-    field: { minds: () => [{ id: early.id, mind: { handle: 3 } }], paddock: { handle: 4 } },
+    field,
     signal: { aborted: false },
   })
   t.after(view.dispose)
@@ -59,12 +60,71 @@ test('gate tips refresh during the countdown, then at Go, and wait until the fin
     view.frame()
     await new Promise(setImmediate)
   }
+  function turn() {
+    const { promise, resolve } = Promise.withResolvers()
+    let waiters = 0
+    field.busy = true
+    field.settle = () => {
+      waiters++
+      return promise
+    }
+    return async (spent = 0) => {
+      assert.equal(waiters, 1)
+      elapsed += spent
+      field.busy = false
+      resolve()
+      await new Promise(setImmediate)
+    }
+  }
+  return { view, reads, frame, turn, panels: () => panels }
+}
+
+test('live graph reads wait for a rider and count the last response against the frame budget', async (t) => {
+  const { frame, reads, turn } = await graphFixture(t)
+  const finish = turn()
+  await frame(1, 2)
+  await frame(1.25, 0.75)
+  assert.deepEqual(reads, [])
+  await finish(1)
+  assert.deepEqual(reads, ['graph.heat'])
+  await frame(1.375)
+  assert.equal(reads.length, 1) // The 4 Hz cap starts when the read ran.
+
+  const next = turn()
+  await frame(1.5, 1)
+  await next(1)
+  assert.equal(reads.length, 1) // Exactly 2 ms spent.
+  await frame(1.5)
+  assert.deepEqual(reads, ['graph.heat', 'graph.world'])
+})
+
+test('a waiting graph read stays off when hidden, in replay or disposed', async (t) => {
+  const { view, frame, reads, turn } = await graphFixture(t)
+  const hidden = turn()
+  await frame(1)
+  view.key('F3')
+  await hidden()
+  view.key('F3')
+  const replay = turn()
+  await frame(1.25)
+  view.replay(true)
+  await replay()
+  view.replay(false)
+  const disposed = turn()
+  await frame(1.5)
+  view.dispose()
+  await disposed()
+  assert.deepEqual(reads, [])
+})
+
+test('gate tips refresh during the countdown, then at Go, and wait until the finish', async (t) => {
+  const { view, reads, frame, panels } = await graphFixture(t)
   await frame(-3)
   await frame(-2.9)
   await frame(-2.75, 2)
-  assert.equal(panels, 1)
+  assert.equal(panels(), 1)
   for (let i = -11; i < 0; i++) await frame(i / 4)
-  assert.equal(panels, 11) // Quiet in the final half second.
+  assert.equal(panels(), 11) // Quiet in the final half second.
   assert.equal(reads.filter((r) => r === 'graph.world').length, 1)
   assert.ok(reads.filter((r) => r === 'graph.paddock').length >= 2)
   reads.length = 0

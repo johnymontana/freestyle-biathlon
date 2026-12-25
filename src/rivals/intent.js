@@ -1,28 +1,19 @@
 import { TACTICS, tactics } from './tactics.js'
 import { shove } from '../race.js'
 import { slipstream } from '../speed.js'
+import { hold } from './holds.js'
+import { TACTIC_NAMES } from '../relate/tactic-names.js'
+
+export { TACTIC_NAMES }
 
 // The intent contract (#201, ADR 0051): what a rider means to do, named in the shared tactic
 // vocabulary of policy v2 (#152). A mind picks an intent; the executor below turns it into the
 // inputs of src/rivals/tactics.js, or into nothing, when the policy v2 rule decides instead.
 // Nothing here draws randomness or reads Relate.
 
-// The nine tactics, frozen. tests/intent.test.js holds this list to the keys of `tactics`, the
-// Tactic nodes a mind is seeded with and, once #207 lands, the mind ontology.
-export const TACTIC_NAMES = Object.freeze([
-  'settle',
-  'draft',
-  'slingshot',
-  'undercut',
-  'block',
-  'shove',
-  'send',
-  'conserve',
-  'recover',
-])
-
 // Why a rider holds an intent. 'rule' is the policy v2 rule, the fallback whenever a mind has
-// no live intent; the others name what in the mind chose it.
+// no live intent; the others name what in the mind chose it. 'held' is an intent that names no tactic
+// and only carries holds (./holds.js). Tapes from before it have 'map' there and replay the same.
 export const REASONS = Object.freeze([
   'rule',
   'recover',
@@ -32,6 +23,7 @@ export const REASONS = Object.freeze([
   'map',
   'payoff',
   'piste',
+  'held',
 ])
 
 // Seconds a mind's intent holds when the mind gives no expiry: about two of its turns at the
@@ -40,8 +32,17 @@ export const HOLD = 1
 
 // tactic: one of TACTIC_NAMES. target: a rider id or null. lane: an offset across the piste in
 // metres, or null to follow the line. expiry: the heat clock at which the intent lapses.
-// reason: one of REASONS.
-export function intent({ tactic, target = null, lane = null, expiry, reason, watchCounter = false }) {
+// reason: one of REASONS. holds: decisions that outlast the intent, each until the rider is past its
+// place (./holds.js).
+export function intent({
+  tactic,
+  target = null,
+  lane = null,
+  expiry,
+  reason,
+  watchCounter = false,
+  holds = null,
+}) {
   if (!TACTIC_NAMES.includes(tactic)) throw new Error(`unknown tactic ${tactic}`)
   if (!REASONS.includes(reason)) throw new Error(`unknown intent reason ${reason}`)
   if (!Number.isFinite(expiry)) throw new Error('an intent needs a finite expiry')
@@ -49,8 +50,14 @@ export function intent({ tactic, target = null, lane = null, expiry, reason, wat
   const it = { tactic, target, lane, expiry, reason }
   // A provisional veto is conditional even when replayed without the mind.
   if (reason === 'payoff' && watchCounter) it.watchCounter = true
+  if (holds?.length) it.holds = Object.freeze(holds.map(hold))
   return Object.freeze(it)
 }
+
+// Whether an intent only carries holds: it names no tactic, so the policy v2 rule decides as it
+// does after a null.
+export const onlyHolds = (it) =>
+  !!it?.holds && it.tactic === 'settle' && it.target === null && it.lane === null
 
 // Whether an intent still holds at heat clock t.
 export const live = (it, t) => it != null && t < it.expiry
@@ -80,6 +87,26 @@ const feasible = {
     v.boost >= TACTICS.slingshotBoost,
   block: (v) => !!v.behind && v.behind.gap < TACTICS.blockGap,
   shove: (v) => v.canShove && v.beside.length > 0,
+}
+
+// Learn passing moves in a stable wake. Use the same test after the decision
+// lag so a target that pulled away, fell or came alongside cancels the move.
+export function passes(view) {
+  const { ahead } = view
+  if (
+    !view.tows ||
+    view.air ||
+    view.down ||
+    view.balance <= TACTICS.shoveBalance ||
+    !ahead ||
+    ahead.air ||
+    ahead.down ||
+    ahead.gap < slipstream.near ||
+    ahead.gap >= TACTICS.slingshotGap ||
+    Math.abs(ahead.across) >= slipstream.across
+  )
+    return []
+  return ['draft', 'slingshot', 'undercut'].filter((name) => feasible[name](view))
 }
 
 // The view a tactic aimed at `target` reads: the target as the rider ahead (draft, slingshot),
@@ -118,7 +145,11 @@ export function execute(it, view, heat, choice) {
     if (it.target === null || (!crew && it.reason !== 'payoff')) return null
     let target
     if (crew && choice === 'block') target = view.hold ?? view.behind
-    else if ((!crew || choice === 'shove') && feasible.shove(view) && view.balance > TACTICS.shoveBalance)
+    else if (
+      (choice === 'shove' || (!crew && choice === undefined)) &&
+      feasible.shove(view) &&
+      view.balance > TACTICS.shoveBalance
+    )
       target = view.beside.find((b) => b.knockable) ?? view.beside[0]
     const rival = target && heat.riders[target.i]
     if (!rival || rival.id !== it.target) return null
@@ -129,6 +160,17 @@ export function execute(it, view, heat, choice) {
   }
   const v = aimed(it, view, heat)
   if (!v || !feasible[it.tactic](v)) return null
+  if (it.reason === 'payoff') {
+    const choices = passes(v)
+    if (
+      choice === it.tactic ||
+      view.beside.length > 0 ||
+      !choices.includes(choice) ||
+      !choices.includes(it.tactic) ||
+      heat.riders[v.ahead.i].id !== it.target
+    )
+      return null
+  }
   // A personal contest can fill an idle moment. After the decision lag
   // preserve a racing move already in progress, including a slingshot.
   if (it.reason === 'grudge' || it.reason === 'respect') {

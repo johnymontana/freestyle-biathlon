@@ -1,15 +1,16 @@
 import { layoutFeatures } from '../freestyle.js'
 import { clamp, STEP } from '../terrain.js'
+import { LANES, cellId } from './lanes.js'
 import { steadySpeed, lineSpeed, lineLength, branchSpeed, branchLength, branchOf } from '../speed.js'
+
+export { LANES, cellId }
 
 // A course as a graph: cells every STEP metres along the line at fixed lateral
 // offsets, joined by forward edges with fast, safe and show costs.
-export const LANES = [-10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10]
 // The piste lane on the course line, where the lines start and finish.
 export const CENTRE_LANE = LANES.indexOf(0)
 export const GLADE_LANES = [-4, -2, 0, 2, 4]
 export const PROFILES = ['fast', 'safe', 'show']
-export const cellId = (station, lane) => station * 9 + lane // piste cells only
 // The station nearest distance d, within [0, stations - 1]. linkFeatures in
 // src/relate/statements/course.js applies the same rounding in Cypher.
 export const stationAt = (d, stations = Infinity) => clamp(Math.round(d / STEP), 0, stations - 1)

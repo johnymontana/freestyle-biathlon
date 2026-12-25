@@ -3,7 +3,8 @@
 // events once a frame, answers the storyteller's reads, and at the results reads the result rows
 // once and frees the graph.
 import { ask, closeHeatGraph, flush, FLUSH_SKIP_MS, openHeatGraph } from './heat-graph.js'
-import { results } from './statements/heat-graph.js'
+import { meter } from './scheduler.js'
+import { results, stories } from './statements/heat-graph.js'
 import { readResults, resultStory, storyHtml } from './result-story.js'
 
 // Without a live reader, spend at most one millisecond per frame on average
@@ -14,6 +15,48 @@ const BACKGROUND_MS = 1
 // At 30 fps this leaves room for the next half-second poll before a story ages out.
 const MAX_WAIT = 30
 
+// The storyteller issues its four reads together with a single params
+// object. Send one message for that poll. Never reuse an earlier result.
+function storyReader(graph) {
+  const polls = new WeakMap()
+  let events = 0
+  let splits = 0
+  let lastPass = -Infinity
+  let lastSplit = -Infinity
+  let furthestMark = -Infinity
+  let leftRange = false
+  return async (name, params) => {
+    if (!graph.engine.stories || !params || !Object.hasOwn(stories, name)) return ask(graph, name, params)
+    if (graph.closed || graph.engine.failed) return null
+    if (!polls.has(params)) {
+      // Every story is dated by an overtake or a split strictly after
+      // 'since'. Check only newly committed log entries. While a batch is
+      // in flight always ask the worker, where the read waits for the write.
+      while (events < graph.events) {
+        const entry = graph.heat.events[events++]
+        if (entry.kind === 'overtake') lastPass = Math.max(lastPass, entry.t)
+        if (entry.kind === 'exit' || entry.kind === 'sweep') leftRange = true
+      }
+      while (splits < graph.splits) {
+        const split = graph.heat.splits[splits++]
+        lastSplit = Math.max(lastSplit, split.t)
+        furthestMark = Math.max(furthestMark, split.mark)
+      }
+      // A comeback needs a range exit, a swing the mark after a range.
+      // Before either, only a pass can date a story. Without range marks
+      // stay conservative and send every poll with a fresh split.
+      const beforeRange =
+        !leftRange && params.ranges?.length && params.ranges.every((range) => range.after > furthestMark)
+      const latest = beforeRange ? lastPass : Math.max(lastPass, lastSplit)
+      if (!graph.busy && (events || splits) && Number.isFinite(params.since) && latest <= params.since)
+        return []
+      polls.set(params, graph.engine.stories(graph.handle, params))
+      queueMicrotask(() => polls.delete(params))
+    }
+    return (await polls.get(params))?.[name] ?? null
+  }
+}
+
 // -> the session, or null when the graph could not open.
 export async function openHeatSession(engine, heat) {
   const graph = await openHeatGraph(engine, heat)
@@ -21,6 +64,8 @@ export async function openHeatSession(engine, heat) {
   const pending = () => heat.events.length - graph.events + heat.splits.length - graph.splits
   let wait = 0
   let live = true
+  const { frame } = meter(engine)
+  let mark = frame()
   const failed = (error) => {
     console.warn('Heat graph closed', error)
     return null
@@ -32,11 +77,16 @@ export async function openHeatSession(engine, heat) {
     get events() {
       return graph.events
     },
-    ask: (name, params) => ask(graph, name, params),
+    ask: storyReader(graph),
     // spent: what the frame has already spent on Relate; a busy frame skips (FLUSH_SKIP_MS).
     // A slow transaction uses later frames' allowances too. On a change
     // of reader, give the new queue its first opportunity immediately.
     async flush(spent, listening = true) {
+      // With a worker the frame paid only for messages, whatever the minds had the worker do. Its
+      // time is still repaid below, so a slow device gets a flush in turn and not a stream of them.
+      const now = frame()
+      if (engine.pageTime) spent = now - mark
+      mark = now
       if (live !== listening) wait = 0
       live = listening
       if (wait > 0 && --wait > 0) return false

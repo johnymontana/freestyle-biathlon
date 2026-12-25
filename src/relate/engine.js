@@ -1,6 +1,6 @@
 // The only gateway browser code uses to reach Relate. __RELATE__ is false in
 // the offline build, so the dynamic import below and boot.js compile away.
-import { execute, now, withDb } from './execute.js'
+import { execute, now as performanceNow, withDb } from './execute.js'
 
 const boot = __RELATE__ ? () => import('./boot.js') : null
 
@@ -18,8 +18,14 @@ export function explain(handle, statement, params) {
 // Wraps the module boot.js resolves to. A trap ends the one wasm instance:
 // later calls resolve to null, and only a new worker or a reload replaces it. timeoutMs: 0
 // leaves race handles without a timeout, for headless tools whose heats must repeat from their
-// seed however loaded the machine is.
-export function createEngine({ RelateDb, isWasmTrap, memory, timeoutMs = raceTimeoutMs }) {
+// seed however loaded the machine is. now: the clock that times every call.
+export function createEngine({
+  RelateDb,
+  isWasmTrap,
+  memory,
+  timeoutMs = raceTimeoutMs,
+  now = performanceNow,
+}) {
   let failed = false
   let ms = 0
   // Every ms spent, never reset: rider minds (#59) read the time a turn takes from it, so they

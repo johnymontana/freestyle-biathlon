@@ -3,11 +3,13 @@ import { captureHeat } from '../../src/heat-capture.js'
 import { startHeat } from '../../src/rivals/field.js'
 import { minded } from '../../src/rivals/minded.js'
 import { v2 } from '../../src/rivals/policy.js'
+import { guardSeed } from './held-out.mjs'
 import { openSeeded } from '../../src/relate/seed.js'
 import { loadLines } from '../../src/relate/lines.js'
 import { LANES } from '../../src/relate/lattice.js'
 import { forkSpan, forkWindow } from '../../src/relate/map.js'
 import { openMinds } from '../../src/relate/minds.js'
+import { turnWindow } from '../../src/relate/mind.js'
 import { openWorld } from '../../src/relate/pack.js'
 import { opening } from '../../src/relate/paddock.js'
 import { rangeMarks } from '../../src/relate/stories.js'
@@ -114,7 +116,11 @@ export function mindReads(active, heat, rider, revision) {
       run,
       lanes: LANES.length,
       shortcuts: shortcutSpots,
-      near: heat.riders.filter((r) => r !== rider).map((r) => r.id),
+      ...turnWindow(
+        0,
+        run,
+        heat.riders.filter((r) => r !== rider).map((r) => r.id),
+      ),
       context: 'ski/pack/close/wild',
       target: 'player',
       d: rider.race.d,
@@ -130,13 +136,14 @@ export function mindReads(active, heat, rider, revision) {
   const fork = heat.course.glades.find((g) => g.type === 'shortcut')
   if (fork) {
     const { side } = forkSpan(fork, map.stride)
-    named.push({ statement: conditions, params: { run, ...forkWindow(fork, side) } })
+    named.push({ statement: conditions, params: { runs: [run], ...forkWindow(fork, side) } })
   }
   return named
 }
 
 // Follow minds-runner.mjs until just past the gate, then hold the field still for inspection.
 async function snapshot(engine, course, { source, seed, count, index }) {
+  guardSeed(seed, 'the graph explorer')
   const lines = await loadLines(course)
   const heat = startHeat(course, count, { seed, rules: '2', policy: minded, lines })
   const world = await openWorld(engine, course)
@@ -144,6 +151,8 @@ async function snapshot(engine, course, { source, seed, count, index }) {
   try {
     field = await openMinds(engine, heat, { lines, world: () => world, budgetMs: Infinity })
     if (!field) throw new Error('Could not open the field.')
+    // The page shows what each rider last saw, which a race does not write down.
+    field.watch()
     const keys = new Set()
     for (let tick = 0; tick < 360; tick++) {
       // Let the browser paint while it builds the field.
@@ -210,6 +219,7 @@ export async function openGraph(engine, course, options) {
   if (source === 'capture') {
     let log = options.log
     if (!log) {
+      guardSeed(seed, 'the graph explorer')
       // The duel example also works before anyone has saved a capture.
       const heat = startHeat(course, count, { seed, rules: '2', policy: v2, lines: await loadLines(course) })
       const keys = new Set()

@@ -1,6 +1,9 @@
-// The rendering thread pays only for the messages. The scheduler still paces the
-// actual worker time and the decision deadline still includes every round trip.
-export async function connectRace(worker) {
+// The rendering thread pays only for the messages, and pageTime() is all that the
+// scheduler's frame budget counts. The worker's own time, elapsed(), delays a turn's
+// replies, so the decision deadline still includes every round trip.
+const RESPONSE_MS = 30000
+
+export async function connectRace(worker, observe) {
   const pending = new Map()
   const listeners = new Set()
   let id = 0
@@ -9,15 +12,29 @@ export async function connectRace(worker) {
   let page = 0
   let last = 0
   let memory = null
+  let watchdog
+
+  // Avoid installing and cancelling a browser timer for every statement.
+  // Map iteration keeps send order, even if two graphs reply out of order.
+  // A new request cannot extend another request's deadline.
+  function watch(delay) {
+    watchdog = setTimeout(() => {
+      watchdog = undefined
+      const oldest = pending.values().next().value
+      if (!oldest) return
+      const remaining = oldest.deadline - performance.now()
+      if (remaining <= 0) stop()
+      else watch(Math.ceil(remaining))
+    }, delay)
+    watchdog.unref?.()
+  }
 
   function stop() {
     if (failed) return
     failed = true
+    clearTimeout(watchdog)
     worker.terminate()
-    for (const item of pending.values()) {
-      clearTimeout(item.timer)
-      item.resolve(null)
-    }
+    for (const item of pending.values()) item.resolve(null)
     pending.clear()
     for (const listener of listeners) listener()
     listeners.clear()
@@ -33,28 +50,33 @@ export async function connectRace(worker) {
     if (failed) return stop()
     const item = pending.get(id)
     if (!item) return
-    clearTimeout(item.timer)
     pending.delete(id)
     total += took
     if (event.data.memory != null) memory = event.data.memory
     item.samples?.push(sample ?? took)
     if (error != null) item.reject(new Error(error))
     else item.resolve(result)
-    page += performance.now() - before
+    const ms = performance.now() - before
+    page += ms
+    observe?.('receive', item.name, ms, error)
   }
 
   function ask(message, samples) {
     if (failed) return Promise.resolve(null)
     return new Promise((resolve, reject) => {
       const before = performance.now()
-      const timer = setTimeout(stop, 30000)
-      pending.set(++id, { resolve, reject, samples, timer })
+      if (watchdog === undefined) watch(RESPONSE_MS)
+      const name = observe && (message.statement ?? message.steps?.[0]?.[0] ?? message.op)
+      pending.set(++id, { resolve, reject, samples, deadline: before + RESPONSE_MS, name })
       try {
-        worker.postMessage({ id, ...message })
+        message.id = id
+        worker.postMessage(message)
       } catch {
         stop()
       }
-      page += performance.now() - before
+      const ms = performance.now() - before
+      page += ms
+      observe?.('send', name, ms)
     })
   }
   const names = (steps) => steps.map(([statement, params]) => [statement.name, params])
@@ -63,10 +85,16 @@ export async function connectRace(worker) {
 
   if (!(await ask({ op: 'ready' }).catch(stop))) return null
   return {
+    get failed() {
+      return failed
+    },
     create: (options) => ask({ op: 'create', options }),
     seed: (steps) => ask({ op: 'seed', steps: names(steps) }),
+    stories: (handle, params) => ask({ op: 'stories', handle, params }),
     readSnapshot: (handle, steps) => ask({ op: 'readSnapshot', handle, steps: names(steps) }),
     writeSteps: (handle, steps) => ask({ op: 'writeSteps', handle, steps: names(steps) }),
+    // One rider's turn, as recordTurn in ./record.js takes it, in one message and one transaction.
+    record: (handle, { mind, records }, samples) => ask({ op: 'record', handle, mind, records }, samples),
     openBundle: (bytes) => ask({ op: 'openBundle', bytes }),
     call,
     async transaction(handle, fn, { rollback = false, pair } = {}) {
@@ -86,6 +114,9 @@ export async function connectRace(worker) {
     },
     free: (handle) => ask({ op: 'free', handle }),
     elapsed: () => total,
+    // elapsed() includes only replies. A flush or a story can still
+    // be running on the same worker when a new decision comes due.
+    hasPending: () => pending.size > 0,
     memoryBytes: () => memory,
     pageTime: () => page,
     spent() {
@@ -102,5 +133,8 @@ export async function connectRace(worker) {
 }
 
 export function raceEngine() {
-  return connectRace(new Worker(new URL('./race-worker.js', import.meta.url), { type: 'module' }))
+  return connectRace(
+    new Worker(new URL('./race-worker.js', import.meta.url), { type: 'module' }),
+    globalThis.glacierRaceProbe?.sample,
+  )
 }

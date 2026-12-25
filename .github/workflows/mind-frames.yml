@@ -1,0 +1,167 @@
+name: Race engine frame measurements
+# The plan job reads the seeds of an earlier manual start here. When empty, GitHub uses its own title.
+run-name: ${{ inputs.held-out-start && format('Held-out seeds from {0}', inputs.held-out-start) || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      held-out-start:
+        description: First of 100 fresh seeds above 500000 for paired comparisons alongside seeds 1–100. Leave empty for just frame tests.
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - 'src/relate/**'
+      - 'src/rivals/**'
+      - 'tests/browser/frame-budget.spec.js'
+      - 'tests/browser/frame-marks.js'
+      - 'tests/browser/race-worker-cpu.js'
+      - 'tests/browser/tree-log.js'
+      - '.github/workflows/mind-frames.yml'
+      # These filters match the whole pull request. The plan job decides per push.
+      - 'scripts/relate/measure-plan.json'
+      - 'scripts/relate/measure-plan.mjs'
+      - 'scripts/relate/held-out-blocks.json'
+
+permissions:
+  contents: read
+
+jobs:
+  # CI retains the 4x page check with the production worker. Keep the
+  # other rates on separate runners so they can't load one another.
+  measure:
+    if: inputs.held-out-start == ''
+    runs-on: ubuntu-latest
+    # Room for the longest run that still passes: the heats a rate needs and the three spares that
+    # tests/browser/frame-budget.spec.js may race for heats that were slowed too little. Minutes of the
+    # slowest heat in the logs up to 23 December 2026 (28 jobs at 4x and 6x, 12 at 1x), plus 1 for the setup and 0.2 a heat
+    # for reading the slowdown:
+    #   4x  2 + 3 heats of 16.2, 83 in all. Two heats always had the turns: 296 or more each, of 150
+    #   6x  1 + 3 heats of 16.8, 69 in all
+    #   1x  1 heat of 12.4, and up to 3 for its longer countdown. No heat is refused at 1x
+    timeout-minutes: ${{ matrix.rate == 4 && 90 || matrix.rate == 6 && 75 || 30 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        rate: [1, 4, 6]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm build
+      - name: Measure sixty-second heats with seven minds
+        env:
+          THROTTLE: ${{ matrix.rate }}
+          SLOW_RACE_WORKER: ${{ matrix.rate == 1 && '0' || '1' }}
+        run: pnpm test:frames
+
+  # Decide whether this event starts the paired comparison, and which cells it has. On a pull
+  # request, only a push whose last commit changes scripts/relate/measure-plan.json starts one.
+  plan:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # To see what earlier runs raced from commits that are no longer on a branch.
+      actions: read
+    timeout-minutes: 10
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+      plan: ${{ steps.decide.outputs.plan }}
+      cells: ${{ steps.decide.outputs.cells }}
+      names: ${{ steps.decide.outputs.names }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Every branch in full: plan ids and held-out seeds are looked up in all earlier versions.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Read the plan and what this event changed
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          REPO: ${{ github.repository }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          BEFORE: ${{ github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HELD_OUT_START: ${{ inputs.held-out-start }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/relate/measure-plan.mjs --ci
+
+  # The full paired matrix is expensive. Request it only after freezing
+  # the decisions and choosing a previously unused block of seeds.
+  # It races the pull request's own head, not its merge with the base branch.
+  # Without a name of its own, GitHub calls each job "compare (<cell>)", or "compare" when skipped.
+  # Keep the cell's name as the only matrix value, or the others join it there.
+  compare:
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      # A full measurement has 144 cells and the account runs a limited number of jobs at once.
+      # Eight at a time leaves room for other pull requests' checks.
+      max-parallel: 8
+      matrix:
+        name: ${{ fromJSON(needs.plan.outputs.names) }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Race complete minds and matched controls
+        shell: bash
+        env:
+          PLAN: ${{ needs.plan.outputs.plan }}
+          CELLS: ${{ needs.plan.outputs.cells }}
+          NAME: ${{ matrix.name }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          # Before anything is written here: the keys are of a clean checkout.
+          keys=$(node scripts/relate/code-key.mjs --json)
+          cell=$(jq -ce --arg name "$NAME" '.[] | select(.name == $name)' <<<"$CELLS")
+          jq -n --arg commit "$commit" --argjson keys "$keys" --argjson plan "$PLAN" --argjson cell "$cell" \
+            '{$commit} + $keys + {$plan, $cell}' | tee measure.json
+          args=$(jq -er '.args[]' <<<"$cell")
+          mapfile -t args <<<"$args"
+          # Only a block that the gate let through as held out may race held-out seeds
+          # (scripts/relate/held-out.mjs). The gate keeps the label "tuning" to seeds 1-100.
+          if jq -e '.label != "tuning"' <<<"$cell" >/dev/null; then
+            export RELATE_HELD_OUT_RUN="$GITHUB_RUN_ID"
+          fi
+          node scripts/relate/compare.mjs "${args[@]}" --workers 3 --save-baseline baseline.json --json >report.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            baseline.json
+            report.json
+            measure.json
+          if-no-files-found: error
+          # A pull request cites these results, so they must outlast its review.
+          retention-days: 90

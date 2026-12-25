@@ -1,26 +1,53 @@
 import { statement } from './index.js'
 
+// Only ice and well beliefs carry the indexed spot coordinates used by
+// mind.turn. As in that read, pass the one run as a list so the
+// engine can filter the indexed coordinates together.
 // One patch can cover several lanes on the narrow line (#151). Count only
 // the strongest belief per station. Keep its lane to see whether
-// the rider has a clear straight line. Resolve ties by lane number.
+// the rider has a clear straight line. Cypher compares lists in order, so
+// max([confidence, -lane]) breaks confidence ties in favour of the lower lane.
+// The rider crosses the gate once. Even when earlier heats left several
+// scars, charge one recovery and stop searching at the first nearby scar.
+// Aggregate first so the scar check also runs when no ice was reported.
 export const conditions = statement(
   'mind.shortcut',
-  `MATCH (s:Spot)<-[:ABOUT]-(b:Belief)
-   WHERE s.run = $run AND s.lane IN $lanes AND s.station >= $first AND s.station <= $last
-     AND b.kind IN ['ice','well']
-   WITH s, b ORDER BY b.conf DESC, s.lane
-   WITH s.station AS station, max(b.conf) AS hazard, head(collect(s.lane)) AS lane
-   WITH sum(hazard) AS ice, count(DISTINCT CASE WHEN hazard >= $threshold THEN lane END) AS blocked
-   OPTIONAL MATCH (scar:Scar)
-   WHERE scar.run = $run AND point.distance(scar.at, point({x: $d, y: $x})) < 30
-   RETURN ice, blocked, count(scar) AS scars`,
+  `MATCH (b:Belief)
+   WHERE b.run IN $runs AND b.lane IN $lanes AND b.st >= $first AND b.st <= $last
+   WITH b.st AS station, max([b.conf, -b.lane]) AS best
+   WITH collect([station, $unit + best[0] * $loss]) AS prices, sum(best[0]) AS ice,
+        count(DISTINCT CASE WHEN best[0] >= $threshold THEN best[1] END) AS blocked
+   RETURN prices, ice, $traffic / 2.0 + $recovery * (
+     CASE WHEN EXISTS {
+       MATCH (scar:Scar)
+       WHERE scar.run IN $runs AND point.distance(scar.at, point({x: $d, y: $x})) < 30
+     } THEN 1 ELSE 0 END +
+     CASE WHEN blocked = size($lanes) THEN $weave ELSE 0 END
+   ) AS penalty`,
   'read',
   0.5,
 )
 
-// Stage the aggregate price privately. Only a rolling-back transaction
-// can create a Trial. Without it the trial route query returns no rows.
-export const tryLine = statement('mind.tryLine', 'CREATE (:Trial $trial)', 'write', 0.5)
+// Each CutCell has exactly one incoming edge. The first is MCUT for the
+// entrance, each interior one MGLIDE. Unseen stations use the dry price.
+export const tryLine = statement(
+  'mind.tryLine',
+  `MATCH (c:CutCell)<-[e]-()
+   WHERE c.key IN $keys
+   SET e.cost = $prices[c.key]`,
+  'write',
+  0.5,
+)
+
+// A cancelled trial must restore these edges before a queued reader runs.
+export const stagedPrices = /* @__PURE__ */ statement(
+  'check.cut',
+  `MATCH (c:CutCell)<-[e]-()
+   WHERE c.entry = $entry AND e.cost IS NOT NULL AND (type(e) = 'MCUT' OR e.cost <> $unit)
+   RETURN type(e) AS kind, c.station AS station, e.cost AS cost ORDER BY station`,
+  'read',
+  null,
+)
 
 // Checksum inputs for tests only. Cover every label, property and endpoint,
 // including parallel edges with otherwise identical properties.

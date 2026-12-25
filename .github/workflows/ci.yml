@@ -10,7 +10,21 @@ permissions:
   contents: read
 
 jobs:
+  # A required check, for the job checks and every shard of unit. It always runs, because GitHub skips a
+  # job whose needs did not succeed and counts a skipped required check as passed. Its step fails it instead.
   verify:
+    needs: [checks, unit]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Stop unless checks and every unit shard succeeded
+        if: needs.checks.result != 'success' || needs.unit.result != 'success'
+        run: |
+          echo "::error::checks: ${{ needs.checks.result }}, unit shards: ${{ needs.unit.result }}. Both must succeed."
+          exit 1
+
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -24,7 +38,6 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm format:check
-      - run: pnpm test
       - run: pnpm build
       - run: pnpm offline
       - name: Check distribution notices
@@ -41,7 +54,7 @@ jobs:
         run: pnpm flight:report -- --rules 1
 
   # Flight rules 2 is the tour's default (ADR 0049). Its test pilot flies every drop at all three
-  # Handling levels, about 2.5 minutes, so it runs beside verify rather than inside its ceiling.
+  # Handling levels, about 2.5 minutes, so it runs beside checks rather than inside its ceiling.
   pilot:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -57,6 +70,34 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Test pilot (every drop lands at every Handling level under flight rules 2)
         run: pnpm flight:report -- --rules 2
+
+  # Each runner executes one test file at a time, including every timing
+  # assertion. scripts/test-shards.mjs shares the files out so that a typical
+  # runner needs at most half the limit: some runners are half as fast.
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run serial tests
+        run: |
+          files=$(node scripts/test-shards.mjs unit "$SHARD")
+          trap '((SECONDS <= 300)) || echo "::warning::Tests took ${SECONDS} s, over half the job limit: a slow runner or a slow new file. See scripts/test-shards.mjs."' EXIT
+          TEST_FILES="$files" pnpm test
+        env:
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
 
   # Run the repeated circuits separately from the timed Node suites.
   mind-memory:
@@ -74,11 +115,14 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node --test --test-isolation=none tests/circuit/memory.test.js
 
-  # Run both built browser checks on isolated runners, each under the
-  # original 30-minute ceiling. Smoke tests cannot delay the frame probe.
+  # Run both built browser checks on isolated runners. Smoke tests cannot delay
+  # the frame probe. The probe needs one heat and may race three more for heats
+  # that were slowed too little. The slowest took 14.4 minutes in the logs of 31
+  # jobs up to 23 December 2026: 4 of them, 1 minute of setup and 0.2 a heat for
+  # reading the slowdown make 60.
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -201,15 +245,24 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
-  # The instrumented graph fixtures exhausted ten minutes on one of two
-  # runners. Split the same files three ways and merge every LCOV report.
+  # The same files under coverage, without tests/timing, take about 2.6 times
+  # as long. The tile cache alone takes some four and a half minutes, so it has
+  # a runner to itself, shard 1. Adding a shard also adds its report to coverage
+  # below.
+  # Shard 1 gets 15 minutes and the others 10. Its whole job took 189 s and 336 s
+  # in two CI runs, and an estimated 179, 193, 246, 314, 330 and 341 s in six
+  # earlier ones: GitHub's runners differ by about two times. On 23 December 2026
+  # another coverage shard ran at about half the speed it had in the next run and
+  # was cancelled at ten minutes, so there was no combined coverage. The
+  # tile cache cannot be split, so only a longer limit leaves it room. LIMIT
+  # below is the same limit, for the warning at half of it.
   coverage-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: ${{ matrix.shard == 1 && 15 || 10 }}
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -220,9 +273,14 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm test:coverage
+      - name: Run serial coverage
+        run: |
+          files=$(node scripts/test-shards.mjs coverage "$SHARD")
+          trap '((SECONDS <= LIMIT * 30)) || echo "::warning::Tests took ${SECONDS} s, over half the job limit: a slow runner or a slow new file. See scripts/test-shards.mjs."' EXIT
+          COVERAGE_FILES="$files" COVERAGE_SHARD=1/1 pnpm test:coverage
         env:
-          COVERAGE_SHARD: ${{ matrix.shard }}/3
+          SHARD: ${{ matrix.shard }}/${{ strategy.job-total }}
+          LIMIT: ${{ matrix.shard == 1 && 15 || 10 }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-${{ matrix.shard }}
@@ -243,7 +301,7 @@ jobs:
           pattern: coverage-*
           path: coverage
       - name: Combined test coverage (report only)
-        run: node scripts/coverage-summary.mjs coverage/coverage-{1,2,3}/lcov.info
+        run: node scripts/coverage-summary.mjs coverage/coverage-{1,2,3,4,5,6,7,8,9,10,11,12}/lcov.info
 
   # Gate 1 (#197): race-quality bands under rules 2, 100 seeds on three courses. Prints pass or
   # fail for each band; a fail stops the job only once its milestone is marked closed in
@@ -265,6 +323,31 @@ jobs:
         # shell: bash adds pipefail, so tee keeps the gate's exit code.
         shell: bash
         run: pnpm -s relate:quality -- --gate | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # Compare the default graded heats with the existing heat bands. No
+  # --gate here: report misses even when the frozen rule suites pass.
+  mind-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        course: [logan-pass, rising-wolf, lake-mcdonald]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Report minded heats
+        shell: bash
+        run: |
+          pnpm -s relate:quality -- --policy mind --rules 3 --difficulty normal --riders 8 \
+            --courses ${{ matrix.course }} --seeds 100 | tee -a "$GITHUB_STEP_SUMMARY"
 
   # The graded range (#328): the reference shooters and policy v3's field under rules 3, at every
   # grade. As above, a fail stops the job only once the range milestone is marked closed.

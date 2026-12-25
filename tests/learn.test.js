@@ -7,13 +7,14 @@ import { Heat } from '../src/heat.js'
 import { shoveKeys } from '../src/race.js'
 import { randomFrom } from '../src/botany.js'
 import { execute } from '../src/rivals/intent.js'
-import { contest, learnedIntent, record } from '../src/rivals/learn.js'
+import { contest, learnedIntent, record, track } from '../src/rivals/learn.js'
 import { perceive } from '../src/rivals/perceive.js'
-import { pick, tactics, viewOf } from '../src/rivals/tactics.js'
+import { pick, rangeTactics, tactics, viewOf } from '../src/rivals/tactics.js'
 import { courseLattice } from '../src/relate/lattice.js'
 import { createMind, freeMind } from '../src/relate/mind.js'
 import { rank, learn } from '../src/relate/learn.js'
 import { decay, report, ranking } from '../src/relate/statements/learn.js'
+import { read } from './count.js'
 import { grid } from './grid.js'
 
 globalThis.__RELATE__ = false
@@ -50,7 +51,7 @@ function duel(seed) {
 
 async function career(seed) {
   const random = randomFrom(seed)
-  const mind = await createMind(engine, persona, options)
+  const mind = await createMind(engine, persona, { ...options, seed })
   const shoves = []
   try {
     for (let i = 0; i < 50; i++) {
@@ -61,7 +62,7 @@ async function career(seed) {
       const view = viewOf(a, heat)
       const rule = pick(view, persona)
       assert.equal(rule, 'shove')
-      const inputs = execute(it, view, heat) ?? tactics[rule](view)
+      const inputs = execute(it, view, heat, rule) ?? tactics[rule](view)
       const state = {}
       record(state, a, heat, it)
       state.trial.applied = !!it && !inputs.shove
@@ -77,17 +78,122 @@ async function career(seed) {
   }
 }
 
-test('over 50 heats the same mind halves shoves against an unmoved rival and repeats from its seed', async (t) => {
+test('each 50-heat career halves shoves against an unmoved rival and the original seed repeats', async (t) => {
   const mib = () => relate.memory.buffer.byteLength / 2 ** 20
-  const before = mib()
-  const shoves = await career(23)
-  const growth = mib() - before
-  const first = shoves.slice(0, 10).reduce((a, b) => a + b)
-  const last = shoves.slice(-10).reduce((a, b) => a + b)
-  t.diagnostic(`First ten: ${first}, last ten: ${last}, gross WASM growth: ${growth} MiB`)
-  assert.ok(first > 0 && 2 * last <= first, shoves.join(''))
-  assert.ok(growth < 5)
-  assert.deepEqual(await career(23), shoves)
+  let early = 0
+  let late = 0
+  for (const seed of [23, 1, 11, 21, 31, 41, 51]) {
+    const before = mib()
+    const shoves = await career(seed)
+    const growth = mib() - before
+    const first = shoves.slice(0, 10).reduce((a, b) => a + b)
+    const last = shoves.slice(-10).reduce((a, b) => a + b)
+    t.diagnostic(`Seed ${seed}, first ten ${first}, last ten ${last}, gross WASM growth ${growth} MiB`)
+    assert.ok(first >= 2 && 2 * last <= first, `seed ${seed} ${shoves.join('')}`)
+    assert.ok(growth < 5)
+    early += first
+    late += last
+    if (seed === 23) assert.deepEqual(await career(seed), shoves)
+  }
+  assert.ok(2 * late < early)
+})
+
+test('a passing contest learns from the rule, ranks three racing moves and rechecks the winner', async (t) => {
+  const mind = await createMind(engine, persona, options)
+  t.after(() => freeMind(engine, mind))
+  const { heat, a, b } = duel(7)
+  b.race.d += 4
+  Object.assign(a.race, { tow: 0.8, boost: 40 })
+  const view = viewOf(a, heat)
+  const rule = pick(view, persona)
+  const chance = contest(a, heat, perceive(a, heat))
+  assert.equal(rule, 'slingshot')
+  assert.equal(chance.rule, rule)
+  assert.deepEqual(chance.choices, ['draft', 'slingshot', 'undercut'])
+
+  // Two ordinary passes spent boost without gaining a place.
+  const state = {}
+  record(state, a, heat, null)
+  for (let i = 0; i < 2; i++) {
+    track(state, a, heat, view, rule)
+    a.race.boost -= 5
+    const outcome = record(state, a, heat, null)
+    assert.deepEqual([outcome.tactic, outcome.target, outcome.gain], [rule, b.id, -0.05])
+    await learn(engine, mind, outcome)
+  }
+  const first = await rank(engine, mind, chance)
+  assert.equal(first.rows[0].n, 2)
+  const weighted = (n) => ({ ...first, rows: [{ ...first.rows[0], n }] })
+  assert.equal(learnedIntent(weighted(0.9), persona, 0.5, 0), null)
+  assert.ok(learnedIntent(weighted(1), persona, 0.5, 0))
+  const explore = () => {
+    const random = randomFrom(7)
+    return Array.from({ length: 12 }, () => learnedIntent(first, persona, random(), 0).tactic)
+  }
+  assert.deepEqual(new Set(explore()), new Set(['draft', 'undercut']))
+  assert.deepEqual(explore(), explore())
+  const modest = { ...first, rows: [{ ...first.rows[0], expected: 0.04 }] }
+  assert.equal(learnedIntent(modest, { ...persona, risk: 0 }, 0.5, 0), null)
+  assert.ok(learnedIntent(modest, persona, 0.5, 0))
+
+  // Even if the three highest raw gains are infeasible here, both pass
+  // alternatives remain available. A nearby undercut scar reverses them.
+  const add = (tactic, gain, scars = []) =>
+    learn(engine, mind, { ...chance, tactic, gain, scars, key: [chance.context, tactic, b.id].join('|') })
+  for (const tactic of ['block', 'shove', 'settle']) await add(tactic, 2)
+  await add('draft', 0.25)
+  await add('undercut', 0.5)
+  const move = async () => learnedIntent(await rank(engine, mind, chance), persona, 0.5, 0)
+  const pass = await move()
+  assert.deepEqual([pass.tactic, pass.target], ['undercut', b.id])
+  assert.deepEqual(execute(pass, view, heat, rule), tactics.undercut(view))
+  assert.equal(execute(pass, { ...view, inside: 0 }, heat, rule), null)
+  assert.equal(execute(pass, { ...view, ahead: null, behind: view.ahead }, heat, rule), null)
+  assert.equal(execute(pass, view, heat, 'shove'), null)
+  await add('undercut', 0.5, [{ d: chance.d, x: chance.x }])
+  const draft = await move()
+  assert.equal(draft.tactic, 'draft')
+  assert.deepEqual(execute(draft, view, heat, rule), tactics.draft(view))
+  record(state, a, heat, draft)
+  state.trial.applied = true
+  await learn(engine, mind, record(state, a, heat, null))
+  assert.equal((await rank(engine, mind, chance)).rows.find((r) => r.tactic === 'draft').n, 2)
+})
+
+test('a lane-only request leaves a rule pass and its boost cost with the raced opponent', () => {
+  for (const reason of ['map', 'hazard']) {
+    const { heat, a, b } = duel(7)
+    b.race.d += 4
+    Object.assign(a.race, { tow: 0.8, boost: 40 })
+    const view = viewOf(a, heat)
+    const rule = pick(view, persona)
+    const state = {}
+    const lane = { reason, tactic: 'settle', target: null, lane: 2.5 }
+    assert.equal(execute(lane, view, heat, rule), null)
+    record(state, a, heat, lane)
+    heat.clock += 0.1
+    a.race.boost -= 3
+    track(state, a, heat, view, rule)
+    a.race.boost -= 5
+    const result = record(state, a, heat, null)
+    assert.deepEqual([result.tactic, result.target, result.spent], ['slingshot', b.id, 5])
+  }
+})
+
+test('what every tactic a rider can take earned is written, the range’s included', async (t) => {
+  const mind = await createMind(engine, persona, options)
+  t.after(() => freeMind(engine, mind))
+  const taken = [...Object.keys(tactics), ...Object.keys(rangeTactics)]
+  for (const tactic of taken)
+    await learn(engine, mind, {
+      ...{ key: 'c|' + tactic, context: 'c', target: 'b', tactic, gain: 0.5 },
+      scars: [{ d: 100, x: 1 }],
+    })
+  const text =
+    'MATCH (p:Payoff)-[:OF]->(t:Tactic), (s:Scar) WHERE s.tactic = t.name RETURN t.name AS name, p.mean AS mean'
+  const wrote = read(mind.handle, text)
+  assert.deepEqual(wrote.map((r) => r.name).sort(), taken.sort())
+  assert.ok(wrote.every((r) => r.mean === 0.5))
 })
 
 test('payoffs are specific to the context and opponent, discounted after a heat and penalised near a scar', async (t) => {
@@ -125,6 +231,7 @@ test('record reports the outcome once and leaves a spatial scar for falling or t
   const state = {}
   const chance = contest(a, heat, perceive(a, heat))
   record(state, a, heat, { tactic: 'settle', target: b.id })
+  state.trial.applied = true
   heat.log(b, 'shove', '', { victim: a.id })
   heat.log(a, 'fall', '')
   a.race.boost -= 5
@@ -170,7 +277,8 @@ test('a duel ranking and report stay within their budgets after 500 outcomes', a
   t.after(() => freeMind(engine, mind))
   const { heat, a } = duel(9)
   const chance = contest(a, heat, perceive(a, heat))
-  const query = { ...chance, run: mind.run }
+  const { context, target, d, x } = chance
+  const query = { context, target, d, x, run: mind.run }
   const data = { ...query, tactic: 'shove', key: 'duel', gain: -0.3, scars: [] }
   const db = mind.handle
   for (let i = 0; i < 500; i++) {
@@ -209,5 +317,84 @@ test('only an executed social move earns a payoff against its target', () => {
     state.trial.applied = true
     const outcome = record(state, a, heat, null)
     assert.deepEqual([outcome.tactic, outcome.target], [tactic, b.id])
+  }
+})
+
+test('a lane earns one outcome for continuous steering, none for a blocked request', () => {
+  const { heat, a } = duel(25)
+  const state = {}
+  const move = { tactic: 'settle', lane: 2.5, reason: 'map', expiry: heat.clock + 0.3 }
+  for (const request of [
+    move,
+    { tactic: 'conserve', reason: 'piste' },
+    { tactic: 'recover', reason: 'recover' },
+  ]) {
+    record(state, a, heat, request)
+    assert.equal(record(state, a, heat, null), null)
+  }
+  record(state, a, heat, move)
+  state.trial.steered = true
+  heat.clock += 0.2
+  a.race.d += 4
+  assert.equal(record(state, a, heat, { ...move, expiry: heat.clock + 0.3 }), null)
+  heat.clock += 0.2
+  a.race.d += 4
+  const result = record(state, a, heat, null)
+  assert.equal(result.tactic, 'settle')
+  assert.ok(Math.abs(result.seconds - (8 / 14 - 0.4)) < 1e-9)
+  assert.equal(record(state, a, heat, null), null)
+})
+
+test('a held pass earns the place won after a mind refresh, only once', () => {
+  for (const learned of [false, true]) {
+    const { heat, a, b } = duel(7)
+    b.race.d += 4
+    // With a shove on cooldown the rule still draws the slingshot at 1.5 m.
+    Object.assign(a.race, { tow: 0.8, boost: 40, shoveWait: 1 })
+    const view = viewOf(a, heat)
+    const state = { reports: [] }
+    const move = learned ? { reason: 'payoff', tactic: 'slingshot', target: b.id } : null
+    record(state, a, heat, move)
+    heat.clock += 0.1
+    track(state, a, heat, view, learned ? 'draft' : 'slingshot', learned)
+    a.race.boost -= 1
+    heat.clock += 0.04
+    assert.equal(record(state, a, heat, null, { keepPass: true }), null)
+    a.race.d = b.race.d - 1.5
+    const close = viewOf(a, heat)
+    assert.equal(pick(close, persona), 'slingshot')
+    track(state, a, heat, close, 'slingshot')
+    a.race.d = b.race.d + 0.5
+    a.race.boost -= 4
+    heat.clock += 0.2
+    const result = record(state, a, heat, null, { keepPass: true })
+    assert.deepEqual([result.tactic, result.target, result.places, result.spent], ['slingshot', b.id, 1, 5])
+    assert.deepEqual(state.reports, [])
+    assert.equal(record(state, a, heat, null, { keepPass: true }), null)
+  }
+})
+
+test('a draw replacing a held pass or contact settles it before a later crossing', () => {
+  for (const hit of [false, true]) {
+    const { heat, a, b } = duel(7)
+    b.race.d += 4
+    Object.assign(a.race, { tow: 0.8, boost: 40 })
+    const view = viewOf(a, heat)
+    const state = { reports: [] }
+    record(state, a, heat, null)
+    track(state, a, heat, view, 'slingshot')
+    heat.clock += 0.1
+    a.race.boost -= 2
+    if (hit) heat.events.push({ kind: 'shove', rider: b.id, victim: a.id, d: a.race.d, ax: 0 })
+    const result = record(state, a, heat, null, { keepPass: true })
+    track(state, a, heat, view, 'settle')
+    const outcome = hit ? result : state.reports.shift()
+    assert.deepEqual(
+      [outcome.tactic, outcome.places, outcome.spent, outcome.scars.length],
+      ['slingshot', 0, 2, +hit],
+    )
+    a.race.d = b.race.d + 1
+    assert.equal(record(state, a, heat, null, { keepPass: true }), null)
+    assert.deepEqual(state.reports, [])
   }
 })
