@@ -394,28 +394,40 @@ test('the trees a rider knew come from its graph, by distance, the surest way fi
     [2, 'mark', 40, 1, 5],
     [9, 'saw', 100, 4, 8],
     [7, 'saw', 90, 2, 7.5],
-    [3, 'mark', 90.5, 2.5, 6],
+    // The first of its tree by number, and not the first the rider knew of.
+    [3, 'mark', 90.5, 2.5, 8],
     [8, 'crashed', 89, 1.5, 9],
   ])
   assert.deepEqual(learned, [
     { d: 40, x: 1, source: 'mark', at: 5, strikes: new Set([2]) },
-    { d: 90, x: 2, source: 'crashed', at: 6, strikes: new Set([3, 7, 8]) },
+    { d: 90, x: 2, source: 'crashed', at: 7.5, strikes: new Set([3, 7, 8]) },
     { d: 100, x: 4, source: 'saw', at: 8, strikes: new Set([9]) },
   ])
 })
 
 test('a graph with more strikes and trees than any view shows is read whole', async (t) => {
-  // Forty strikes at twelve trunks within 80 m, the first with eighteen of them.
+  // Forty strikes at twelve trunks within 80 m, the first with eighteen of them, each learned at a time
+  // that says nothing of its number.
   const strikes = Array.from({ length: 40 }, (_, i) => {
     const at = i < 18 ? 0 : 1 + (i % 11)
-    return [100 + i, i % 3 ? 'saw' : 'mark', 600 + 6.5 * at, (at % 5) - 2, i]
+    return [100 + i, i % 3 ? 'saw' : 'mark', 600 + 6.5 * at, (at % 5) - 2, (17 * i + 5) % 40]
   })
-  const learned = await knowing(t, strikes)
+  const learned = await knowing(
+    t,
+    strikes.toSorted((a, b) => a[4] - b[4]),
+  )
   assert.equal(learned.length, 12)
   const by = Map.groupBy(strikes, (s) => s[2])
   assert.deepEqual(
-    learned.map(({ d, at, strikes }) => [d, at, [...strikes]]),
-    [...by].sort((a, b) => a[0] - b[0]).map(([d, list]) => [d, list[0][4], list.map((s) => s[0])]),
+    learned.map(({ d, source, at, strikes }) => [d, source, at, [...strikes]]),
+    [...by]
+      .sort((a, b) => a[0] - b[0])
+      .map(([d, list]) => [
+        d,
+        list.some((s) => s[1] === 'saw') ? 'saw' : 'mark',
+        Math.min(...list.map((s) => s[4])),
+        list.map((s) => s[0]),
+      ]),
   )
   assert.equal(learned[0].strikes.size, 18)
 })

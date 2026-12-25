@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { gunzipSync } from 'node:zlib'
-import { assertBudget, rows, run } from '../scripts/relate/engine.mjs'
+import { rows, run } from '../scripts/relate/engine.mjs'
+import { sample, sampleStats } from '../scripts/relate/measure.mjs'
+import { calibrate } from '../src/frame-trial-heat.js'
 import { makeCourse } from '../src/geo.js'
 import { openCareer } from '../src/relate/career.js'
 import { readGraph } from '../src/relate/graph-reads.js'
@@ -44,15 +46,36 @@ function check({ nodes, edges, ms, bytes }) {
   assert.ok(bytes > 0)
 }
 
+// The 3 ms of the catalog hold on an idle desktop. A fixed multiple of them failed once in a full run on a
+// loaded machine, so the limit is a share of the calibration unit (scripts/calibration.mjs), the time of a
+// fixed workload in the same process. A run of it stands between every five reads, because the load on a
+// machine can change within a second.
+// Measured 2026-12-24 on four cores with Node 22, six runs idle and six beside eight busy loops. The slowest,
+// graph.world over 13 stations, took 0.052 to 0.077 of a unit in both, in medians of 3.8 to 5.8 ms and 8.5 to
+// 17.6 ms. The next, graph.mind, took 0.039 to 0.066, and the others at most 0.033.
+const SHARE = 1 / 6
 function budget(t, handle, statement, params) {
   return t.test(statement.name + ' budget', (t) => {
     assert.equal(statement.kind, 'read')
     assert.equal(statement.budgetMs, 3)
-    const ms = assertBudget(statement.name, () => rows(handle, statement, params), statement.budgetMs, {
-      samples: 30,
-      warmup: 3,
-    })
-    t.diagnostic(statement.name + ' median ' + ms.toFixed(3) + ' ms')
+    const read = () => rows(handle, statement, params)
+    const [reads, units] = [[], []]
+    // Uncounted, to warm both up.
+    sample(read, 0, 3)
+    sample(calibrate, 0, 1)
+    for (let i = 0; i < 6; i++) {
+      reads.push(...sample(read, 5, 0))
+      units.push(...sample(calibrate, 1, 0))
+    }
+    const [ms, unit] = [reads, units].map((times) => sampleStats(times).median)
+    const share = ms / unit
+    t.diagnostic(
+      `${statement.name} median ${ms.toFixed(3)} ms, ${share.toFixed(4)} of a unit of ${unit.toFixed(1)} ms`,
+    )
+    assert.ok(
+      share <= SHARE,
+      `${statement.name}: median ${ms.toFixed(3)} ms is ${share.toFixed(4)} of a unit, over ${SHARE.toFixed(4)}`,
+    )
   })
 }
 
