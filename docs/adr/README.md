@@ -70,6 +70,7 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0061](ADR/0061.md) | Simulation   | Price the edge of a shortcut in every baked line                                    |
 | [0062](ADR/0062.md) | Distribution | Turn Relate on by default in the web build and never wait for it                    |
 | [0063](ADR/0063.md) | Simulation   | Bring rivals to a plain Quick Run race and let the player ride alone                |
+| [0064](ADR/0064.md) | Simulation   | Show the player what the rivals told them before the start                          |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). A record stays a proposal until a maintainer reviews it. Use current source and tests to establish behavior.
 
