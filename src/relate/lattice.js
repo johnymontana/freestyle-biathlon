@@ -1,3 +1,4 @@
+import { square } from '../portable-math.js'
 import { layoutFeatures } from '../freestyle.js'
 import { clamp, STEP } from '../terrain.js'
 import { LANES, cellId } from './lanes.js'
@@ -24,6 +25,25 @@ export const round = (v, digits) => {
 export const PISTE = -1
 const lineIndex = (line) => (line ? line.i : PISTE)
 const bare = { ice: 0, powder: 0, moguls: 0, well: 0 }
+
+// A rider follows a line from its own lane, up to this many metres either side of it: LANE_SPREAD
+// in src/rivals/policy.js.
+export const laneSpread = 1.6
+// Seconds a second that riding a line `off` metres (0 or more) from the middle of a fork of this type
+// costs. Past the narrow half width of a shortcut balance drains, and each full balance lost is priced
+// at the branch's full recovery time. That is an upper bound for rivals, who reset and stand up sooner:
+// it is taken from the branch table, not fitted, and any value from 3 to 9 s bakes the same lines. The
+// price is the mean over the lanes a rider may take, spread evenly to laneSpread either side, so a line
+// near the edge pays for the riders it carries over it (#430).
+export function edgePrice(type, off) {
+  const { narrow, drain, recovery } = branchOf(type)
+  if (narrow === Infinity) return 0
+  // The mean of max(0, x - narrow) for x spread evenly from lo to hi. Only the line's own side counts:
+  // with laneSpread under narrow no lane reaches the far edge.
+  const [lo, hi] = [off - laneSpread, off + laneSpread]
+  const past = (square(Math.max(0, hi - narrow)) - square(Math.max(0, lo - narrow))) / (2 * (hi - lo))
+  return drain * recovery * past
+}
 
 export function courseLattice(course) {
   const { run, glades, snow } = course
@@ -110,11 +130,14 @@ export function courseLattice(course) {
       ? branchSpeed(a.grade, g.type)
       : steadySpeed(a.grade) + (piste ? lineSpeed(course, b.d, b.x) : 0)
     const v = clamp(cruise, 8, 40) * (1 - 0.35 * clamp(b.powder * 2, 0, 1))
-    const time = dist / v + (0.12 * Math.abs(across)) / 2.5
-    // Off a shortcut's narrow line the rider loses balance (#151): a risk, as a tree is.
+    // Off a shortcut's narrow line the rider loses balance (#151): a risk, as a tree is, and near its
+    // edge time, which every profile counts.
     const gb = b.line >= 0 ? glades[b.line] : null
     const narrow = gb ? branchOf(gb.type).narrow : Infinity
-    const offLine = gb && Math.abs(b.x - gb.offset(b.d)) > narrow ? 1 : 0
+    const off = gb ? Math.abs(b.x - gb.offset(b.d)) : 0
+    const offLine = off > narrow ? 1 : 0
+    const edge = gb ? edgePrice(gb.type, off) : 0
+    const time = (dist / v) * (1 + edge) + (0.12 * Math.abs(across)) / 2.5
     const risk = clamp(0.5 * b.ice + 0.3 * b.moguls + b.well + hazard[b.id] + offLine, 0, 3)
     const show = time * clamp(1 - 0.45 * reward[b.id], 0.1, 1) * (1 + risk)
     edges.push({
