@@ -26,13 +26,13 @@ import {
 } from './minds.js'
 
 // As the game starts a Quick Run heat, with its minds open and nothing told yet.
-async function start(id, n, seed, options = {}) {
+async function start(id, n, seed, { on = engine, ...options } = {}) {
   const course = makeCourse(grid, id)
   const lines = linesFor(course)
   const brains = new Map()
   const policy = mindedField(brains, { graded: true })
   const heat = startHeat(course, n, { seed, rules: '3', policy, difficulty: 'normal', lines })
-  return { course, heat, field: await openMinds(engine, heat, { lines, brains, ...options }) }
+  return { course, heat, field: await openMinds(on, heat, { lines, brains, ...options }) }
 }
 // What the line-up card does while it waits. Resolves to the frames until the player has heard all.
 async function gather(field) {
@@ -144,6 +144,32 @@ test('a rival that bears a grudge sends the player to the wrong place, and the l
     await gate.close()
     await freeMind(engine, mind)
   }
+})
+
+test('a device too slow for the timeout of the race still hears everything', async () => {
+  // In the game a single statement is cut off after 8 ms, and one within a transaction is not.
+  const on = {
+    ...engine,
+    call: async (handle, { name }) => {
+      throw new Error(name + ': query timed out after 8ms')
+    },
+  }
+  const hear = async (options) => {
+    const { field } = await start('rising-wolf', 5, 1, options)
+    try {
+      for (let frames = -1; frames < field.stats.gateMs.length;) {
+        frames = field.stats.gateMs.length
+        field.gather()
+        await field.settle()
+      }
+      return { frames: field.stats.gateMs.length, tips: await field.tips() }
+    } finally {
+      await field.close()
+    }
+  }
+  const slow = await hear({ on })
+  assert.ok(slow.tips.length > 0)
+  assert.deepEqual(slow, await hear())
 })
 
 test('the player hears first and the rivals hear the same', async () => {

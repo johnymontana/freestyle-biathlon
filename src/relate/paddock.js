@@ -176,11 +176,17 @@ export async function ask(engine, paddock, name, params = {}) {
   return engine.call(paddock.handle, catalog.reads[name], params)
 }
 
-// The player's tips, for the line-up card and the results: as a snapshot, so that a slow phone's race
-// timeout cannot cut the one read of them short.
-export async function playerTips(engine, paddock) {
+// The same for a read that must not be lost: as a snapshot, which the race timeout does not cut short.
+async function whole(engine, paddock, statement, params) {
   if (!engine || !isOpen(paddock)) return null
-  return (await readSnapshot(engine, paddock.handle, [[catalog.playerTips]]))?.[0] ?? null
+  return (await readSnapshot(engine, paddock.handle, [[statement, params]]))?.[0] ?? null
 }
+
+// What one rider offers another. Every other step of the exchange is in a transaction already, and one
+// slow answer to this read would end it for everybody.
+export const offered = (engine, paddock, { from, to }) => whole(engine, paddock, catalog.offers, { from, to })
+
+// The player's tips, for the line-up card and the results.
+export const playerTips = (engine, paddock) => whole(engine, paddock, catalog.playerTips)
 
 export const closePaddock = (engine, paddock) => closeOnce(engine, paddock)

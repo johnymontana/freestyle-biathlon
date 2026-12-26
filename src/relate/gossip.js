@@ -7,7 +7,7 @@ import { beliefKey } from './mind.js'
 import { mindSeed } from './seed.js'
 import { reviseTips } from './history.js'
 import { repriceMany } from './map.js'
-import { acknowledge, ask, buildPaddock, closePaddock, confirm, playerTips } from './paddock.js'
+import { acknowledge, buildPaddock, closePaddock, confirm, offered, playerTips } from './paddock.js'
 import { failedTips, listen } from './statements/mind.js'
 
 // The authored crew, ally and rivalry ties in feelings.js can each change
@@ -168,10 +168,9 @@ export function startGate(engine, minds, heat) {
       return
     }
     const pair = pairs.shift()
-    const { from, to } = pair
-    const offers = await ask(engine, paddock, 'offers', { from, to })
+    const offers = await offered(engine, paddock, pair)
     if (!offers || !counting()) return stop()
-    const listener = listeners.get(to)
+    const listener = listeners.get(pair.to)
     // The player has no private graph. A delivery to them makes no claim on
     // their behalf, but it still counts as having heard the tip.
     const delivered = listener
