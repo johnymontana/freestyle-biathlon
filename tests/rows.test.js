@@ -676,6 +676,20 @@ test('what an earlier version knew of the career in this browser is taken over o
   }
 })
 
+test('a deletion takes the flags with it that an earlier version would blame the browser by', async () => {
+  const storage = localStorage()
+  const old = new Profile({ storage, courses: [], siteIds: [] })
+  old.data.onboarding = flagged('durable', 'memory').onboarding
+  old.save()
+  const { slot } = slotOn(device(), storage)
+  await slot.recordHeat(syntheticHeat(0, random(1)))
+  const flags = () => JSON.parse(storage.getItem('glacier.profile.v1')).onboarding
+  assert.equal(flags()['history-durable'], true)
+  assert.deepEqual(await slot.clear(), { left: false })
+  assert.deepEqual(flags(), { career: true })
+  await close(slot)
+})
+
 test('a deletion waits for the heat that is being written, and takes it too', async () => {
   const d = device()
   const { slot } = slotOn(d, localStorage())
