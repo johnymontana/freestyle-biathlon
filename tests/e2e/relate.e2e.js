@@ -549,7 +549,7 @@ for (const [name, goes, minds] of [
 // rows. Each line is "Ice in the Spruce Hollow shortcut at 220 m: Ilse, Noor and 3 others", or with "on
 // the left", "in the middle" or "on the right" for a place on the piste.
 const LINE =
-  /^(Ice|Tree wells?) (?:in the (.+) shortcut|(on the left|in the middle|on the right)) at ([\d.]+) (k?m): (.+)$/
+  /^(Ice|Tree wells?) (?:in the (.+) shortcut|(on the left|in the middle|on the right)) at ([\d.]+)\u00a0(k?m): (.+)$/
 async function toldRight(page, box) {
   const lines = await box.locator('li').allTextContents()
   assert.ok(lines.length >= 1 && lines.length <= 3, `${lines.length} lines`)

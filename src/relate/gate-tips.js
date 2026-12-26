@@ -30,7 +30,8 @@ function region() {
 }
 function fill(box, lines) {
   const list = el('ul')
-  list.append(...lines.map((line) => el('li', line.text)))
+  // The distance stays on one row with its unit.
+  list.append(...lines.map((line) => el('li', line.text.replace(/(\d) (\S+:)/, '$1\u00a0$2'))))
   box.replaceChildren(el('small', 'Your rivals say'), list)
 }
 
