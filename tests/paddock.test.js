@@ -63,6 +63,8 @@ const data = [
       claim(6, 'well', 0.8, ['b', 'you']),
       claim(7, 'ice', 0.9),
       claim(22, 'well', 1),
+      { ...claim(24, 'ice', 0.9, ['b', 'you']), source: 'bluff' },
+      { ...claim(26, 'ice', 0.9, ['b']), source: 'bluff' },
     ],
   },
   {
@@ -118,6 +120,7 @@ const expected = {
     return claims
       .filter((c) => crews.get(c.id) === crew && c.to.length && c.to.every((id) => crews.get(id) === crew))
       .map(({ key }) => ({ key }))
+      .sort((a, b) => (a.key < b.key ? -1 : 1))
   },
   feudTriangles({ g }) {
     return shown
@@ -136,7 +139,14 @@ const expected = {
   },
   playerTips() {
     const told = claims.filter((c) => c.to.includes('you') && ['ice', 'well'].includes(c.kind))
-    return told.map(({ kind, spot, station, lane, id }) => ({ kind, spot, station, lane, teller: id }))
+    return told
+      .map(({ kind, spot, station, lane, id }) => ({ kind, spot, station, lane, teller: id }))
+      .sort((a, b) => a.station - b.station)
+  },
+  playerBluffs() {
+    return claims
+      .filter((c) => c.source === 'bluff' && c.to.includes('you'))
+      .map(({ spot, kind, id }) => ({ spot, kind, teller: id }))
   },
 }
 
@@ -159,9 +169,12 @@ test('the public reads agree with the published rows, including doubts and the p
     feudTriangles: [{ g: 0.7 }, { g: 0.8 }],
     playerBlind: windows,
     playerTips: [{}],
+    playerBluffs: [{}],
   }
   assert.deepEqual(await playerTips(engine, graph), [
     { kind: 'well', spot: spot(6), station: 6, lane: 4, tellers: ['a', 'b'] },
+    // Nothing in what the player reads before the race tells a bluff from the rest.
+    { kind: 'ice', spot: spot(24), station: 24, lane: 4, tellers: ['a'] },
   ])
   for (const [name, inputs] of Object.entries(cases))
     for (const params of inputs)

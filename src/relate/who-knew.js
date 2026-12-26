@@ -30,13 +30,13 @@ function clear(spots, course) {
   return true
 }
 
-// ridden: the places. claims and tips: the rows. riders: the heat's, in the order of the line-up, with the
+// ridden: the places. tips, claims and bluffs: the rows. riders: the heat's, in the order of the line-up, with the
 // player's id. -> up to three of { text, kind, fork, d, spots, warned, quiet }, where d is in metres and the
 // last two are ids: those who had told the player, and those who knew and had not.
-export function knewLines(ridden, { tips, claims }, { course, riders, player }) {
+export function knewLines(ridden, { tips, claims, bluffs }, { course, riders, player }) {
   const rivals = riders.filter((r) => r.id !== player)
-  const lies = claims.filter((c) => c.source === 'bluff' && c.told === player)
-  const lied = (id, spot) => lies.some((c) => c.id === id && c.kind === spot.kind && c.spot === spot.spot)
+  const lied = (id, spot) =>
+    bluffs.some((b) => b.teller === id && b.kind === spot.kind && b.spot === spot.spot)
   const told = places(tips)
   const honest = (tip) => rivals.filter((r) => tip.some((s) => s.tellers.includes(r.id) && !lied(r.id, s)))
   const at = (spots, d = start(spots)) =>
@@ -82,7 +82,7 @@ export function knewLines(ridden, { tips, claims }, { course, riders, player }) 
       quiet: quiet.map((r) => r.id),
     }
   }
-  function bluff({ id, kind, spot }) {
+  function bluff({ teller, kind, spot }) {
     const tip = told.find((t) => t.some((s) => s.kind === kind && s.spot === spot))
     const spots = tip.filter((s) => s.spot === spot)
     const [{ fork }] = spots
@@ -90,7 +90,7 @@ export function knewLines(ridden, { tips, claims }, { course, riders, player }) 
     const where = `${whereabouts(tip, course)} at ${down(d)}`
     const none = clear(spots, course) ? ' There was none.' : ''
     return {
-      text: `${names(rivals.filter((r) => r.id === id))} warned you of ${WORDS[kind].a} ${where}. It was a bluff.${none}`,
+      text: `${names(rivals.filter((r) => r.id === teller))} warned you of ${WORDS[kind].a} ${where}. It was a bluff.${none}`,
       kind,
       fork,
       d,
@@ -112,6 +112,6 @@ export function knewLines(ridden, { tips, claims }, { course, riders, player }) 
   return [
     trouble && line(trouble),
     most && line(most),
-    lies.length ? bluff(lies[0]) : missed && line(missed),
+    bluffs.length ? bluff(bluffs[0]) : missed && line(missed),
   ].filter(Boolean)
 }

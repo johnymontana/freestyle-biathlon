@@ -116,13 +116,13 @@ const know = (station, who, to = [], { lane = 4, kind = 'ice', source = 'saw' } 
     kind,
     id: ids[i],
     source,
-    told: to.includes(i) ? 'player' : null,
   })),
+  bluffs: source === 'bluff' ? to.map((i) => ({ ...spotOf(station, lane), kind, teller: ids[i] })) : [],
 })
 const say = (places, ...known) =>
   knewLines(
     places,
-    { tips: known.flatMap((k) => k.tips), claims: known.flatMap((k) => k.claims) },
+    Object.fromEntries(['tips', 'claims', 'bluffs'].map((of) => [of, known.flatMap((k) => k[of])])),
     { course: wolf, riders, player: 'player' },
   ).map((l) => l.text)
 

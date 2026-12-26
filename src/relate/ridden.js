@@ -10,23 +10,23 @@ const KINDS = Object.keys(UNDERFOOT)
 // How many metres before a fall or a tree strike the tape's last look at the snow may be.
 const CLOSE = 5
 
-// The spot under the skis at a frame of the tape and the kinds of trouble there, or null off the snow and
-// for a rider who is down.
-function footing({ phase, line, air, ramp, down, skier, snow }) {
-  if (phase !== 'ski' || air || ramp || down || !snow) return null
+const metres = ({ skier }) => skier[skierIndex.d]
+// Whether the skier of a frame is on the snow and up.
+const onSnow = ({ phase, air, ramp, down, snow }) => phase === 'ski' && !air && !ramp && !down && !!snow
+// The kinds of trouble under the skis at a frame. A tape has thousands and few of them have any.
+const kindsOf = ({ snow }) => KINDS.filter((kind) => snow.values[snowIndex[kind]] > UNDERFOOT[kind])
+// The spot under the skis at a frame.
+function footing({ line, skier }) {
   const d = skier[skierIndex.d]
   const x = skier[skierIndex.x]
-  return {
-    d,
-    station: line ? forkStation(line, d) : stationAt(d),
-    lane: line ? forkLane(line.i, x) : laneAt(x),
-    kinds: KINDS.filter((kind) => snow.values[snowIndex[kind]] > UNDERFOOT[kind]),
-  }
+  return line
+    ? { station: forkStation(line, d), lane: forkLane(line.i, x) }
+    : { station: stationAt(d), lane: laneAt(x) }
 }
 
 // Which kind of trouble an event of the player's puts down to the snow: a tree that they hit stands in its
 // well, and a rider can lose their balance on either. A rival who knocked them down is named as `actor`.
-function blames(event, { kinds }) {
+function blames(event, kinds) {
   if (event.kind === 'tree' || event.cause === 'tree') return kinds.includes('well') ? 'well' : null
   return event.cause === 'balance' && !event.actor ? (kinds[0] ?? null) : null
 }
@@ -36,22 +36,20 @@ function blames(event, { kinds }) {
 // `trouble`, 'tree' or 'fall', and `at`, the spot of it.
 export function ridden({ course, frames }, events, player) {
   const seen = new Map()
-  const looks = []
-  for (const frame of frames) {
-    const look = footing(frame)
-    if (!look) continue
-    looks.push(look)
-    const { station, lane } = look
-    const spot = `r${course.run}:s${station}:l${lane}`
-    for (const kind of look.kinds)
-      if (!seen.has(kind + spot)) seen.set(kind + spot, { kind, spot, station, lane })
-  }
+  for (const frame of frames)
+    if (onSnow(frame))
+      for (const kind of kindsOf(frame)) {
+        const { station, lane } = footing(frame)
+        const spot = `r${course.run}:s${station}:l${lane}`
+        if (!seen.has(kind + spot)) seen.set(kind + spot, { kind, spot, station, lane })
+      }
   const found = places([...seen.values()]).map((spots) => ({ kind: spots[0].kind, spots }))
   for (const event of events) {
     if (event.rider !== player || !['tree', 'fall'].includes(event.kind)) continue
-    const look = looks.findLast((l) => l.d <= event.d)
-    if (!look || event.d - look.d > CLOSE) continue
-    const kind = blames(event, look)
+    const last = frames.findLast((f) => metres(f) <= event.d && onSnow(f))
+    if (!last || event.d - metres(last) > CLOSE) continue
+    const kind = blames(event, kindsOf(last))
+    const look = footing(last)
     const here = (s) => s.station === look.station && s.lane === look.lane
     const place = kind && found.find((p) => p.kind === kind && p.spots.some(here))
     // The first fall in a place counts, or else the first tree.

@@ -176,21 +176,19 @@ export async function ask(engine, paddock, name, params = {}) {
   return engine.call(paddock.handle, catalog.reads[name], params)
 }
 
-// The same for a read that must not be lost: as a snapshot, which the race timeout does not cut short.
-async function whole(engine, paddock, statement, params) {
+// The same for reads that must not be lost: as a snapshot, which the race timeout does not cut short.
+// steps: [statement, params] -> the rows of each, or null.
+async function whole(engine, paddock, steps) {
   if (!engine || !isOpen(paddock)) return null
-  return (await readSnapshot(engine, paddock.handle, [[statement, params]]))?.[0] ?? null
+  return (await readSnapshot(engine, paddock.handle, steps)) ?? null
 }
 
 // What one rider offers another. Every other step of the exchange is in a transaction already, and one
 // slow answer to this read would end it for everybody.
-export const offered = (engine, paddock, { from, to }) => whole(engine, paddock, catalog.offers, { from, to })
+export const offered = async (engine, paddock, { from, to }) =>
+  (await whole(engine, paddock, [[catalog.offers, { from, to }]]))?.[0] ?? null
 
-// The player's tips, for the line-up card and the results: [{ kind, spot, station, lane, tellers }] down
-// the course, one for each patch.
-export async function playerTips(engine, paddock) {
-  const rows = await whole(engine, paddock, catalog.playerTips)
-  if (!rows) return null
+function byPatch(rows) {
   const patches = []
   for (const { teller, ...patch } of rows) {
     const last = patches.at(-1)
@@ -200,14 +198,26 @@ export async function playerTips(engine, paddock) {
   return patches
 }
 
+// The player's tips, for the line-up card: [{ kind, spot, station, lane, tellers }] down the course, one for
+// each patch.
+export async function playerTips(engine, paddock) {
+  const answer = await whole(engine, paddock, [[catalog.playerTips]])
+  return answer && byPatch(answer[0])
+}
+
 // What the results say of the places that the player skied over (#456), each { kind, spots } as ./ridden.js
-// gives it: the player's tips, and whoKnows on the spots of both.
+// gives it: the tips, who knew of the places and which tips were bluffs. One message to the worker: the page
+// is busy with the finish, and each answer waits for a gap between two frames.
 export async function knowledge(engine, paddock, ridden) {
-  const tips = await playerTips(engine, paddock)
-  if (!tips) return null
-  const spots = new Set([...ridden.flatMap((p) => p.spots), ...tips].map((s) => s.spot))
-  const claims = await whole(engine, paddock, catalog.whoKnows, { spots: [...spots] })
-  return claims && { tips, claims }
+  const spots = [...new Set(ridden.flatMap((p) => p.spots.map((s) => s.spot)))]
+  const answer = await whole(engine, paddock, [
+    [catalog.playerTips],
+    [catalog.whoKnows, { spots }],
+    [catalog.playerBluffs],
+  ])
+  if (!answer) return null
+  const [tips, claims, bluffs] = answer
+  return { tips: byPatch(tips), claims, bluffs }
 }
 
 export const closePaddock = (engine, paddock) => closeOnce(engine, paddock)

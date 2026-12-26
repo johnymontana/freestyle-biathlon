@@ -161,6 +161,17 @@ export const playerTips = statement(
   2,
 )
 
+// The bluffs that were told to the player, for the results alone (#456). It is a read of its own because
+// what the player sees before the race must not know of them.
+export const playerBluffs = statement(
+  'paddock.playerBluffs',
+  `MATCH (:Rider {player: true})<-[:SHARED_WITH]-(c:Claim)
+   WHERE c.source = 'bluff'
+   RETURN c.spot AS spot, c.kind AS kind, c.rider AS teller ORDER BY spot, kind, teller`,
+  'read',
+  2,
+)
+
 // Offers are private to the countdown exchange. Only an acknowledged
 // delivery may be observed as SHARED_WITH by any of the public reads.
 export const loadOffers = statement(
@@ -218,5 +229,6 @@ export const reads = {
   feudTriangles,
   playerBlind,
   playerTips,
+  playerBluffs,
   offers,
 }
