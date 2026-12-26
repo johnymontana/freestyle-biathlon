@@ -1,5 +1,5 @@
 // The career's settings entries (#73): its status line, "Back up career", "Restore career" and
-// "Delete career history", added under the profile's entries at run time, so index.html and the
+// "Delete history", added under the profile's entries at run time, so index.html and the
 // offline file stay as they are. main.js calls this only with Relate on (./engine.js).
 
 const make = (tag, props, ...children) => {
@@ -17,7 +17,7 @@ export function careerSettings(slot, after) {
   status.setAttribute('role', 'status')
   const backup = make('button', { id: 'backupCareer', type: 'button' }, 'Back up career')
   const restore = make('button', { id: 'restoreCareer', type: 'button' }, 'Restore career')
-  const erase = make('button', { id: 'deleteCareer', type: 'button' }, 'Delete career history')
+  const erase = make('button', { id: 'deleteCareer', type: 'button', className: 'quiet' }, 'Delete history')
   const picker = make('input', {
     type: 'file',
     id: 'careerFile',
@@ -59,8 +59,10 @@ export function careerSettings(slot, after) {
     question.textContent = ''
     question.hidden = confirm.hidden = true
   }
-  const ask = (text, { yes, no, from, run }) => {
+  // `quiet` leaves the answer that keeps things as they are the prominent one.
+  const ask = (text, { yes, no, from, run, quiet = false }) => {
     pending = { from, run }
+    accept.className = quiet ? 'quiet' : ''
     question.textContent = text
     accept.textContent = yes
     cancel.textContent = no
@@ -115,6 +117,7 @@ export function careerSettings(slot, after) {
         {
           yes: 'Delete history',
           no: 'Keep history',
+          quiet: true,
           from: erase,
           run: async () => {
             say('Deleting career history…')

@@ -384,7 +384,7 @@ const BACKUP = {
 // What else the game keeps in the browser.
 const KEPT = { 'rush.best.rising-wolf': '{"score":2000}', 'rush.landing.basin': 'A' }
 
-test('Delete career history empties the career for good and leaves the rest', async () => {
+test('Delete history empties the career for good and leaves the rest', async () => {
   const from = await site()
   const context = await visitor()
   await context.addInitScript((kept) => {
