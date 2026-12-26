@@ -10,19 +10,19 @@ permissions:
   contents: read
 
 jobs:
-  # A required check, for the jobs checks and relate and every shard of unit. It always runs, because
-  # GitHub skips a job whose needs did not succeed and counts a skipped required check as passed. Its
-  # step fails it instead.
+  # A required check, for the jobs checks, relate and quick-run and every shard of unit. It always runs,
+  # because GitHub skips a job whose needs did not succeed and counts a skipped required check as passed.
+  # Its step fails it instead.
   verify:
-    needs: [checks, unit, relate]
+    needs: [checks, unit, relate, quick-run]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Stop unless checks, every unit shard and relate succeeded
-        if: needs.checks.result != 'success' || needs.unit.result != 'success' || needs.relate.result != 'success'
+      - name: Stop unless checks, every unit shard, relate and quick-run succeeded
+        if: needs.checks.result != 'success' || needs.unit.result != 'success' || needs.relate.result != 'success' || needs['quick-run'].result != 'success'
         run: |
-          echo "::error::checks: ${{ needs.checks.result }}, unit shards: ${{ needs.unit.result }}, relate: ${{ needs.relate.result }}. All must succeed."
+          echo "::error::checks: ${{ needs.checks.result }}, unit shards: ${{ needs.unit.result }}, relate: ${{ needs.relate.result }}, quick-run: ${{ needs['quick-run'].result }}. All must succeed."
           exit 1
 
   checks:
