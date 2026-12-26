@@ -77,3 +77,39 @@ test('practice opens a few minds, leaves none open and stops when a scene begins
   assert.equal(opened, 4)
   assert.equal(open.size, 0)
 })
+
+test("a device that is slow over the engine's first statement practises no more", async () => {
+  const open = new Set()
+  let opened = 0
+  let written = 0
+  const counted = {
+    create: async () => (open.add(++opened), opened),
+    writeSteps: async () => ++written,
+    free: async (handle) => open.delete(handle),
+  }
+  const taking = (ms, at = 0) => [counted, course, lines, () => true, () => (at += ms)]
+  await practise(...taking(400))
+  assert.deepEqual([opened, written, open.size], [1, 1, 0])
+  await practise(...taking(100))
+  assert.deepEqual([opened, open.size], [4, 0])
+})
+
+test("a visit's first heat asks for one rider's mind at a time, and frees them if it goes on without", async () => {
+  // A race worker that takes a whole seed as one message.
+  const open = new Set()
+  let asked = 0
+  const worker = Object.create(engine, {
+    seed: { value: async () => (open.add(++asked), asked) },
+    free: { value: async (handle) => open.delete(handle) },
+  })
+  const heat = new Heat(course, entries(4), { seed: 4, rules: '2' })
+  const gone = new AbortController()
+  const before = []
+  const between = async () => {
+    before.push(asked)
+    if (asked === 2) gone.abort()
+  }
+  const options = { lines, lattice, world: () => world, between }
+  assert.equal(await openMinds(worker, heat, { ...options, signal: gone.signal }), null)
+  assert.deepEqual([before, asked, open.size], [[1, 2], 2, 0])
+})

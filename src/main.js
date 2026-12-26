@@ -1114,6 +1114,10 @@ async function loadScene(mode, course, drill = null) {
     show('titleScene', false)
     resume()
     if (mode === 'ski') holdLineup()
+    // Only once the card, or a Circuit's first frame, is on the screen: what the page then does for the
+    // minds of a visit's first heat would hold it back.
+    const start = mode === 'ski' && relateIn
+    if (start) requestAnimationFrame(() => setTimeout(() => signal.aborted || start.drawn()))
     if (air && tour.choices.length) offerRuns()
     else if (air && !air.school) briefing()
   } catch (e) {
@@ -1450,6 +1454,7 @@ const relateWorlds = __RELATE__
 const openFieldMinds =
   __RELATE__ && relateOn
     ? async (heat, lines, brains, { engine: opening, asked, signal }, scene) => {
+        const opened = mindsOpened
         const engine = await opening
         if (!engine) return
         const field = await Promise.all([import('./relate/minds.js'), import('./relate/scheduler.js')])
@@ -1462,6 +1467,8 @@ const openFieldMinds =
               callMs: FRAME_CALL_MS,
               signal,
               brains,
+              // A first heat's are asked for while the player looks at the card: a rider at a time.
+              between: opened ? null : () => new Promise((resolve) => setTimeout(resolve)),
             })
             asked()
             return field
@@ -1576,7 +1583,6 @@ function finishField(r) {
 // podium sound (#183), writes the heat to the career (#71) and reads the results story (#66),
 // which waits for the whole field so its lead changes and places are final.
 function fieldDone(r) {
-  if (__RELATE__) riderMinds?.stopTurns()
   if (__RELATE__ && debug && !r.session) debug.snapshot(true)
   settleCircuit()
   const me = r.results().find((row) => row.player)
@@ -1857,14 +1863,13 @@ async function startSki(course, signal) {
         return relateWorlds.open(course, signal)
       })
       .then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
-  // The minds of a visit's first heat open once the course is drawn, behind the line-up card and during
-  // the countdown (stepRace). Later ones are asked for before the terrain takes the page.
+  // The minds of a visit's first heat open once the course is on the screen (loadScene), behind the line-up
+  // card and during the countdown (stepRace). Later ones are asked for before the terrain takes the page.
   const minds = relateIn && openFieldMinds(run.heat, lines.value, brains, relateIn, signal)
   await relateIn?.send(minds)
   signal.throwIfAborted()
   await world.load(race)
   signal.throwIfAborted()
-  relateIn?.drawn()
   // Practice shoots in the forecast it was given (#325).
   if (drill) chooseWeather(practice.weather ?? 0)
   // What was asked of the engine beside the course is not part of the first countdown draw.

@@ -53,7 +53,7 @@ export function heatStart({
       clearTimeout(timer)
       waited = now() - from
     },
-    // The course is in.
+    // The course is on the screen.
     drawn,
     end,
   }
