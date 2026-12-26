@@ -100,6 +100,9 @@ export function installE2E(game) {
       course: race.course.id,
       rivals: run.rivals.length,
       minds: game.minds()?.size ?? 0,
+      // The turns those minds took, and the decisions of theirs that riders acted on.
+      turns: game.minds()?.stats.turns ?? 0,
+      intents: heat?.intents?.length ?? 0,
       seed: heat?.seed ?? null,
       settled: run.settled,
       events: heat ? counts(heat.events) : {},
