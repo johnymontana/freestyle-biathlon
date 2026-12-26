@@ -1848,6 +1848,8 @@ async function startSki(course, signal) {
       .then((engine) => {
         if (!engine || signal.aborted) return
         relate = engine
+        // The practice minds' work belongs to no frame of this heat.
+        engine.spent()
         return relateWorlds.open(course, signal)
       })
       .then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
@@ -1861,8 +1863,8 @@ async function startSki(course, signal) {
   relateIn?.drawn()
   // Practice shoots in the forecast it was given (#325).
   if (drill) chooseWeather(practice.weather ?? 0)
-  // Exclude the field's loading work from the first countdown draw.
-  if (__RELATE__ && phases && riderMinds) relate?.spent()
+  // What was asked of the engine beside the course is not part of the first countdown draw.
+  if (__RELATE__ && phases) relate?.spent()
   world.setRivals(run.rivals, run.heat?.player, run.heat && livePlaces(run.heat))
   world.setLivery(riding?.palette)
   hudField?.dispose()
