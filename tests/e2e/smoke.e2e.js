@@ -334,6 +334,12 @@ async function standings(page, s) {
   )
   const table = page.locator('#standings tbody tr')
   await table.nth(RIVALS).waitFor({ timeout: WAIT })
+  // The field came home between two frames: the panel shows it as final from the next one on.
+  await page.waitForFunction(
+    () => !document.getElementById('standings').textContent.includes('Racing'),
+    null,
+    { timeout: WAIT },
+  )
   assert.equal(await table.count(), RIVALS + 1)
   const shown = await table.allTextContents()
   rows.forEach((r, i) => assert.ok(shown[i].includes(r.name), `row ${i + 1} is ${r.name}: ${shown[i]}`))
