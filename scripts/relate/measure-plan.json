@@ -1,11 +1,48 @@
 {
-  "id": "p1-smoke-2",
-  "purpose": "Proves the changed gate and comparison cells without feature arms, end to end. Judges nothing.",
-  "blocks": [{ "label": "tuning", "start": 1 }],
-  "seeds": 3,
+  "id": "p1-final",
+  "purpose": "The falls and overtakes marks on 400 held-out seeds. The first 100 also check the 60 fps race and race every course and the mind without tree learning.",
+  "blocks": [
+    {
+      "label": "held-out-1",
+      "start": 1200001,
+      "fps": ["unpaced", 60, 30],
+      "courses": [
+        "logan-pass",
+        "rising-wolf",
+        "lake-mcdonald",
+        "garden-wall",
+        "numa-woods",
+        "hidden-lake",
+        "reynolds-creek",
+        "many-glacier",
+        "two-medicine",
+        "bowman-lake",
+        "piegan-shoulder",
+        "josephine-bowl",
+        "mount-brown",
+        "iceberg-lake"
+      ],
+      "ablate": ["trunks"]
+    },
+    {
+      "label": "held-out-2",
+      "start": 1200101
+    },
+    {
+      "label": "held-out-3",
+      "start": 1200201
+    },
+    {
+      "label": "held-out-4",
+      "start": 1200301
+    }
+  ],
   "rules": [2, 3],
   "fps": ["unpaced", 30],
-  "courses": ["logan-pass"],
+  "courses": ["logan-pass", "rising-wolf", "lake-mcdonald", "garden-wall", "numa-woods"],
   "ablate": [],
-  "flags": { "learning": "off" }
+  "seeds": 100,
+  "flags": {
+    "learning": "off"
+  }
 }
