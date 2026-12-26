@@ -1458,7 +1458,7 @@ const openFieldMinds =
         const engine = await opening
         if (!engine) return
         const field = await Promise.all([import('./relate/minds.js'), import('./relate/scheduler.js')])
-          .then(([{ openMinds }, { FRAME_CALL_MS, rateFor }]) => {
+          .then(([{ openMinds }, { FRAME_CALL_MS, breather, rateFor }]) => {
             const field = openMinds(engine, heat, {
               lines,
               event: circuitHeat ? circuit.event : null,
@@ -1466,9 +1466,9 @@ const openFieldMinds =
               rate: rateFor(graphics.level),
               callMs: FRAME_CALL_MS,
               signal,
+              // A first heat's are asked for while the player looks at the card, which must stay lively.
+              between: opened ? null : breather(),
               brains,
-              // A first heat's are asked for while the player looks at the card: a rider at a time.
-              between: opened ? null : () => new Promise((resolve) => setTimeout(resolve)),
             })
             asked()
             return field
@@ -1855,8 +1855,9 @@ async function startSki(course, signal) {
   // to the performance monitor's Relate line unless this start is aborted first.
   if (__RELATE__ && relateIn)
     relateIn.engine
-      .then((engine) => {
-        if (!engine || signal.aborted) return
+      .then(async (engine) => {
+        // An engine that is broken gets no pack, so none is downloaded.
+        if (!(await engine?.started) || signal.aborted) return
         relate = engine
         // The practice minds' work belongs to no frame of this heat.
         engine.spent()

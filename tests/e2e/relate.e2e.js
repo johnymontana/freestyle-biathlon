@@ -636,7 +636,10 @@ for (const [name, relate] of [
       const before = from.asked.length
       await advance(page, 10)
       await pause(1000)
-      assert.equal(from.asked.length, before)
+      assert.deepEqual(from.asked.slice(before), [])
+      // The course's pack is for an engine that has started.
+      const packs = from.asked.filter((path) => path.includes('.rl-'))
+      assert.deepEqual(packs, [])
     } finally {
       await context.close()
       await from.close()

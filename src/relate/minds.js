@@ -352,8 +352,8 @@ export async function openMinds(
     clock = meter(engine),
     // Aborted when the heat goes on without its minds: none opens after that.
     signal = null,
-    // With a race worker, what to wait for between two riders, or null to ask it for all at once. Each
-    // rider's seed is work for the page.
+    // With a race worker, what to wait for between two riders (breather in ./scheduler.js), or null to
+    // ask it for all at once. Each rider's seed is work for the page.
     between = null,
   } = {},
 ) {

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Heat } from '../src/heat.js'
 import { openMinds, practise } from '../src/relate/minds.js'
+import { writeSteps } from '../src/relate/seed.js'
 import { course, dt, engine, entries, finishes, lattice, lines, world } from './minds.js'
 
 const waiting = (heat) => heat.riders.every((r) => r.race.phase === 'count')
@@ -17,14 +18,21 @@ const COUNTDOWN = (() => {
 })()
 
 // The heat with minds that open before the update `join`. `gate` is how many frames of the countdown the
-// field gets, in which the riders exchange tips (src/relate/gossip.js).
-async function race(join, gate = Infinity) {
+// field gets, in which the riders exchange tips (src/relate/gossip.js). `given` is what else the page
+// gives openMinds.
+async function race(join, gate = Infinity, given = {}) {
   const heat = new Heat(course, entries(4), { seed: 4, rules: '2' })
   let field = null
   for (let k = 0; !heat.done && heat.clock < 900; k++) {
     if (k === join) {
       assert.ok(waiting(heat))
-      field = await openMinds(engine, heat, { lines, lattice, world: () => world, budgetMs: Infinity })
+      field = await openMinds(engine, heat, {
+        lines,
+        lattice,
+        world: () => world,
+        budgetMs: Infinity,
+        ...given,
+      })
     }
     if (field && (!waiting(heat) || gate-- > 0)) {
       field.frame()
@@ -92,6 +100,34 @@ test("a device that is slow over the engine's first statement practises no more"
   assert.deepEqual([opened, written, open.size], [1, 1, 0])
   await practise(...taking(100))
   assert.deepEqual([opened, open.size], [4, 0])
+})
+
+test('a field asked for a rider at a time has the same graphs and races the same heat', async () => {
+  // What a race worker is sent, which takes a rider's whole graph as one message.
+  const asking = async (given) => {
+    const sent = []
+    engine.seed = async (steps) => {
+      sent.push(steps)
+      const handle = await engine.create()
+      assert.ok(await writeSteps(engine, handle, steps))
+      return handle
+    }
+    try {
+      return { sent, heat: await race(0, Infinity, given) }
+    } finally {
+      delete engine.seed
+    }
+  }
+  let waits = 0
+  const between = () => new Promise((resolve) => (waits++, setTimeout(resolve)))
+  const atOnce = await asking({})
+  const byTurns = await asking({ between })
+  assert.equal(waits, 3)
+  assert.ok(atOnce.sent.length >= 4)
+  assert.deepEqual(byTurns.sent, atOnce.sent)
+  assert.deepEqual(byTurns.heat, atOnce.heat)
+  for (const what of ['intents', 'events', 'finishes'])
+    assert.deepEqual(byTurns.heat[what], early[what], what)
 })
 
 test("a visit's first heat asks for one rider's mind at a time, and frees them if it goes on without", async () => {
