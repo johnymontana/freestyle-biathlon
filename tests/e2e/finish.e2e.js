@@ -167,6 +167,86 @@ for (const [name, viewport] of Object.entries({ desktop: DESKTOP, phone: PHONE }
     }
   })
 
+// A heat of five rivals who have told the player what they know, raced to the player's finish.
+async function toldAtTheLine(viewport = SMALL, course = 13) {
+  const visited = await visit(`?run=${course}&rivals=5&e2e&finale&prerace&seed=1`, viewport)
+  const { page } = visited
+  await page.waitForFunction(() => window.__rush.fetched(), null, { polling: 100 })
+  await page.locator('#start').click()
+  await page.locator('#panel > .riderCard').first().waitFor()
+  await page.keyboard.press('Enter')
+  await page.locator('#panel > .lineupCard').waitFor()
+  await page.waitForFunction(() => window.__rush.state()?.minds === 5, null, { polling: 50 })
+  await page.waitForFunction(async () => (await window.__rush.tips())?.length >= 0, null, { polling: 50 })
+  if (course === 13) await page.locator('#panel > .gateTips li').first().waitFor()
+  await page.keyboard.press('Enter')
+  await page.locator('#overlay').waitFor({ state: 'hidden' })
+  await page.evaluate(() => window.__rush.advance(400, { pilot: true, settle: false }))
+  await page.locator('.finale').waitFor({ state: 'visible' })
+  return visited
+}
+const results = (page) => page.locator('#standings').waitFor({ state: 'visible' })
+const knew = (page) => page.locator('#panel > .gateTips')
+
+test('the results say who knew, the same after the run home is watched as after it is skipped', async () => {
+  const skipped = await toldAtTheLine()
+  let lines
+  try {
+    const { page } = skipped
+    await page.keyboard.press('Escape')
+    await results(page)
+    const card = knew(page)
+    // It is there with the results, under the table, and leaves the focus where it was.
+    assert.ok(await card.isVisible())
+    lines = await card.locator('li').allTextContents()
+    assert.ok(lines.length > 0 && lines.length <= 3)
+    for (const line of lines) assert.match(line, /^(You .+ at |.+ warned you of ).+\.$/)
+    assert.equal(await card.locator('small').textContent(), 'Who knew?')
+    assert.ok(await page.locator('#panel > .primary').evaluate((el) => el === document.activeElement))
+    assert.equal(await card.getAttribute('role'), 'status')
+    await page.waitForFunction(() => !document.querySelector('#panel > .gateTips [aria-hidden]'))
+    // The replay comes back to the same results.
+    await page.getByRole('button', { name: 'Watch replay' }).first().click()
+    await page.locator('#overlay').waitFor({ state: 'hidden' })
+    await page.keyboard.press('Escape')
+    await results(page)
+    assert.deepEqual(await card.locator('li').allTextContents(), lines)
+    assert.deepEqual(skipped.errors, [])
+  } finally {
+    await skipped.close()
+  }
+
+  const watched = await toldAtTheLine()
+  try {
+    const { page } = watched
+    // The run-out plays to its end, and the player goes on from the board and the podium.
+    await page.locator('#board').waitFor({ state: 'visible' })
+    await page.waitForFunction(() => window.__rush.state().settled, null, { polling: 100 })
+    assert.equal(await knew(page).count(), 0, 'the board has its own to say')
+    await page.getByRole('button', { name: 'Continue' }).click()
+    await page.locator('.finale').waitFor({ state: 'visible' })
+    await page.keyboard.press('Enter')
+    await results(page)
+    assert.deepEqual(await knew(page).locator('li').allTextContents(), lines)
+    assert.deepEqual(watched.errors, [])
+  } finally {
+    await watched.close()
+  }
+})
+
+test('a course with neither ice nor wells has no card of who knew', async () => {
+  const { page, errors, close } = await toldAtTheLine(SMALL, 1)
+  try {
+    await page.keyboard.press('Escape')
+    await results(page)
+    assert.deepEqual(await page.evaluate(() => window.__rush.knew()), [])
+    assert.equal(await knew(page).count(), 0)
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
 // A career of one heat, as Back up career writes it.
 const BACKUP = {
   format: 'glacier-rush-career',

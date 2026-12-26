@@ -4,8 +4,8 @@ import { fill, look, region } from './gate-tips.js'
 import { ridden } from './ridden.js'
 import { knewLines } from './who-knew.js'
 
-// How many ms after the card the page gives a screen reader its text. A live region reads out what is
-// added to it, not what it comes with.
+const HEADING = 'Who knew?'
+// How many ms after the card a screen reader gets its text.
 const READ_OUT = 100
 
 // Asked as the player finishes: the tape has all of their race, and the paddock is open until the heat is
@@ -33,14 +33,14 @@ export function whoKnew({ field, heat, tape }) {
     show(table) {
       if (!lines.length || !table) return
       const card = region()
-      fill(card, 'Who knew?', lines)
+      fill(card, HEADING, lines)
       if (read) card.removeAttribute('role')
       else {
-        // Read out once: a panel drawn again has the lines as plain text.
+        // Read out once: a panel drawn again has the lines as plain text. A status is read out when text
+        // comes into it, not with what it brings along, so the same text goes in again.
         read = true
-        const parts = [...card.children]
-        for (const part of parts) part.setAttribute('aria-hidden', 'true')
-        setTimeout(() => parts.forEach((part) => part.removeAttribute('aria-hidden')), READ_OUT)
+        for (const part of card.children) part.setAttribute('aria-hidden', 'true')
+        setTimeout(() => fill(card, HEADING, lines), READ_OUT)
       }
       table.after(look(), card)
     },

@@ -99,8 +99,9 @@ export const tipChain = statement(
 )
 
 // Who has a claim on any of these spots: a row for each rider they told of it, or one with a null `told`.
-// The paddock has no writes once the first rider leaves the start, so they all knew it before then. A doubt (conf under 0.2) is not
-// knowledge, and `source` says when a claim is a bluff. UNWIND over the spots takes four times as long.
+// The paddock has no writes once the first rider leaves the start, so they all knew it before then. A doubt
+// (conf under 0.2) is not knowledge, and `source` says when a claim is a bluff. UNWIND over the spots takes
+// four times as long.
 export const whoKnows = statement(
   'paddock.whoKnows',
   `MATCH (r:Rider)-[:CLAIMS]->(c:Claim)-[:ABOUT]->(s:Spot)
