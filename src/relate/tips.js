@@ -1,5 +1,6 @@
 // What the rivals told the player at the start gate, as lines to read (#455). No DOM and no graph: the
 // rows are playerTips of ./paddock.js. A rival may bluff, and nothing here can tell or says so.
+// The results' lines in ./who-knew.js name their places and people with the same words.
 import { along, distance } from '../carto/units.js'
 import { STEP } from '../terrain.js'
 import { GLADE_LANES } from './lattice.js'
@@ -17,14 +18,15 @@ const MIDDLE = 4
 // The index of the fork that a lattice lane belongs to, or null on the piste.
 const forkOf = (lane) => (lane < LANES.length ? null : Math.floor((lane - LANES.length) / GLADE_LANES.length))
 
-const near = (a, b) =>
+// Whether two spots, { kind, station, lane, fork }, are one place to the player.
+export const near = (a, b) =>
   a.kind === b.kind &&
   a.fork === b.fork &&
   Math.abs(a.station - b.station) <= (a.fork === null ? NEAR.piste : NEAR.shortcut) &&
   (a.fork !== null || Math.abs(a.lane - b.lane) <= NEAR.lanes)
 
 // The rows as places, each of neighbouring spots.
-function places(rows) {
+export function places(rows) {
   let found = []
   for (const row of rows) {
     const spot = { ...row, fork: forkOf(row.lane) }
@@ -34,16 +36,25 @@ function places(rows) {
   return found
 }
 
-function side(spots) {
+// Where on the course a place is, before its distance.
+export function whereabouts(spots, course) {
+  const [{ fork }] = spots
+  if (fork !== null) return `in the ${course.glades[fork].name} shortcut`
+
   const x = spots.reduce((sum, s) => sum + LANES[s.lane], 0) / spots.length
   return x < -MIDDLE ? 'on the left' : x > MIDDLE ? 'on the right' : 'in the middle'
 }
 
 // How far down the course: "220 m", and from a kilometre on "1.22 km", as the card gives its length.
-const down = (m) => (m < 1000 ? distance(m) : along(m))
+export const down = (m) => (m < 1000 ? distance(m) : along(m))
+
+// The metres from the start to a place's first spot.
+export const start = (spots) => Math.min(...spots.map((s) => s.station)) * STEP
+
+export const nameOf = (rider) => rider.persona?.short ?? rider.name
 
 // Three names, or two and how many more.
-function people(names) {
+export function people(names) {
   const [first, second, ...more] = names
   if (more.length > 1) return `${first}, ${second} and ${more.length} others`
   return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names.at(-1) : first
@@ -55,14 +66,11 @@ function people(names) {
 export function tipLines(rows, { course, riders }) {
   const lines = places(rows).map((spots) => {
     const [{ kind, fork }] = spots
-    const d = Math.min(...spots.map((s) => s.station)) * STEP
-    const told = new Set(spots.flatMap((s) => s.tellers))
-    const tellers = riders.filter((r) => told.has(r.id))
+    const d = start(spots)
+    const tellers = riders.filter((r) => spots.some((s) => s.tellers.includes(r.id)))
     const what = kind === 'ice' ? 'Ice' : spots.length > 1 ? 'Tree wells' : 'Tree well'
-    const where = fork === null ? side(spots) : `in the ${course.glades[fork].name} shortcut`
-    const who = people(tellers.map((r) => r.persona?.short ?? r.name))
     return {
-      text: `${what} ${where} at ${down(d)}: ${who}`,
+      text: `${what} ${whereabouts(spots, course)} at ${down(d)}: ${people(tellers.map(nameOf))}`,
       kind,
       fork,
       d,

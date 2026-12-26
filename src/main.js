@@ -100,6 +100,7 @@ import { dropFor, flightGuide } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { along as alongText, height as heightText, inUnits, short, speedNumber } from './carto/units.js'
+import { UNDERFOOT } from './ski-contact.js'
 import { Race, SUBSTEP, loopAt, rangeName, rulesetOf, time, wipeout } from './race.js'
 import { STAGES, gradeOf } from './range-grades.js'
 import { Sound, tracks } from './audio.js'
@@ -1494,13 +1495,16 @@ const openFieldMinds =
         const engine = await opening
         if (!engine) return
         let showTips
+        let whoKnew
         const field = await Promise.all([
           import('./relate/minds.js'),
           import('./relate/scheduler.js'),
           import('./relate/gate-tips.js'),
+          import('./relate/knew-card.js'),
         ])
-          .then(([{ openMinds }, { FRAME_CALL_MS, rateFor }, { gateTips }]) => {
+          .then(([{ openMinds }, { FRAME_CALL_MS, rateFor }, { gateTips }, knewCard]) => {
             showTips = gateTips
+            whoKnew = knewCard.whoKnew
             const field = openMinds(engine, heat, {
               lines,
               event: circuitHeat ? circuit.event : null,
@@ -1520,7 +1524,10 @@ const openFieldMinds =
         if (signal.aborted || run?.heat !== heat) return field?.close()
         riderMinds = run.minds = field
         mindsOpened ||= !!field
-        if (field) tips = showTips({ field, heat, hud: $('hud'), panel: $('panel') })
+        if (field) {
+          tips = showTips({ field, heat, hud: $('hud'), panel: $('panel') })
+          run.askWhoKnew = () => whoKnew({ field, heat, tape })
+        }
         if (__RELATE__ && field && (debugMinds || debugGraphs)) {
           try {
             const { raceDebug } = await import('./relate/debug.js')
@@ -1673,6 +1680,8 @@ function holdLineup() {
   })
 }
 function startFinale() {
+  // Who knew of the ice and wells the player skied over (#456), for the results at the end of the flow.
+  if (__RELATE__) run.knew = run.askWhoKnew?.()
   show('hud', false)
   // Replay waits for the results, which show the button again.
   show('watchReplay', false)
@@ -2463,6 +2472,7 @@ function resultsPanel(prev) {
           ['Main menu', menu],
         ],
   )
+  if (__RELATE__) run?.knew?.show($('standings'))
   atlas.drawPlaceMap($('panel'), race.course)
   if ($('runMap'))
     atlas.runMap($('runMap'), tape, {
@@ -2974,9 +2984,9 @@ function styleHUD(r) {
     const text =
       s.shock > 0.1
         ? 'Recovering'
-        : s.well > 0.2
+        : s.well > UNDERFOOT.well
           ? 'Tree well'
-          : s.ice > 0.42
+          : s.ice > UNDERFOOT.ice
             ? 'Ice · low grip'
             : s.moguls > 0.49
               ? 'Moguls'
@@ -2984,7 +2994,10 @@ function styleHUD(r) {
                 ? 'Packed snow'
                 : 'Powder · ' + Math.round(s.powder * 20) * 5 + ' cm'
     set('surface', inUnits(text))
-    $('surface').classList.toggle('caution', s.shock > 0.1 || s.well > 0.2 || s.ice > 0.42)
+    $('surface').classList.toggle(
+      'caution',
+      s.shock > 0.1 || s.well > UNDERFOOT.well || s.ice > UNDERFOOT.ice,
+    )
   }
   show('combo', flight)
   show('trickKeys', flight)
@@ -3404,6 +3417,7 @@ if (e2e)
     pilot: () => heatPilot,
     minds: () => riderMinds,
     tips: () => riderMinds?.tips() ?? null,
+    knew: () => run?.knew ?? null,
     waited: () => relateIn?.waited ?? 0,
     fetched: () => !!relateFetch?.done,
   })

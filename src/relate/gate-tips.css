@@ -32,6 +32,12 @@
   margin-top: calc(-1 * var(--lift, 0px));
 }
 
+/* On the results, under the standings. */
+.panel:has(.result) > .gateTips {
+  grid-column: 1/-1;
+  margin-bottom: 12px;
+}
+
 /* Over the countdown, under the course's name. */
 #hud > .gateTips {
   position: absolute;
