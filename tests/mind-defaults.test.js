@@ -47,7 +47,15 @@ test('what steers a mind is what the game was judged with', () => {
 
 test('a field opened as the game opens it is steered by that and nothing else', async () => {
   const heat = new Heat(course, entries(2), { seed: 1, rules: '3' })
-  const field = await openMinds(engine, heat, { lines, event: null, world: () => world, rate: 5, callMs: 1 })
+  const { signal } = new AbortController()
+  const field = await openMinds(engine, heat, {
+    lines,
+    event: null,
+    world: () => world,
+    rate: 5,
+    callMs: 1,
+    signal,
+  })
   try {
     assert.deepEqual(field.steers, RACED)
     assert.ok(Object.isFrozen(field.steers))
@@ -68,8 +76,9 @@ test('the comparison races the same mind, and --map off still takes its map away
   assert.deepEqual(await openedBy(arms({ map: 'off' }).mind), { ...RACED, map: false })
 })
 
-// What the game may give openMinds. None of it steers a rider: what does is MIND's alone.
-const PLAIN = ['lines', 'event', 'world', 'rate', 'callMs', 'brains']
+// What the game may give openMinds. None of it steers a rider: what does is MIND's alone. The signal
+// says only that the heat has gone on without its minds (ADR 0062), so that none opens after that.
+const PLAIN = ['lines', 'event', 'world', 'rate', 'callMs', 'brains', 'signal']
 
 // The options that the one openMinds call in a source text names.
 function optionsGiven(text) {
@@ -109,7 +118,7 @@ test('the game gives openMinds no option that steers a rider', () => {
   steersNothing(text)
   assert.deepEqual(optionsGiven(text).sort(), [...PLAIN].sort())
   const added = (option) => {
-    const altered = text.replace(/^( +)brains,\n( +)\}\),$/m, `$1brains,\n$1${option},\n$2}),`)
+    const altered = text.replace(/^( +)brains,\n( +)\}\)$/m, `$1brains,\n$1${option},\n$2})`)
     assert.notEqual(altered, text)
     return altered
   }

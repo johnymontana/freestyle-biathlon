@@ -1438,8 +1438,8 @@ const openFieldMinds =
               world: () => relateWorlds.current,
               rate: rateFor(graphics.level),
               callMs: FRAME_CALL_MS,
-              brains,
               signal,
+              brains,
             })
             asked()
             return field

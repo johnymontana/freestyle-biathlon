@@ -208,6 +208,28 @@ test('a race worker is asked for every mind at once, and one it cannot open clos
   }
 })
 
+test('on the page engine no mind opens once the heat has gone on without them', async () => {
+  const opened = []
+  const freed = []
+  const late = new AbortController()
+  // The start gives up while the second mind opens.
+  const slow = Object.create(engine, {
+    create: {
+      value: async (options) => {
+        const db = await engine.create(options)
+        if (opened.push(db) === 2) late.abort()
+        return db
+      },
+    },
+    free: { value: async (db) => (freed.push(db), engine.free(db)) },
+  })
+  const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
+  assert.ok(heat.riders.length > 2)
+  assert.equal(await openMinds(slow, heat, { lines, lattice, signal: late.signal }), null)
+  assert.equal(opened.length, 2)
+  assert.deepEqual(new Set(freed), new Set(opened))
+})
+
 test('a rider that crashes on ice it knew nothing of holds a crashed belief afterwards', async (t) => {
   const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
   const field = await openMinds(engine, heat, { lines, lattice, world: () => world, budgetMs: Infinity })
