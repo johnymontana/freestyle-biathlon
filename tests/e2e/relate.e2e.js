@@ -401,13 +401,20 @@ test('a heat that starts before its files are in goes without Relate, and the ne
 
 // Stands between the page and the race worker: `window.__race` says what the page opened there and has
 // not freed, by the request that opened it, and with `held` no answer comes through until release(). A
-// heat's graphs are seeded as a whole. Those made with `create` are the practice minds'.
+// heat's graphs are seeded as a whole: `mind` is a rider's and `seed` another of the heat's. Those made
+// with `create` are the practice minds'.
 const raceLine = (held) => {
   const waiting = []
   const race = (window.__race = {
     open: new Map(),
     created: 0,
     freed: 0,
+    // The riders' minds of heats: those asked for, those the worker made, and those of them freed.
+    minds: { asked: 0, made: 0, freed: 0 },
+    // Called once a rider's mind has been asked for.
+    asking: null,
+    // The requests without an answer yet.
+    pending: () => ops.size,
     // Whether the course was drawn when each heat's graph was asked for.
     drawn: [],
     ended: false,
@@ -428,7 +435,11 @@ const raceLine = (held) => {
         const answer = () => {
           const { id, result } = event.data
           const op = ops.get(id)
-          if ((op === 'seed' || op === 'create') && result != null) race.open.set(JSON.stringify(result), op)
+          ops.delete(id)
+          if (['seed', 'mind', 'create'].includes(op) && result != null) {
+            race.open.set(JSON.stringify(result), op)
+            if (op === 'mind') race.minds.made++
+          }
           if (op === 'create') race.created++
           hear(event)
         }
@@ -437,10 +448,19 @@ const raceLine = (held) => {
       }
     }
     postMessage(message, ...rest) {
-      if (this.race) ops.set(message.id, message.op)
-      if (this.race && message.op === 'seed') race.drawn.push(!document.getElementById('hud').hidden)
-      if (this.race && message.op === 'free' && race.open.delete(JSON.stringify(message.handle))) race.freed++
+      if (!this.race) return super.postMessage(message, ...rest)
+      const mind = message.op === 'seed' && message.steps.some(([name]) => name === 'mind.createSelf')
+      ops.set(message.id, mind ? 'mind' : message.op)
+      if (message.op === 'seed') race.drawn.push(!document.getElementById('hud').hidden)
+      if (message.op === 'free') {
+        const handle = JSON.stringify(message.handle)
+        if (race.open.get(handle) === 'mind') race.minds.freed++
+        if (race.open.delete(handle)) race.freed++
+      }
       super.postMessage(message, ...rest)
+      if (!mind) return
+      race.minds.asked++
+      race.asking?.()
     }
     terminate() {
       if (this.race) race.ended = true
@@ -449,27 +469,60 @@ const raceLine = (held) => {
   }
 }
 
-test('an engine that never answers holds up no start, and minds that open late are freed', async () => {
-  const from = await site()
-  const context = await visitor()
-  await context.addInitScript(raceLine, true)
-  try {
-    const { page, errors } = await visit(context, from.origin + HEAT)
-    await fetched(page)
+// A visit's first heat asks for its minds in tasks, so its first rider can leave the start between two.
+const leavesAfter = {
+  // As on a slow device: the page takes a whole task for the first mind, and the next task is the start.
+  'one mind': (page) =>
+    page.evaluate(
+      () =>
+        new Promise((resolve, reject) => {
+          window.__race.asking = () => {
+            window.__race.asking = null
+            const begin = async () => {
+              for (let i = 0; i < 20; i++) if ((await window.__rush.advance(0.5)).phase !== 'count') return
+              throw new Error('the countdown does not end')
+            }
+            setTimeout(() => begin().then(resolve, reject))
+            for (const from = performance.now(); performance.now() - from < 60;);
+          }
+          document.getElementById('start').click()
+        }),
+    ),
+  'every mind': async (page) => {
     await start(page)
-    // The page ends a worker after 30 seconds of silence. The start did not wait for that.
-    assert.equal(await page.evaluate(() => window.__race.ended), false)
-    assert.equal((await races(page)).minds, 0)
-    // Now the answers come. The heat has begun, so its minds are closed again.
-    await page.evaluate(() => window.__race.release())
-    await page.waitForFunction((n) => window.__race.freed >= n, RIVALS, { polling: 100, timeout: 30_000 })
-    assert.equal((await advance(page, 5)).minds, 0)
-    assert.deepEqual(errors, [])
-  } finally {
-    await context.close()
-    await from.close()
-  }
-})
+    await page.waitForFunction((n) => window.__race.minds.asked === n, RIVALS, { polling: 50 })
+  },
+}
+for (const [when, leaves] of Object.entries(leavesAfter))
+  test(`an engine that never answers holds up no start, and frees what opens late, ${when} asked for`, async () => {
+    const from = await site()
+    const context = await visitor()
+    await context.addInitScript(raceLine, true)
+    const minds = (page) => page.evaluate(() => window.__race.minds)
+    try {
+      const { page, errors } = await visit(context, from.origin + HEAT)
+      await fetched(page)
+      await leaves(page)
+      // The page ends a worker after 30 seconds of silence. The start did not wait for that.
+      assert.equal(await page.evaluate(() => window.__race.ended), false)
+      assert.equal((await races(page)).minds, 0)
+      const { asked, made } = await minds(page)
+      assert.deepEqual([asked, made], [when === 'one mind' ? 1 : RIVALS, 0])
+      // Now the answers come. The heat has begun, so each mind that was asked for is closed again.
+      await page.evaluate(() => window.__race.release())
+      await page.waitForFunction((n) => window.__race.minds.freed === n, asked, {
+        polling: 100,
+        timeout: 30_000,
+      })
+      assert.equal((await advance(page, 5)).minds, 0)
+      assert.deepEqual(await minds(page), { asked, made: asked, freed: asked })
+      assert.equal(await page.evaluate(() => [...window.__race.open.values()].includes('mind')), false)
+      assert.deepEqual(errors, [])
+    } finally {
+      await context.close()
+      await from.close()
+    }
+  })
 
 test('a browser that cannot start the race worker races without minds, with no engine on the page', async () => {
   const from = await site()
@@ -562,8 +615,13 @@ test('Start pressed on the card at once waits for no mind', async () => {
     await fetched(page)
     await page.locator('#start').click()
     await page.locator('#panel > .riderCard').first().waitFor()
-    await page.waitForFunction(() => window.__race.freed === 3, null, { polling: 50 })
-    assert.equal(await page.evaluate(() => window.__race.open.size), 0)
+    // The practice is over once nothing is on its way. It makes three minds, or one on a slow device.
+    await page.waitForFunction(() => window.__race.created && !window.__race.pending(), null, { polling: 50 })
+    const { created, freed, left } = await page.evaluate(() => ({
+      ...window.__race,
+      left: window.__race.open.size,
+    }))
+    assert.deepEqual([created === 1 || created === 3, freed, left], [true, created, 0], `${created} made`)
     await page.keyboard.press('Enter')
     await page.locator('#panel .lineupCard').waitFor()
     await fromCard(page)
