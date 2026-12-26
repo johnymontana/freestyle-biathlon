@@ -571,6 +571,9 @@ for (const [label, extra, minds] of [
       const s = await pilotToFinish(page)
       // Touch holds the same tuck for the same race time as the keyboard did.
       same('Logan Pass', 'the phone' + label, s, await standings(page, s), minds)
+      const table = page.locator('#standings')
+      const hidden = await table.evaluate((el) => el.scrollWidth - el.clientWidth)
+      assert.equal(hidden, 0, 'the whole width of the results table is on the screen')
       await snap(page, 'logan-pass-phone' + label.replaceAll(' ', '-'))
       assert.deepEqual(errors, [])
     } catch (error) {
