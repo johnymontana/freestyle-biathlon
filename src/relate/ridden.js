@@ -3,8 +3,7 @@
 // Nothing here runs during a race. The spots are those of the lattice, which the rivals' claims are about.
 import { skierIndex, snowIndex } from '../replay/frames.js'
 import { UNDERFOOT } from '../ski-contact.js'
-import { stationAt } from './lattice.js'
-import { forkLane, forkStation, laneAt } from './senses.js'
+import { forkLane, forkStation, laneAt, stationAt } from './lattice.js'
 import { places } from './tips.js'
 
 const KINDS = Object.keys(UNDERFOOT)

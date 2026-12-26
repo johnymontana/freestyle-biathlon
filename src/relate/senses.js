@@ -1,9 +1,11 @@
 // A rider's senses (#59): on its turn, what it can see of the snow ahead, from the world relate
 // of the course (src/relate/world.js, #44). The rows become beliefs with source 'saw' when the
 // mind perceives (src/relate/mind.js). Sight stays on the rider's current line.
-import { GLADE_LANES, LANES, stationAt } from './lattice.js'
-import { clamp, STEP } from '../terrain.js'
+import { GLADE_LANES, LANES, firstLane, forkLane, forkStation, laneAt, stationAt } from './lattice.js'
+import { clamp } from '../terrain.js'
 import { forkView, inView } from './statements/senses.js'
+
+export { forkLane, forkStation, laneAt }
 
 // How far a rider sees: from 4 stations (40 m) for a novice to 10 for an expert, and one lane
 // either side, two for a rider of skill above 0.7.
@@ -11,15 +13,6 @@ export function sightOf(persona) {
   const skill = clamp(persona?.skill ?? 0.5, 0, 1)
   return { span: 4 + Math.round(6 * skill), width: skill > 0.7 ? 2 : 1 }
 }
-
-// Race.x is relative to the current line. Each fork has its own five lattice lanes.
-const nearest = (lanes, x) =>
-  lanes.reduce((best, offset, i) => (Math.abs(offset - x) < Math.abs(lanes[best] - x) ? i : best), 0)
-const firstLane = (i) => LANES.length + i * GLADE_LANES.length
-export const laneAt = (lateral) => nearest(LANES, lateral)
-export const forkLane = (i, x) => firstLane(i) + nearest(GLADE_LANES, x)
-export const forkStation = (line, d) =>
-  clamp(stationAt(d), Math.ceil(line.enter / STEP), Math.floor(line.exit / STEP))
 
 function direct(engine, world, from, to, lo, hi) {
   return engine.call(world.handle, lo < LANES.length ? inView : forkView, {
