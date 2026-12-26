@@ -39,7 +39,7 @@ const viewProjection = new T.Matrix4()
 // A rival right on the viewer would sit on the player's camera. Replayed states carry no
 // lateral getter, so both sides use lateralOf.
 // Riders on the podium (#186) stand close beside the player and are always drawn.
-export const onViewer = (r, viewer) =>
+const onViewer = (r, viewer) =>
   !r.podium && Math.abs(r.d - viewer.d) < 4 && Math.abs(lateralOf(r) - lateralOf(viewer)) < 1.5
 
 // One rider's skier: a rig clone posed by the shared skier() code, at full detail and both lower

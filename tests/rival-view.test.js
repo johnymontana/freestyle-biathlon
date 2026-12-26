@@ -8,6 +8,7 @@ import { levels, skier } from '../src/rider.js'
 import { makeCourse } from '../src/geo.js'
 import { grid } from './grid.js'
 import { HIDE_BEYOND, POSED_WITHIN, SHADOW_WITHIN, rivalViews } from '../src/rivals/view.js'
+import { STYLES, wear } from '../src/outfit.js'
 import { SLOTS } from '../src/tailoring.js'
 import { rivals, startHeat } from '../src/rivals/field.js'
 import { rival } from '../src/rivals/policy.js'
@@ -131,6 +132,10 @@ test('a rival is posed exactly as the player rig would be in the same race state
     const want = reference.root.getObjectByName(name).getWorldPosition(new Vector3())
     assert.ok(got.distanceTo(want) < 1e-6, `${name} ${got.distanceTo(want)}`)
   }
+  // The cloth shapes of the full skier move too, though the rider also holds levels without any.
+  const cloth = (s) => s.meshes(0).map((m) => [m.name, m.morphTargetInfluences])
+  assert.ok(cloth(reference).some(([, weights]) => weights?.some((w) => w > 0)))
+  assert.deepEqual(cloth(view), cloth(reference))
 })
 
 test('the nearest riders in sight up to the profile cap are full skiers; the rest are stand-ins', async () => {
@@ -151,6 +156,13 @@ test('the nearest riders in sight up to the profile cap are full skiers; the res
     return drawn(views)
   }
   assert.deepEqual(shown({ posed: 3, shadows: true }), [0, 0, 0, 1, 2, 2, null])
+  // Stand-ins throw spray and leave tracks as full skiers do, from the pose they are drawn in.
+  const effects = views.effects(false)
+  assert.deepEqual(
+    effects.map((e) => e.key),
+    field.slice(0, 6).map((r) => r.id),
+  )
+  assert.ok(effects.every((e, i) => e.pose && e.pose === views.views[i].frame))
   assert.deepEqual(shown({ posed: 7, shadows: true }), [0, 0, 0, 0, 0, 2, null])
   assert.ok(ahead[4] <= POSED_WITHIN && ahead[5] > POSED_WITHIN)
   // Shadows within SHADOW_WITHIN only, and never where the profile turns them off or from a
@@ -187,7 +199,8 @@ test("a stand-in is one mesh with skis, poles and a rifle, in the rider's colour
   for (const [back, level] of [
     [8, 1],
     [100, 2],
-  ])
+  ]) {
+    const model = skier(null, await rig(), level)
     for (const [i, { race }] of field.entries()) {
       views.update({ d: 0, x: 0, line: null }, camera(race.d - back), { posed: 0, shadows: true }, [
         ...field.map((r, k) => (k === i ? { ...r.race, x: 0, lateral: 60 } : null)),
@@ -198,8 +211,13 @@ test("a stand-in is one mesh with skis, poles and a rifle, in the rider's colour
       const [m] = meshes
       assert.equal(m.name, levels[level])
       assert.equal(m.castShadow, false)
-      const { palette, painted } = m.material.userData.livery
+      const { palette, painted, build } = m.material.userData.livery
       assert.equal(painted.value, 1)
+      // The outline: the persona's build, and the faces of the headwear and pack it wears.
+      const { silhouette } = v.rider.persona
+      assert.equal(build.value, STYLES.build[silhouette.build])
+      wear(model.root, silhouette)
+      assert.deepEqual(m.geometry.index.array, model.meshes(level)[0].geometry.index.array, v.rider.id)
       SLOTS.forEach((slot, k) =>
         assert.equal('#' + palette.value[k].getHexString(), v.rider.persona.palette[slot], slot),
       )
@@ -211,13 +229,21 @@ test("a stand-in is one mesh with skis, poles and a rifle, in the rider's colour
       const held = bones(m)
       for (const name of ['BootL', 'BootR', 'GripL', 'GripR', 'Rifle']) assert.ok(held.has(name), name)
     }
+  }
   views.dispose()
 })
 
 test('a rider changes between full skier and stand-in without a jump in place, size or pose', async () => {
   const source = await rig()
   const field = rivals(heat(3, 12))
-  const views = rivalViews(new Group(), null, source, field, flat)
+  // On a slope, which a skier is turned to only when it is drawn.
+  const slope = (g, r, orient) => {
+    flat(g, r)
+    if (!orient) return null
+    g.rotation.set(-0.3, 0, 0.1)
+    return new Vector3(0.1, 0.95, 0.3).normalize()
+  }
+  const views = rivalViews(new Group(), null, source, field, slope)
   // The box around what is drawn, in metres, posed as the vertex shader poses it.
   const box = (v) => {
     const out = new Box3()
@@ -253,8 +279,9 @@ test('a rider changes between full skier and stand-in without a jump in place, s
       const v = views.views[0]
       return { level: v.level, box: box(v), bones: v.view.skeleton.bones.map((b) => b.matrixWorld.clone()) }
     }
-    const full = at(1)
+    // The stand-in first: after a full skier it would find the bones posed already.
     const standIn = at(0)
+    const full = at(1)
     assert.deepEqual([full.level, standIn.level], [0, 1])
     // The same bones in the same places, so skis, hands and head cannot move.
     full.bones.forEach((m, i) => assert.deepEqual(m.elements, standIn.bones[i].elements))
@@ -346,6 +373,17 @@ test('a rider near the cap or the 150 m limit does not flicker between full skie
     return views.views[0].level
   }
   assert.deepEqual([60, 71, 73, 71, 67, 64, 71].map(level), [1, 1, 2, 2, 2, 1, 1])
+  // The switch is where the rider's size in pixels says: later in a tall buffer or a narrow view.
+  const sized = (d, height, fov) => {
+    a.race.d = d
+    const c = camera(0)
+    c.fov = fov
+    c.updateProjectionMatrix()
+    views.update(viewer, c, { posed: 0, shadows: true }, views.live, true, { height })
+    return views.views[0].level
+  }
+  assert.deepEqual([sized(100, 1080, 60), sized(100, 2160, 60), sized(100, 1080, 30)], [2, 1, 1])
+  assert.deepEqual([sized(50, 1080, 60), sized(50, 540, 60), sized(50, 1080, 90)], [1, 2, 2])
 })
 
 test('a rider just ahead takes the full skier from riders further down the course', async () => {
@@ -370,8 +408,8 @@ test('no rider in view changes between full skier and stand-in twice within half
   Object.assign(a.race, { d: 10, x: 0 })
   Object.assign(b.race, { d: 30, x: 0 })
   const viewer = { d: 0, x: 0, lateral: 0 }
-  const shown = (t, reset = false) => {
-    views.update(viewer, camera(-6), { posed: 1, shadows: true }, views.live, reset, { t })
+  const shown = (t, reset = false, posed = 1) => {
+    views.update(viewer, camera(-6), { posed, shadows: true }, views.live, reset, { t })
     return views.views.map((v) => v.level === 0)
   }
   assert.deepEqual(shown(1), [true, false])
@@ -389,6 +427,18 @@ test('no rider in view changes between full skier and stand-in twice within half
   a.race.x = 0
   Object.assign(a.race, { d: 5 })
   assert.deepEqual(shown(0.4), [true, false])
+  // A rider that was out of sight comes back with no change to wait for: here the first, made a
+  // stand-in at 5.1 s and hidden at 5.2 s, gives way to a nearer rider at 5.4 s.
+  a.race.d = 20
+  b.race.d = HIDE_BEYOND + 100
+  assert.deepEqual(shown(5), [true, false])
+  assert.deepEqual(shown(5.1, false, 0), [false, false])
+  a.race.d = HIDE_BEYOND + 100
+  assert.deepEqual(shown(5.2), [false, false])
+  a.race.d = 20
+  assert.deepEqual(shown(5.3), [true, false])
+  b.race.d = 5
+  assert.deepEqual(shown(5.4), [false, true])
 })
 
 test('a full skier at the edge of the view does not lose its place frame by frame', async () => {
