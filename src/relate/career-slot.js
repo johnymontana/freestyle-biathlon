@@ -7,6 +7,41 @@ export const NOTICES = Object.freeze({
   lost: 'Your career history was cleared by the browser. Restore a backup, or start again.',
 })
 
+// Which kinds of store have held a heat in this browser: 'durable', 'memory'. The key is the browser's own
+// and no part of the profile, which travels to other browsers and which an open tab may save as it was
+// before a deletion. It is read afresh each time, since another tab may have changed it.
+export const HISTORY_KEY = 'glacier.career.v1'
+const KINDS = ['durable', 'memory']
+
+function watch({ storage, data }) {
+  const read = () => {
+    try {
+      const kept = JSON.parse(storage.getItem(HISTORY_KEY))
+      return Array.isArray(kept) ? KINDS.filter((kind) => kept.includes(kind)) : null
+    } catch {
+      return null
+    }
+  }
+  const write = (kinds) => {
+    try {
+      storage.setItem(HISTORY_KEY, JSON.stringify(kinds))
+    } catch {
+      // Blocked or full. A career cleared later then goes unnoticed.
+    }
+  }
+  // Earlier versions kept these as flags in the profile. They are taken over once and stay there unread.
+  if (storage && read() === null) write(KINDS.filter((kind) => data.onboarding['history-' + kind]))
+  const held = () => read() ?? []
+  return {
+    held,
+    set(kind, on) {
+      const kinds = held()
+      if (kinds.includes(kind) !== on) write(on ? [...kinds, kind] : kinds.filter((k) => k !== kind))
+    },
+    write,
+  }
+}
+
 // `profile` is the player profile (ADR 0034); `storage` is navigator.storage; `onLine` hears the
 // settings line whenever it changes, and `onNotice` a message the player should see once.
 export function careerSlot(
@@ -17,21 +52,16 @@ export function careerSlot(
   let line = null
   let module = null
   let checked = false
-  const flags = profile.data.onboarding
+  // Whether a deletion in this visit left a copy behind.
+  let left = false
   const flag = (name) => {
+    const flags = profile.data.onboarding
     if (flags[name]) return false
     flags[name] = true
     profile.save()
     return true
   }
-  // The flag that records a heat held in this kind of store, durable or memory. The profile keeps
-  // only true flags, so each kind has its own.
-  const history = (career) => 'history-' + career.status
-  const held = (career) => flag(history(career))
-  const unflag = (name) => {
-    delete flags[name]
-    profile.save()
-  }
+  const history = watch(profile)
   const tell = (handler, text) => {
     try {
       handler(text)
@@ -47,14 +77,14 @@ export function careerSlot(
   // Once per page load: a career that held heats in this same kind of store and now opens empty
   // was cleared by the browser. A durable store and the in-memory fallback keep separate copies,
   // and an unreadable earlier dump is still in IndexedDB, so neither of those counts. Say so once;
-  // the flag comes back with the next heat written.
+  // the watch starts again with the next heat written.
   async function checkLoss(career) {
     if (checked || career.status === 'none') return
     checked = true
-    if (!flags[history(career)] || career.saved === false) return
+    if (!history.held().includes(career.status) || career.saved === false) return
     const [counts] = (await career.call('career.counts')) ?? []
     if (counts?.heats !== 0) return
-    unflag(history(career))
+    history.set(career.status, false)
     show(NOTICES.lost)
     tell(onNotice, NOTICES.lost)
   }
@@ -108,7 +138,7 @@ export function careerSlot(
       if (n == null) return null
       // Only a heat that reached storage counts: a memory career whose save failed is gone at the
       // next visit, and that is not the browser clearing it.
-      if (career.saved !== false) held(career)
+      if (career.saved !== false) history.set(career.status, true)
       return n
     },
     // The career as backup text, or null when there is no career to back up: none open, or one
@@ -143,28 +173,35 @@ export function careerSlot(
       if (!usable(career)) return { error: 'The career is unavailable.' }
       const result = await career.importFile(text)
       if (result.counts) {
-        if (result.counts.heats > 0) {
-          if (career.saved !== false) held(career)
-        } else unflag(history(career))
+        if (result.counts.heats === 0) history.set(career.status, false)
+        else if (career.saved !== false) history.set(career.status, true)
       }
       return result
     },
-    // What a deletion would take: { heats, riders }, or { error }.
+    // What a deletion would take: { heats, riders, empty }, or { error }. empty: there is nothing, not
+    // even a copy that this visit cannot open.
     async holds() {
       const career = await retry()
       const refused = refusal(career)
       if (refused) return refused
       const [counts] = (await career.call('career.counts')) ?? []
-      return { heats: counts?.heats ?? 0, riders: counts?.riders ?? 0 }
+      const { heats = 0, riders = 0 } = counts ?? {}
+      const empty = !!counts && !heats && career.saved !== false && !left && !history.held().length
+      return { heats, riders, empty }
     },
-    // Deletes the career, in whichever store it is, and the watch for a browser that clears it.
-    // Resolves to { left } as career.clear() does, or to { error }.
+    // Deletes the career, in whichever store it is, and the watch for a browser that clears it. The
+    // watch ends first: the page may close before the answer, and the next visit would blame the
+    // browser. Resolves to { left } as career.clear() does, or to { error }.
     async clear() {
       const career = await retry()
       const refused = refusal(career)
       if (refused) return refused
+      const kinds = history.held()
+      history.write([])
       const result = await module.clearCareer(career)
-      if (!result.error) for (const kind of ['durable', 'memory']) unflag('history-' + kind)
+      // A heat that was still being written has left its mark meanwhile, and went with the rest.
+      history.write(result.error ? [...new Set([...kinds, ...history.held()])] : [])
+      left = !!result.left
       return result
     },
   }

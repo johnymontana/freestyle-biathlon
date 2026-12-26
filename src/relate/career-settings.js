@@ -10,8 +10,9 @@ const make = (tag, props, ...children) => {
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
 const describe = ({ heats, riders }) => `${plural(heats, 'heat')} and ${plural(riders, 'rider')}`
 
-// `after` is the element the block follows (the profile's status line). Returns { line(text) },
-// which shows the career's settings line, and wires the buttons to `slot` (career-slot.js).
+// `after` is the element the block follows (the profile's status line, in the settings dialog).
+// Returns { line(text) }, which shows the career's settings line, and wires the buttons to `slot`
+// (career-slot.js).
 export function careerSettings(slot, after) {
   const status = make('p', { id: 'careerStatus' })
   status.setAttribute('role', 'status')
@@ -39,18 +40,24 @@ export function careerSettings(slot, after) {
     status,
   ]
   after.after(...block)
+  const dialog = after.closest('dialog')
 
   const say = (text) => (status.textContent = text)
+  // What the career says of itself.
+  let line = ''
   // What the open question does when the player accepts, and the entry it came from.
   let pending = null
   // Runs one operation at a time: a backup, a file check, a restore or a deletion. The entries stay
-  // disabled until it ends, so a second one cannot queue behind a long restore.
-  const busy = async (fn) => {
+  // disabled until it ends, so a second one cannot queue behind a long restore. The first one of a visit
+  // opens the career, which takes a moment, so `working` shows until there is something else to say.
+  const busy = async (working, fn) => {
     if (backup.disabled) return
     for (const b of [backup, restore, erase, accept]) b.disabled = true
+    say(working)
     try {
       await fn()
     } finally {
+      if (status.textContent === working) say(line)
       for (const b of [backup, restore, erase, accept]) b.disabled = false
     }
   }
@@ -60,8 +67,10 @@ export function careerSettings(slot, after) {
     question.hidden = confirm.hidden = true
   }
   // `quiet` leaves the answer that keeps things as they are the prominent one.
-  const ask = (text, { yes, no, from, run, quiet = false }) => {
-    pending = { from, run }
+  const ask = (text, { yes, no, from, working, run, quiet = false }) => {
+    // The player has left the settings meanwhile.
+    if (!dialog.open) return
+    pending = { from, working, run }
     accept.className = quiet ? 'quiet' : ''
     question.textContent = text
     accept.textContent = yes
@@ -70,7 +79,7 @@ export function careerSettings(slot, after) {
   }
 
   backup.onclick = () =>
-    busy(async () => {
+    busy('Backing up career…', async () => {
       const text = await slot.backup()
       if (!text) return say('There is no career to back up.')
       const url = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
@@ -85,7 +94,7 @@ export function careerSettings(slot, after) {
     if (!file) return
     // A new file replaces any question still open, so Replace can only restore the file it names.
     close()
-    await busy(async () => {
+    await busy('Checking the backup…', async () => {
       const text = await file.text()
       const checked = await slot.check(text)
       if (!checked.ok) return say(checked.reason)
@@ -96,8 +105,8 @@ export function careerSettings(slot, after) {
           yes: 'Replace career',
           no: 'Keep current career',
           from: restore,
+          working: 'Restoring career…',
           run: async () => {
-            say('Restoring career…')
             const result = await slot.restore(text)
             say(result.counts ? `Career restored: ${describe(result.counts)}.` : result.error)
           },
@@ -108,9 +117,10 @@ export function careerSettings(slot, after) {
   }
   erase.onclick = async () => {
     close()
-    await busy(async () => {
+    await busy('Opening career history…', async () => {
       const held = await slot.holds()
       if (held.error) return say(held.error)
+      if (held.empty) return say('There is no career history to delete.')
       ask(
         `Delete the career history on this device (${describe(held)})? Only a backup can bring it back. ` +
           'Your bests, unlocks and tour progress stay.',
@@ -119,8 +129,8 @@ export function careerSettings(slot, after) {
           no: 'Keep history',
           quiet: true,
           from: erase,
+          working: 'Deleting career history…',
           run: async () => {
-            say('Deleting career history…')
             const { error, left } = await slot.clear()
             if (error) say(error)
             else if (left)
@@ -141,11 +151,19 @@ export function careerSettings(slot, after) {
   }
   accept.onclick = async () => {
     if (!pending) return
-    const { from, run } = pending
+    const { from, working, run } = pending
     close()
-    await busy(run)
+    await busy(working, run)
     from.focus()
   }
+  // Escape answers an open question before it closes the settings, and a question goes with them if they
+  // close all the same. The file picker has a cancel event too, which bubbles.
+  dialog.addEventListener('cancel', (e) => {
+    if (e.target !== dialog || !pending) return
+    e.preventDefault()
+    cancel.onclick()
+  })
+  dialog.addEventListener('close', close)
   close()
-  return { line: say }
+  return { line: (text) => say((line = text)) }
 }
