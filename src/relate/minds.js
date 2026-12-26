@@ -1010,6 +1010,17 @@ export async function openMinds(
     get paddock() {
       return gate.paddock
     },
+    // Whether the player has heard all that the rivals will tell them at the start, and the rows of it:
+    // paddock.playerTips, readable until the field is closed, or null without a paddock (#455).
+    get told() {
+      return gate.told
+    },
+    tips: () => gate.tips(),
+    // Once a frame while the line-up card holds the countdown: the riders exchange their tips and do
+    // nothing else, so the player can read theirs on the card.
+    gather() {
+      if (!stopped && !gate.done) gate.frame()
+    },
     // Once a frame. A frame is skipped when Relate has spent the
     // budget since the last one: the last turn, the world and anything else on the engine.
     // On the way home a rider whose turn has come may still be writing down its last. That it would be

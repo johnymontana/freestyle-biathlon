@@ -176,4 +176,11 @@ export async function ask(engine, paddock, name, params = {}) {
   return engine.call(paddock.handle, catalog.reads[name], params)
 }
 
+// The player's tips, for the line-up card and the results: as a snapshot, so that a slow phone's race
+// timeout cannot cut the one read of them short.
+export async function playerTips(engine, paddock) {
+  if (!engine || !isOpen(paddock)) return null
+  return (await readSnapshot(engine, paddock.handle, [[catalog.playerTips]]))?.[0] ?? null
+}
+
 export const closePaddock = (engine, paddock) => closeOnce(engine, paddock)

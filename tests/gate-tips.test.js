@@ -1,0 +1,208 @@
+// The tips that the player reads at the start (#455), from the riders' own graphs to the line: each says
+// what its tellers told, of snow that is there unless one of them lied, and none changes the heat.
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { rows, run } from '../scripts/relate/engine.mjs'
+import { linesFor } from '../scripts/relate/heat-runner.mjs'
+import { makeCourse } from '../src/geo.js'
+import { Heat, human } from '../src/heat.js'
+import { startGate } from '../src/relate/gossip.js'
+import { courseLattice } from '../src/relate/lattice.js'
+import { beliefKey, createMind, freeMind, observe } from '../src/relate/mind.js'
+import { openMinds } from '../src/relate/minds.js'
+import { ask, claimKey } from '../src/relate/paddock.js'
+import { MOST, tipLines } from '../src/relate/tips.js'
+import { mindedField } from '../src/rivals/minded.js'
+import { startHeat } from '../src/rivals/field.js'
+import { grid } from './grid.js'
+import {
+  course as wolf,
+  dt,
+  engine,
+  entries,
+  lattice as wolfSnow,
+  lines as wolfLines,
+  world,
+} from './minds.js'
+
+// As the game starts a Quick Run heat, with its minds open and nothing told yet.
+async function start(id, n, seed, options = {}) {
+  const course = makeCourse(grid, id)
+  const lines = linesFor(course)
+  const brains = new Map()
+  const policy = mindedField(brains, { graded: true })
+  const heat = startHeat(course, n, { seed, rules: '3', policy, difficulty: 'normal', lines })
+  return { course, heat, field: await openMinds(engine, heat, { lines, brains, ...options }) }
+}
+// What the line-up card does while it waits. Resolves to the frames until the player has heard all.
+async function gather(field) {
+  let frames = 0
+  for (; !field.told; frames++) {
+    assert.ok(frames < 100)
+    field.gather()
+    await field.settle()
+  }
+  return frames
+}
+
+const told = {
+  name: 'test.told',
+  text: `MATCH (c:Claim)-[:SHARED_WITH]->(p:Rider) WHERE p.player
+         RETURN c.key AS key, c.rider AS teller, c.kind AS kind, c.station AS station, c.source AS source`,
+  kind: 'read',
+  budgetMs: 5,
+}
+const forget = {
+  name: 'test.forget',
+  text: `MATCH (c:Claim)-[link:SHARED_WITH]->(p:Rider) WHERE p.player AND c.key IN $keys DELETE link`,
+  kind: 'write',
+  budgetMs: 5,
+}
+// The claims behind a line, by their keys in the paddock.
+const claimsOf = (line, tips) =>
+  line.spots.flatMap((spot) =>
+    tips
+      .find((t) => t.spot === spot && t.kind === line.kind)
+      .tellers.map((id) => claimKey(id, line.kind, spot)),
+  )
+
+test('every line matches its claims in the paddock, and the snow; without the delivery there is none', async () => {
+  for (const id of ['rising-wolf', 'piegan-shoulder', 'numa-woods', 'iceberg-lake']) {
+    const { course, heat, field } = await start(id, 5, 1)
+    try {
+      await gather(field)
+      const tips = await field.tips()
+      const lines = tipLines(tips, { course, riders: heat.riders })
+      assert.ok(lines.length > 0 && lines.length <= MOST, id)
+      const graph = field.paddock.handle
+      const delivered = new Map(rows(graph, told).map((c) => [c.key, c]))
+      const snow = new Map(courseLattice(course).cells.map((c) => [c.key, c]))
+      for (const line of lines) {
+        const claims = claimsOf(line, tips).map((key) => delivered.get(key))
+        assert.deepEqual(new Set(claims.map((c) => c.teller)), new Set(line.tellers), line.text)
+        assert.equal(Math.min(...claims.map((c) => c.station)) * 10, line.d, line.text)
+        for (const spot of line.spots) {
+          const cell = snow.get(spot)
+          assert.equal(cell.line, line.fork ?? -1, line.text)
+          // Nobody in a Quick Run has a reason to lie to the player.
+          assert.ok(claims.every((c) => c.source !== 'bluff'))
+          assert.ok(line.kind === 'ice' ? cell.ice > 0.3 : cell.well > 0.2, spot)
+        }
+      }
+      const [first, ...rest] = lines
+      run(graph, forget, { keys: claimsOf(first, tips) })
+      const left = tipLines(await field.tips(), { course, riders: heat.riders })
+      assert.ok(!left.some((line) => line.text === first.text))
+      for (const line of rest) assert.ok(left.some((l) => l.text === line.text))
+      run(graph, forget, { keys: [...delivered.keys()] })
+      assert.deepEqual(await field.tips(), [])
+    } finally {
+      await field.close()
+    }
+    assert.equal(await field.tips(), null, 'nothing to read once the field is closed')
+  }
+})
+
+test('on a course with no ice and no wells the rivals say nothing to show', async () => {
+  const { field } = await start('logan-pass', 5, 1)
+  try {
+    await gather(field)
+    assert.ok(rows(field.paddock.handle, told).length > 0, 'they told the player of other things')
+    assert.deepEqual(await field.tips(), [])
+  } finally {
+    await field.close()
+  }
+})
+
+// A grudge comes with a Circuit's earlier heats, so give a rider one here.
+test('a rival that bears a grudge sends the player to the wrong place, and the line does not say so', async () => {
+  const rider = entries(1)[0]
+  rider.persona = { ...rider.persona, aggression: 0.9 }
+  const heat = new Heat(wolf, [{ id: 'player', name: 'You', drive: human }, rider], { rules: '2', seed: 1 })
+  const mind = await createMind(engine, rider.persona, {
+    rivals: [{ id: 'player', name: 'You', respect: 0.5, grudge: 0.9 }],
+    lattice: wolfSnow,
+    lines: wolfLines,
+    scouting: 0,
+    seed: 1,
+  })
+  const gate = startGate(engine, [mind], heat)
+  try {
+    const spot = 'r13:s50:l4'
+    const ice = { key: beliefKey('ice', spot), kind: 'ice', spot, station: 50, lane: 4, conf: 0.9 }
+    await observe(engine, mind, { ...ice, t: 0, source: 'saw' })
+    while (!gate.told) await gate.frame()
+    const tips = await gate.tips()
+    const [claim, ...more] = rows(gate.paddock.handle, told)
+    assert.deepEqual(more, [])
+    assert.equal(claim.source, 'bluff')
+    assert.notEqual(tips[0].spot, spot)
+    const [line] = tipLines(tips, { course: wolf, riders: heat.riders })
+    assert.match(line.text, /^Ice on the (left|right) at 500 m: \w+$/)
+    assert.ok(!('source' in tips[0]))
+  } finally {
+    await gate.close()
+    await freeMind(engine, mind)
+  }
+})
+
+test('the player hears first and the rivals hear the same', async () => {
+  const { field } = await start('rising-wolf', 5, 1)
+  try {
+    const frames = await gather(field)
+    // Open, publish and load each of five riders, link, then five tellers.
+    assert.equal(frames, 2 * 5 + 2 + 5)
+    const everyone = (await ask(engine, field.paddock, 'playerTips')).length
+    assert.ok(everyone > 0)
+    while (field.stats.gateMs.length < 100) {
+      const before = field.stats.gateMs.length
+      field.gather()
+      await field.settle()
+      if (field.stats.gateMs.length === before) break
+    }
+    assert.equal((await field.tips()).length, everyone, 'nothing comes for the player later')
+  } finally {
+    await field.close()
+  }
+})
+
+// The player stands still, and the riders choose the shortcut by what they believe of its snow, so that
+// a tip more or less changes the heat. `card` frames go by behind the line-up card, and the tips are read.
+async function race(card, { deaf = false } = {}) {
+  const { heat, field } = await start('rising-wolf', 5, 1, {
+    world: () => world,
+    budgetMs: Infinity,
+    trials: true,
+    hazards: true,
+    veto: true,
+  })
+  try {
+    for (let k = 0; k < card; k++) {
+      field.gather()
+      await field.settle()
+      if (field.told && k % 5 === 0) await field.tips()
+    }
+    while (heat.clock < 45) {
+      if (!deaf || heat.riders[0].race.phase !== 'count') {
+        field.frame()
+        await field.settle()
+      }
+      heat.update(dt, new Set(), 0)
+    }
+    const places = heat.riders.map(({ id, race: r }) => [id, r.d, r.lateral, r.speed, r.score])
+    return { turns: field.stats.turns, intents: heat.intents, events: heat.events, places }
+  } finally {
+    await field.close()
+  }
+}
+
+test('the same heat comes of tips told behind the card and read as of tips told in the countdown', async () => {
+  const without = await race(0)
+  assert.ok(without.intents.length > 5)
+  assert.notDeepEqual((await race(0, { deaf: true })).intents, without.intents, 'the tips matter here')
+  // One exchange that ends behind the card, and one that Start cuts in two.
+  for (const card of [60, 9]) {
+    const shown = await race(card)
+    for (const what of Object.keys(without)) assert.deepEqual(shown[what], without[what], what)
+  }
+})

@@ -7,7 +7,7 @@ import { beliefKey } from './mind.js'
 import { mindSeed } from './seed.js'
 import { reviseTips } from './history.js'
 import { repriceMany } from './map.js'
-import { acknowledge, ask, buildPaddock, closePaddock, confirm } from './paddock.js'
+import { acknowledge, ask, buildPaddock, closePaddock, confirm, playerTips } from './paddock.js'
 import { failedTips, listen } from './statements/mind.js'
 
 // The authored crew, ally and rivalry ties in feelings.js can each change
@@ -126,7 +126,9 @@ export function startGate(engine, minds, heat) {
   const share = (mind, rows) => audience(heat, mind, rows, listeners, pairs)
   let paddock = null
   let done = !engine || !minds.length
+  let told = done
   let pending = null
+  const toPlayer = ({ to }) => listeners.get(to) === null
   const counting = () => !done && heat.riders.every((r) => r.race.phase === 'count')
 
   // Stop before another statement on either handle. The last check and
@@ -158,7 +160,10 @@ export function startGate(engine, minds, heat) {
       if (step.done) {
         if (done) return closePaddock(engine, step.value)
         paddock = step.value
-        done = !paddock || !pairs.length
+        // The player hears first: they read what they are told, and may start at any moment. The rivals
+        // keep their order. A tip to the player leaves no rival's graph changed, so no heat is either.
+        pairs.sort((a, b) => toPlayer(b) - toPlayer(a))
+        served()
       }
       return
     }
@@ -173,12 +178,18 @@ export function startGate(engine, minds, heat) {
       ? await hear(publicGraph, listener, paddock, pair, offers, heat.clock)
       : await confirm(publicGraph, paddock, { ...pair, facts: offers })
     if (!delivered) return stop()
-    if (!pairs.length) done = true
+    served()
+  }
+
+  function served() {
+    if (done) return
+    done = !paddock || !pairs.length
+    told = done || !toPlayer(pairs[0])
   }
 
   function stop() {
     if (done) return
-    done = true
+    done = told = true
     if (!paddock) return build.return()
   }
 
@@ -187,6 +198,11 @@ export function startGate(engine, minds, heat) {
     get done() {
       return done
     },
+    // Whether the player has heard all they will hear.
+    get told() {
+      return told
+    },
+    tips: () => playerTips(engine, paddock),
     get paddock() {
       return paddock
     },

@@ -69,8 +69,8 @@ const data = [
     shows: [{ id: 'c', respect: 0.1, grudge: 0.9, t: 2 }],
     claims: [
       claim(4, 'ice', 0.7, ['c'], 'a'),
-      claim(6, 'well', 0.7),
-      claim(7, 'goodLine', 0.1),
+      claim(6, 'well', 0.7, ['you']),
+      claim(7, 'goodLine', 0.1, ['you']),
       claim(22, 'well', 0.1),
     ],
   },
@@ -132,9 +132,16 @@ const expected = {
       .filter((group) => group.length >= 3 && !group.some((c) => c.to.includes('you')))
       .map((group) => ({ spot: group[0].spot, kind: group[0].kind, n: group.length }))
   },
+  playerTips() {
+    const told = claims.filter((c) => c.to.includes('you') && ['ice', 'well'].includes(c.kind))
+    return [...Map.groupBy(told, (c) => c.kind + '@' + c.spot).values()].map((group) => {
+      const [{ kind, spot, station, lane }] = group
+      return { kind, spot, station, lane, tellers: group.map((c) => c.id) }
+    })
+  },
 }
 
-test('six public reads agree with the published rows, including doubts and the player without a crew', async (t) => {
+test('the public reads agree with the published rows, including doubts and the player without a crew', async (t) => {
   const graph = await openPaddock(engine, riders)
   t.after(() => closePaddock(engine, graph))
   for (const r of data.toReversed()) await publishTo(engine, graph, { id: r.id, run: runNumber }, r)
@@ -152,7 +159,11 @@ test('six public reads agree with the published rows, including doubts and the p
     crewKnowledge: [{ crew: 'red' }, { crew: 'teal' }],
     feudTriangles: [{ g: 0.7 }, { g: 0.8 }],
     playerBlind: windows,
+    playerTips: [{}],
   }
+  assert.deepEqual(expected.playerTips(), [
+    { kind: 'well', spot: spot(6), station: 6, lane: 4, tellers: ['a', 'b'] },
+  ])
   for (const [name, inputs] of Object.entries(cases))
     for (const params of inputs)
       assert.deepEqual(
