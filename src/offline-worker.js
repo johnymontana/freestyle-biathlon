@@ -39,7 +39,8 @@ async function prune() {
 }
 
 // Saves the Relate files this release still lacks, one at a time. A file the page has fetched comes
-// from the browser's own cache. One that fails is left for the next visit.
+// from the browser's own cache. The packs may come over the line while a scene loads, so they give way
+// to it. One that fails is left for the next visit.
 let saving = null
 async function save() {
   const cache = await caches.open(extras)
@@ -47,7 +48,7 @@ async function save() {
   for (const url of relate) {
     if (held.has(url)) continue
     try {
-      const response = await fetch(url)
+      const response = await fetch(url, { priority: 'low' })
       if (response.ok) await cache.put(url, response)
     } catch {
       // Offline, blocked or out of space.
