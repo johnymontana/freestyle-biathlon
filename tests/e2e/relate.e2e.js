@@ -115,8 +115,15 @@ async function site({ relate = () => null } = {}) {
   }
 }
 
-async function visitor({ saveData = false } = {}) {
+// drawn: false leaves the scene black, for tests that wait many frames: software drawing is slow.
+async function visitor({ saveData = false, drawn = true } = {}) {
   const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
+  if (!drawn)
+    await context.addInitScript(() => {
+      const gl = WebGL2RenderingContext.prototype
+      for (const draw of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced'])
+        gl[draw] = () => {}
+    })
   await context.addInitScript(
     ([key, saving]) => {
       localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false }))
@@ -582,7 +589,7 @@ test('the line-up card shows what the rivals told the player, and Start stays wh
   let arrive
   const gate = new Promise((resolve) => (arrive = () => resolve(null)))
   const from = await site({ relate: () => gate })
-  const context = await visitor()
+  const context = await visitor({ drawn: false })
   try {
     const { page, errors } = await visit(context, from.origin + HEAT + '&prerace')
     const button = page.locator('#panel > .primary')
@@ -608,6 +615,7 @@ test('the line-up card shows what the rivals told the player, and Start stays wh
     // Start does not wait, and the countdown repeats the lines without reading them out again.
     await fromCard(page)
     const over = page.locator('#hud > .gateTips')
+    await over.locator('li').first().waitFor()
     assert.deepEqual(await over.locator('li').allTextContents(), lines)
     assert.equal(await over.getAttribute('role'), null)
     // They leave with the player.
@@ -623,7 +631,7 @@ test('the line-up card shows what the rivals told the player, and Start stays wh
 // A Circuit heat has shown its line-up before the course loads, so no card holds its countdown.
 test('a Circuit heat shows it over the countdown, and a course with neither ice nor wells nothing', async () => {
   const from = await site()
-  const context = await visitor()
+  const context = await visitor({ drawn: false })
   await context.addInitScript(() => {
     const medals = { 'logan-pass': 'gold', 'bowman-lake': 'gold' }
     localStorage.setItem('glacier.profile.v1', JSON.stringify({ version: 2, medals }))
