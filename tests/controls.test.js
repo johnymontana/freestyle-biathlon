@@ -445,6 +445,51 @@ test('toggles latch held inputs and menus answer the arrow keys', () => {
   assert.equal(menuKey(panel, 'KeyA'), false)
 })
 
+test('left and right move between the halves of a switch and mean nothing elsewhere in a menu', () => {
+  const doc = { activeElement: null }
+  const item = (inSwitch) => {
+    const el = {
+      focus: () => (doc.activeElement = el),
+      matches: () => false,
+      closest: (at) => at === inSwitch,
+    }
+    return el
+  }
+  const [card, rivals, alone, ride] = [item(), item('.company'), item('.company'), item()]
+  rivals.nextElementSibling = alone
+  alone.previousElementSibling = rivals
+  const panel = {
+    ownerDocument: doc,
+    querySelectorAll: () => [card, rivals, alone, ride],
+    querySelector: () => ride,
+  }
+  ride.focus()
+  for (const code of ['ArrowLeft', 'ArrowRight']) assert.equal(menuKey(panel, code), false)
+  assert.equal(doc.activeElement, ride)
+  menuKey(panel, 'ArrowUp')
+  assert.equal(doc.activeElement, alone)
+  assert.equal(menuKey(panel, 'ArrowRight'), true)
+  assert.equal(doc.activeElement, alone, 'nothing further right')
+  menuKey(panel, 'ArrowLeft')
+  assert.equal(doc.activeElement, rivals)
+  menuKey(panel, 'ArrowLeft')
+  assert.equal(doc.activeElement, rivals, 'nothing further left')
+  // The controller's D-pad and left stick.
+  const pad = (buttons, axes = [0, 0]) => {
+    const { held } = padState({ axes, buttons: buttons.map((i) => i && { pressed: true }) }, false, true)
+    panelControls(panel, (code) => held.has(code))
+  }
+  const press = (button) => pad(Array.from({ length: 16 }, (_, i) => i === button))
+  press(15)
+  assert.equal(doc.activeElement, alone)
+  press(14)
+  assert.equal(doc.activeElement, rivals)
+  pad([], [1, 0])
+  assert.equal(doc.activeElement, alone)
+  pad([], [-1, 0])
+  assert.equal(doc.activeElement, rivals)
+})
+
 test('releasing one of two keys bound to an action keeps the other held', () => {
   const keys = new Controls({ bindings: defaultBindings() })
   keys.keyboard.add('KeyW')

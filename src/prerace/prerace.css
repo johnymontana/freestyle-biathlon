@@ -156,8 +156,15 @@
   color: white;
 }
 .company [aria-pressed='true']::before {
-  content: '✓ ';
-  color: var(--acid);
+  /* A tick that is drawn, not written, so a screen reader does not add it to the name. */
+  content: '';
+  display: inline-block;
+  width: 0.34em;
+  height: 0.66em;
+  margin-right: 0.5em;
+  border: solid var(--acid);
+  border-width: 0 3px 3px 0;
+  transform: translateY(-0.08em) rotate(45deg);
 }
 
 /* The course and line-up card. */
