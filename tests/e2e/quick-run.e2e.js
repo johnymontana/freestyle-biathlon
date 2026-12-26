@@ -20,6 +20,9 @@ mkdirSync(shots, { recursive: true })
 
 // The best a player had on Logan Pass before a plain race brought rivals.
 const BEST = { 'rush.best.logan-pass.rules1b': '9350' }
+// The player's choice to ride alone, as an earlier visit left it.
+const ALONE = { 'glacier.alone.v1': '1' }
+const small = { viewport: { width: 480, height: 270 } }
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }
 
 let server, browser
@@ -86,6 +89,9 @@ async function started(page) {
   await page.waitForFunction(() => ['count', 'ski'].includes(window.__rush?.state()?.phase))
   return page.evaluate(() => window.__rush.state())
 }
+// Waits for two frames, so that a new size is laid out.
+const drawn = (page) =>
+  page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 const best = (page) => page.locator('#best').textContent()
 const alone = (page) => page.locator('.company [data-alone="true"]')
 const rivals = (page) => page.locator('.company [data-alone="false"]')
@@ -127,7 +133,7 @@ for (const [name, url, { minds = true, ...options }, field] of [
 
 // The one test here of the real frame loop, with nothing in the address at all.
 test('a first visit goes from the title through the rider select and the line-up to a race', async () => {
-  const { page, errors, close } = await open(origin, { device: { viewport: { width: 480, height: 270 } } })
+  const { page, errors, close } = await open(origin, { device: small })
   try {
     await page.locator('#start').click()
     assert.deepEqual(await page.locator('.company button').allTextContents(), ['Race 5 rivals', 'Ride alone'])
@@ -164,12 +170,13 @@ test('?rivals=0 rides alone, against the best that the player had', async () => 
 // how the player works the menus: go(page, choice) chooses, ride(page) takes the first action.
 const byKeys = {
   async go(page, choice) {
-    // Up from the first action goes to the choice that stands above it, and Down comes back.
-    const steps = choice === 'Ride alone' ? 1 : 2
-    for (let i = 0; i < steps; i++) await page.keyboard.press('ArrowUp')
-    assert.match(await focused(page), choice === 'Ride alone' ? /^Ride alone/ : /^Race 5 rivals/)
+    // Up from the first action goes to the switch above it, Left and Right to its halves, Down back.
+    await page.keyboard.press('ArrowUp')
+    if (choice !== 'Ride alone') await page.keyboard.press('ArrowLeft')
+    assert.equal(await focused(page), choice)
     await page.keyboard.press('Enter')
-    for (let i = 0; i < steps; i++) await page.keyboard.press('ArrowDown')
+    if (choice !== 'Ride alone') await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowDown')
   },
   ride: (page) => page.keyboard.press('Enter'),
 }
@@ -184,14 +191,15 @@ const press = async (page, button) => {
       [button, down],
     )
 }
-const [A, UP, DOWN] = [0, 12, 13]
+const [A, UP, DOWN, LEFT, RIGHT] = [0, 12, 13, 14, 15]
 const byPad = {
   async go(page, choice) {
-    const steps = choice === 'Ride alone' ? 1 : 2
-    for (let i = 0; i < steps; i++) await press(page, UP)
-    assert.match(await focused(page), choice === 'Ride alone' ? /^Ride alone/ : /^Race 5 rivals/)
+    await press(page, UP)
+    if (choice !== 'Ride alone') await press(page, LEFT)
+    assert.equal(await focused(page), choice)
     await press(page, A)
-    for (let i = 0; i < steps; i++) await press(page, DOWN)
+    if (choice !== 'Ride alone') await press(page, RIGHT)
+    await press(page, DOWN)
   },
   ride: (page) => press(page, A),
 }
@@ -228,6 +236,12 @@ for (const [name, use, options, field] of [
       await use.go(page, 'Ride alone')
       assert.equal(await pressed(alone(page)), 'true')
       assert.equal(await pressed(rivals(page)), 'false')
+      // What a screen reader says of the two: their words and which is pressed, without the tick.
+      for (const [name, pressed] of [
+        [`Race ${field} rivals`, false],
+        ['Ride alone', true],
+      ])
+        assert.equal(await page.getByRole('button', { name, pressed, exact: true }).count(), 1, name)
       await page.screenshot({ path: new URL(`quick-run-alone-${label}.png`, shots).pathname })
       await use.ride(page)
       assert.equal((await started(page)).rivals, 0)
@@ -236,7 +250,7 @@ for (const [name, use, options, field] of [
       await page.reload()
       await select()
       assert.equal(await pressed(alone(page)), 'true', 'remembered')
-      await use.go(page, 'Race rivals')
+      await use.go(page, `Race ${field} rivals`)
       assert.equal(await pressed(rivals(page)), 'true')
       await use.ride(page)
       await page.locator('#panel .lineupCard').waitFor()
@@ -248,16 +262,124 @@ for (const [name, use, options, field] of [
       assert.equal((await started(page)).rivals, field)
       assert.equal(await best(page), 'Best vs rivals 0')
       assert.equal(await page.evaluate(() => localStorage.getItem('rush.best.logan-pass.rules1b')), '9350')
+
+      await page.reload()
+      await select()
+      assert.equal(await pressed(rivals(page)), 'true', 'the rivals are remembered too')
       assert.deepEqual(errors, [])
     } finally {
       await close()
     }
   })
 
+// Nothing but the game's own mark in the browser's storage means alone.
+test('the address decides for a visit, whatever the player chose before', async () => {
+  for (const [query, saved, field] of [
+    ['&rivals=3', '1', 3],
+    ['&rivals=0', null, 0],
+    ['', '0', 5],
+  ]) {
+    const stored = saved && { 'glacier.alone.v1': saved }
+    const { page, errors, close } = await open(origin + '?run=1&e2e&prerace' + query, {
+      stored,
+      device: small,
+    })
+    try {
+      await page.locator('#start').click()
+      await page.locator('.company').waitFor()
+      assert.equal(await pressed(alone(page)), String(!field), query)
+      await page.locator('#panel > .primary').click()
+      if (field) await page.locator('#panel .lineupCard').waitFor()
+      assert.equal((await started(page)).rivals, field, query)
+      assert.equal(await page.evaluate(() => localStorage.getItem('glacier.alone.v1')), saved, 'kept')
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
+  }
+})
+
+test('a tour leg is ridden alone whatever the address says', async () => {
+  const tour = {
+    site: 'drop-mount-brown',
+    role: 'drop',
+    objective: 'mount-brown',
+    choices: ['mount-brown'],
+    landing: { points: 80, grade: 'A' },
+    completed: {},
+  }
+  const stored = { 'rush.tour': JSON.stringify(tour) }
+  const { page, errors, close } = await open(origin + '?rivals=3&e2e', { stored, device: small })
+  try {
+    await page.locator('#tour').click()
+    await page.getByRole('button', { name: 'Continue tour' }).click()
+    await page.getByRole('button', { name: /^Ski 12 Mount Brown/ }).click()
+    const s = await started(page)
+    assert.equal(s.course, 'mount-brown')
+    assert.equal(s.rivals, 0)
+    assert.equal(await best(page), 'Best 0')
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
+// The card names the best that this run would be compared with alone: of a Race, and of an assisted
+// run where the player has the sight zeroed for them on a course that asks for it.
+test('the line-up card names a best alone only while it has no equal against rivals', async () => {
+  const solo = { 'rush.best.bowman-lake.rules1b': '9350' }
+  const zeroed = { 'rush.best.bowman-lake.rules1b.zeroed': '8200' }
+  for (const [name, stored, options, query, note] of [
+    ['no race against rivals yet', { ...solo, ...zeroed }, {}, '', /9,350, is safe/],
+    ['the first best against rivals', { ...solo, 'rush.best.bowman-lake.rules3': '4000' }, {}, '', null],
+    ['an assisted run', { ...solo, ...zeroed }, { autoZero: true }, '', /8,200, is safe/],
+    ['another format', solo, {}, '&format=pursuit', null],
+  ]) {
+    const url = origin + '?run=6&e2e&prerace' + query
+    const { page, errors, close } = await open(url, { stored, options, device: small })
+    try {
+      await page.locator('#start').click()
+      await page.locator('#panel > .primary').click()
+      await page.locator('#panel .lineupCard').waitFor()
+      if (note) assert.match(await page.locator('.bestNote').textContent(), note, name)
+      else assert.equal(await page.locator('.bestNote').count(), 0, name)
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
+  }
+})
+
+// Eight riders and the note are more than these screens hold.
+test('Start stays in view on a line-up card that is taller than the screen', async () => {
+  const url = origin + '?run=1&rivals=7&e2e&prerace'
+  const { page, errors, close } = await open(url, { device: phone, stored: BEST })
+  try {
+    await page.locator('#start').tap()
+    await page.locator('#panel > .primary').tap()
+    await page.locator('#panel .lineupCard').waitFor()
+    for (const [width, height] of [
+      [360, 560],
+      [568, 320],
+    ]) {
+      await page.setViewportSize({ width, height })
+      await drawn(page)
+      const more = await page.locator('#panel').evaluate((panel) => panel.scrollHeight - panel.clientHeight)
+      assert.ok(more > 20, `the card scrolls by ${more} px at ${width}x${height}`)
+      await inView(page, page.locator('#panel > .primary'))
+    }
+    await page.locator('#panel > .primary').tap()
+    await page.locator('#overlay').waitFor({ state: 'hidden' })
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
 // The race worker compiles the engine while the player looks at the riders (ADR 0062), so only for a race
 // that will have rivals.
 test('the race worker starts with the rivals, not for a player who rides alone', async () => {
-  const { page, errors, close } = await open(origin, { stored: { 'glacier.alone.v1': '1' } })
+  const { page, errors, close } = await open(origin, { stored: ALONE })
   try {
     await fetched(page)
     await page.locator('#start').click()
@@ -274,12 +396,13 @@ test('the race worker starts with the rivals, not for a player who rides alone',
 
 // The choice is a Race's own. A Time Challenge is alone and a Pursuit has a field, whatever it says.
 test('riding alone changes no other format', async () => {
-  const stored = { 'glacier.alone.v1': '1' }
   for (const [format, field] of [
     ['time', 0],
     ['pursuit', 5],
   ]) {
-    const { page, errors, close } = await open(origin + `?run=1&format=${format}&e2e&prerace`, { stored })
+    const { page, errors, close } = await open(origin + `?run=1&format=${format}&e2e&prerace`, {
+      stored: ALONE,
+    })
     try {
       await page.locator('#start').click()
       await page.locator('#panel > .riderCard').first().waitFor()

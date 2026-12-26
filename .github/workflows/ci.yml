@@ -154,9 +154,9 @@ jobs:
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm build
       - run: pnpm offline
-      # The field tests and those of Relate run in their own jobs, beside this one.
+      # The field tests, those of a plain Quick Run and those of Relate run in their own jobs, beside this one.
       - name: Browser smoke, soak and context-loss tests
-        run: node --test --test-skip-pattern="$FIELD" $(ls tests/e2e/*.e2e.js | grep -v '/relate\.')
+        run: node --test --test-skip-pattern="$FIELD" $(ls tests/e2e/*.e2e.js | grep -vE '/(relate|quick-run)\.')
         env:
           FIELD: seeded heat of|375 by 812
 
@@ -178,6 +178,26 @@ jobs:
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm build
       - run: node --test tests/e2e/relate.e2e.js
+
+  # ADR 0063: a plain Quick Run with rivals and alone, by keys, controller and touch. It loads some thirty
+  # races, about seven minutes, and the smoke job has none to spare.
+  quick-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps --only-shell chromium
+      - run: pnpm build
+      - run: pnpm offline
+      - run: node --test tests/e2e/quick-run.e2e.js
 
   # #198: a seeded heat of five rivals to the finish in both builds, with Relate on and off, and on a
   # phone. Its own job, so a broken race fails within six minutes, beside the slower soak tests.
