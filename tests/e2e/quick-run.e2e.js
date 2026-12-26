@@ -73,7 +73,8 @@ async function open(url, { device = {}, options = {}, stored = {}, pad = false, 
 }
 
 // Waits until the title has fetched what the riders' minds need, as it has for a player who takes a
-// moment: a heat does not wait for a download.
+// moment: a heat does not wait for a download. `minded` then waits until every rival has its mind, with
+// the race at its countdown, which ?e2e holds there.
 const fetched = (page) =>
   page.waitForFunction(
     () => {
@@ -84,6 +85,10 @@ const fetched = (page) =>
     null,
     { polling: 200 },
   )
+const minded = (page) =>
+  page.waitForFunction(() => window.__rush.state().minds === window.__rush.state().rivals, null, {
+    polling: 50,
+  })
 // The race once it stands at its start.
 async function started(page) {
   await page.waitForFunction(() => ['count', 'ski'].includes(window.__rush?.state()?.phase))
@@ -121,8 +126,10 @@ for (const [name, url, { minds = true, ...options }, field] of [
     try {
       if (minds) await fetched(page)
       await page.locator('#start').click()
-      const s = await started(page)
-      assert.equal(s.rivals, field)
+      assert.equal((await started(page)).rivals, field)
+      if (minds) await minded(page)
+      const s = await page.evaluate(() => window.__rush.advance(5))
+      assert.equal(s.phase, 'ski')
       assert.equal(s.minds, minds ? field : 0, 'rivals with a mind')
       assert.match(await best(page), /^Best vs rivals 0$/)
       assert.deepEqual(errors, [])
