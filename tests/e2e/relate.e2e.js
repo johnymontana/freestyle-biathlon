@@ -157,18 +157,25 @@ const fetched = (page) => page.waitForFunction(() => window.__rush?.fetched(), n
 // What a start may spend on Relate, by the page's own count (src/relate/start.js). Every start in this
 // file is held to it by itself.
 const LIMIT_MS = 1000
+// A course takes about a minute at 400 KB/s, the slowest connection here.
+const START_MS = 150_000
 // Clicks Start and waits for the countdown. Resolves to the milliseconds until then, by the page's own
 // clock, and to those of them that went to Relate.
 async function start(page) {
   const ms = await page.evaluate(
-    () =>
-      new Promise((resolve) => {
+    (limit) =>
+      new Promise((resolve, reject) => {
         const from = performance.now()
-        const look = () =>
-          window.__rush.state()?.phase === 'count' ? resolve(performance.now() - from) : setTimeout(look, 10)
+        const look = () => {
+          const spent = performance.now() - from
+          if (window.__rush.state()?.phase === 'count') resolve(spent)
+          else if (spent > limit) reject(new Error('the heat does not start'))
+          else setTimeout(look, 10)
+        }
         document.getElementById('start').click()
         look()
       }),
+    START_MS,
   )
   const { waited } = await state(page)
   assert.ok(waited <= LIMIT_MS, `the start waits ${waited.toFixed(0)} ms for Relate`)
@@ -208,6 +215,15 @@ test('a heat gives every rival a mind with nothing about Relate in the address',
     // The page and its worker read what the title fetched, so nothing is sent twice.
     const engine = () => from.asked.filter((path) => path.endsWith('.wasm')).length
     assert.equal(engine(), 1, from.asked.join('\n'))
+
+    // The engine has opened a field by now, so the next heat asks for its minds before the course.
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Main menu' }).click()
+    const { waited } = await start(page)
+    assert.ok(waited > 0)
+    await minded(page)
+    assert.equal((await races(page)).minds, RIVALS)
+    assert.deepEqual(errors, [])
     await page.close()
 
     // Whoever comes back and starts at once has them too, with nothing sent again.
@@ -426,8 +442,7 @@ test('an engine that never answers holds up no start, and minds that open late a
   try {
     const { page, errors } = await visit(context, from.origin + HEAT)
     await fetched(page)
-    const { waited } = await start(page)
-    assert.ok(waited > 0)
+    await start(page)
     // The page ends a worker after 30 seconds of silence. The start did not wait for that.
     assert.equal(await page.evaluate(() => window.__race.ended), false)
     assert.equal((await races(page)).minds, 0)
@@ -521,6 +536,33 @@ for (const [name, goes, minds] of [
       await from.close()
     }
   })
+
+// The engine is used once, and leaves nothing behind, while the player looks at the riders. Whoever then
+// presses Start on the card at once gets the countdown at once, and rivals that all have minds or none.
+test('Start pressed on the card at once waits for no mind', async () => {
+  const from = await site()
+  const context = await visitor()
+  await context.addInitScript(raceLine, false)
+  try {
+    const { page, errors } = await visit(context, from.origin + HEAT + '&prerace')
+    await fetched(page)
+    await page.locator('#start').click()
+    await page.locator('#panel > .riderCard').first().waitFor()
+    await page.waitForFunction(() => window.__race.freed === 3, null, { polling: 50 })
+    assert.equal(await page.evaluate(() => window.__race.open.size), 0)
+    await page.keyboard.press('Enter')
+    await page.locator('#panel .lineupCard').waitFor()
+    await fromCard(page)
+    const { minds } = await races(page)
+    assert.ok(minds === 0 || minds === RIVALS, `${minds} minds`)
+    await pause(3000)
+    assert.equal((await advance(page, 5)).minds, minds)
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
 
 const engineOnly = (fault) => (path) => (path.endsWith('.wasm') ? fault : null)
 for (const [name, relate] of [

@@ -136,13 +136,13 @@ test('an installed game asks its service worker to save Relate, and a waiting on
 })
 
 // A start on a clock the test moves.
-function staged(t, { done = true, load = async () => 'engine' } = {}) {
+function staged(t, { done = true, early = true, load = async () => 'engine' } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const scene = new AbortController()
   let arrive
   const files = { done, load: t.mock.fn(() => new Promise((resolve) => (arrive = resolve))) }
   const engine = t.mock.fn(load)
-  const start = heatStart({ load: engine, files, signal: scene.signal, now: Date.now })
+  const start = heatStart({ load: engine, files, signal: scene.signal, early, now: Date.now })
   let over = false
   return {
     start,
@@ -187,6 +187,18 @@ test('an engine that cannot be asked holds the course up for a moment and no mor
   assert.equal(s.start.waited, SEND_MS)
   s.start.end()
   assert.equal(await s.start.engine, null)
+})
+
+test("a visit's first heat asks nothing of the engine before the course is drawn", async (t) => {
+  const s = staged(t, { early: false })
+  s.send(never)
+  assert.equal(await s.after(0), true)
+  await s.after(10_000)
+  assert.equal(s.engine.mock.callCount(), 0)
+  s.start.drawn()
+  assert.equal(await s.start.engine, 'engine')
+  assert.equal(s.start.waited, 0)
+  assert.equal(s.start.signal.aborted, false)
 })
 
 test('files that are not in yet leave the line to the course, and may come in after it', async (t) => {

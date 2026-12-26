@@ -31,6 +31,7 @@ import { execute, intent, laneOf, live, onlyHolds } from '../rivals/intent.js'
 import { VIEW, perceive as perceiveRace } from '../rivals/perceive.js'
 import { mindSeed } from './seed.js'
 import { startGate } from './gossip.js'
+import { cast } from '../rivals/personas.js'
 import { turnAhead } from './statements/holds.js'
 import { turn as turnRead } from './statements/mind.js'
 
@@ -259,6 +260,20 @@ export function tapedMinds(heat, intents, brains = brainsOf(heat)) {
   heat.minded = true
   bind(brains, field)
   return field
+}
+
+// Opens and frees a few minds that nobody races with. A browser compiles the engine a second time, for
+// speed, while it is first used: after this a field opens in about half the time. `idle()` false ends it.
+export async function practise(engine, course, lines, idle = () => true) {
+  const lattice = sharedLattice(course)
+  const feelings = circuitFeelings(null)
+  for (const persona of cast.slice(0, 3)) {
+    if (!idle()) return
+    const social = feelings.seed(persona, [])
+    const { map, history } = MIND
+    const options = { lattice, map, reprices: false, history, lines, rivals: social.rivals, social, seed: 1 }
+    await freeMind(engine, await createMind(engine, persona, options))
+  }
 }
 
 // Opens a mind per minded rider, those in `brains`. `lattice` defaults to the course's; `lines` are its baked lines;

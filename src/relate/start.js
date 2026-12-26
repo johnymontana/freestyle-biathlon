@@ -3,9 +3,18 @@ export const SEND_MS = 400
 
 // One start of a heat with rivals. `load()` resolves to the race engine or null. `files` (./files.js) are
 // the downloads it reads. `signal` is the scene's: aborting it ends the start.
+// With `early` the engine works on the minds beside the course's drawing, else after it: an engine that
+// has not opened a field yet would slow that drawing by a second.
 // The minds may open until end(), which the page calls as the first rider leaves the start. The course
 // and the countdown do not wait for them, and the heat is the same whenever before that they came.
-export function heatStart({ load, files, signal, ms = SEND_MS, now = () => performance.now() }) {
+export function heatStart({
+  load,
+  files,
+  signal,
+  early = true,
+  ms = SEND_MS,
+  now = () => performance.now(),
+}) {
   const own = new AbortController()
   const end = () => own.abort()
   const over = new Promise((resolve) => own.signal.addEventListener('abort', () => resolve(null)))
@@ -15,7 +24,8 @@ export function heatStart({ load, files, signal, ms = SEND_MS, now = () => perfo
   const course = new Promise((resolve) => (drawn = resolve))
   // The course has the connection to itself while it loads. Files that an earlier visit left in the
   // browser are in within a moment after that.
-  const opening = Promise.race([files.done || course, over])
+  const beside = early && files.done
+  const opening = Promise.race([beside || course, over])
     .then(() => !own.signal.aborted && (files.done || files.load()))
     .then((all) => (all && !own.signal.aborted ? load() : null))
   let asked
@@ -35,7 +45,7 @@ export function heatStart({ load, files, signal, ms = SEND_MS, now = () => perfo
     // Before the course loads. Drawing it can hold the page for seconds, in which the engine works on
     // `minds` if it was asked before.
     async send(minds) {
-      if (!files.done) return
+      if (!beside) return
       const from = now()
       let timer
       const late = new Promise((resolve) => (timer = setTimeout(resolve, ms)))

@@ -1418,10 +1418,23 @@ const startWorker = __RELATE__
         .then(({ raceEngine }) => raceEngine())
         .catch((error) => (console.warn('Relate unavailable', error), null)))
   : null
-// Has the race worker compile the engine while the player looks at the riders or the Circuit, which
-// takes a slow phone longer than a start may wait. Nothing of it runs on the page.
-function warmRelate() {
-  if (__RELATE__) relateFetch?.load().then((all) => all && startWorker())
+// Has the race worker compile the engine and use it once while the player looks at the riders or the
+// Circuit. The first heat's minds then open in about half the time (ADR 0062).
+let mindsOpened = false
+let practised = false
+async function warmRelate() {
+  if (!__RELATE__ || !(await relateFetch?.load())) return
+  const engine = await startWorker()
+  const idle = () => !loading && !run
+  if (!engine || practised || mindsOpened || !atlas || !idle()) return
+  practised = true
+  const course = atlas.selected
+  try {
+    const [{ practise }, lines] = await Promise.all([import('./relate/minds.js'), loadLines(course)])
+    await practise(engine, course, lines, idle)
+  } catch (error) {
+    console.warn('Relate not warmed up', error)
+  }
 }
 // The Relate of the heat that starts or runs (src/relate/start.js), or null in a run without rivals.
 let relateIn = null
@@ -1459,6 +1472,7 @@ const openFieldMinds =
           })
         if (signal.aborted || run?.heat !== heat) return field?.close()
         riderMinds = run.minds = field
+        mindsOpened ||= !!field
         if (__RELATE__ && field && (debugMinds || debugGraphs)) {
           try {
             const { raceDebug } = await import('./relate/debug.js')
@@ -1816,7 +1830,9 @@ async function startSki(course, signal) {
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   // Without rivals nothing reads a graph, so nothing of Relate starts.
   relateIn =
-    __RELATE__ && run.heat && thinking ? heatStart({ load: startWorker, files: relateFetch, signal }) : null
+    __RELATE__ && run.heat && thinking
+      ? heatStart({ load: startWorker, files: relateFetch, signal, early: mindsOpened })
+      : null
   relate = null
   // Stories read places from the order riders reach each mark, so only formats ranked by finish
   // order with riders on the road together tell them: a Race and a Pursuit.
@@ -1835,8 +1851,8 @@ async function startSki(course, signal) {
         return relateWorlds.open(course, signal)
       })
       .then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
-  // The minds are asked for before the terrain takes the page, and open beside it, behind the line-up
-  // card and during the countdown (stepRace).
+  // The minds of a visit's first heat open once the course is drawn, behind the line-up card and during
+  // the countdown (stepRace). Later ones are asked for before the terrain takes the page.
   const minds = relateIn && openFieldMinds(run.heat, lines.value, brains, relateIn, signal)
   await relateIn?.send(minds)
   signal.throwIfAborted()

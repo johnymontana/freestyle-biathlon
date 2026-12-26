@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Heat } from '../src/heat.js'
-import { openMinds } from '../src/relate/minds.js'
+import { openMinds, practise } from '../src/relate/minds.js'
 import { course, dt, engine, entries, finishes, lattice, lines, world } from './minds.js'
 
 const waiting = (heat) => heat.riders.every((r) => r.race.phase === 'count')
@@ -55,4 +55,18 @@ test('minds that open on the last tick before Go race too, without the tips', as
   // Only the tips make the difference: a heat whose minds were there all along and heard none is the same.
   const deaf = await race(0, 0)
   for (const what of ['intents', 'events', 'finishes']) assert.deepEqual(last[what], deaf[what], what)
+})
+
+test('practice opens a few minds, leaves none open and stops when a scene begins', async () => {
+  const open = new Set()
+  let opened = 0
+  const counted = {
+    seed: async () => (open.add(++opened), opened),
+    free: async (handle) => open.delete(handle),
+  }
+  await practise(counted, course, lines)
+  assert.equal(opened, 3)
+  await practise(counted, course, lines, () => opened < 4)
+  assert.equal(opened, 4)
+  assert.equal(open.size, 0)
 })
