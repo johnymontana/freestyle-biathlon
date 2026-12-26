@@ -16,6 +16,8 @@ const WAIT = 180_000
 const shots = new URL('../../test-results/e2e/', import.meta.url)
 mkdirSync(shots, { recursive: true })
 const shot = (page, name) => page.screenshot({ path: fileURLToPath(new URL(name, shots)) })
+// Races are drawn small: a frame that takes software WebGL a second would pass for a silent engine.
+const SMALL = { width: 480, height: 270 }
 const DESKTOP = { width: 1280, height: 800 }
 const PHONE = { width: 390, height: 844 }
 
@@ -39,7 +41,7 @@ after(async () => {
   server?.kill()
 })
 
-async function visit(query, viewport = DESKTOP) {
+async function visit(query, viewport) {
   const context = await browser.newContext({ viewport })
   context.setDefaultTimeout(WAIT)
   await context.addInitScript(() => {
@@ -81,8 +83,8 @@ async function visit(query, viewport = DESKTOP) {
 const state = (page) => page.evaluate(() => window.__rush.state())
 
 // A heat of seven rivals with minds, raced to the moment the player crosses the line.
-async function atTheLine(viewport) {
-  const visited = await visit('?run=13&rivals=7&e2e&finale&seed=40062', viewport)
+async function atTheLine() {
+  const visited = await visit('?run=13&rivals=7&e2e&finale&seed=40062', SMALL)
   const { page } = visited
   await page.waitForFunction(
     () => {
@@ -93,10 +95,10 @@ async function atTheLine(viewport) {
     null,
     { polling: 200 },
   )
-  // A start waits a second for the minds and no longer, so the worker gets them open beforehand.
+  // The countdown stands until advance(), so the minds have the time they need to open.
   await page.evaluate(() => document.getElementById('start').click())
-  await page.waitForFunction(() => window.__rush.state()?.phase === 'count')
-  assert.equal((await state(page)).minds, 7)
+  await page.waitForFunction(() => window.__rush.state()?.minds === 7, null, { polling: 100 })
+  assert.equal((await state(page)).phase, 'count')
   await page.evaluate(() => window.__rush.advance(400, { pilot: true, settle: false }))
   await page.locator('.finale').waitFor({ state: 'visible' })
   const line = await state(page)
@@ -123,13 +125,16 @@ test('the riders keep their minds after the player has finished, and a skip wait
 
 for (const [name, viewport] of Object.entries({ desktop: DESKTOP, phone: PHONE }))
   test(`a long wait after a skip shows who is home and lets the player leave, ${name}`, async () => {
-    const { page, errors, close } = await atTheLine(viewport)
+    const { page, errors, close } = await atTheLine()
     try {
       const bar = page.locator('.finale')
       const [skip, leave] = [bar.getByRole('button', { name: 'Skip' }), bar.locator('.leave')]
       assert.deepEqual([await skip.isVisible(), await leave.isVisible()], [true, false])
-      await page.evaluate(() => (window.answerMs = 150))
-      await skip.click()
+      await skip.evaluate((button) => {
+        window.answerMs = 150
+        button.click()
+      })
+      await page.setViewportSize(viewport)
       await leave.waitFor({ state: 'visible' })
       assert.equal(await skip.isVisible(), false)
       const status = bar.getByRole('status')
@@ -144,7 +149,8 @@ for (const [name, viewport] of Object.entries({ desktop: DESKTOP, phone: PHONE }
       await page.keyboard.press('Escape')
       await page.keyboard.press('Enter')
       assert.equal(await leave.isVisible(), true)
-      await shot(page, `run-home-${name}.png`)
+      const { x, width } = await leave.boundingBox()
+      assert.ok(x > 0 && x + width < viewport.width, 'the button is on the screen')
       await leave.click()
       await page.locator('#start').waitFor({ state: 'visible' })
       assert.equal(await bar.count(), 0)
