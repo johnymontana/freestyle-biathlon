@@ -269,10 +269,10 @@ const drawn = (page, n = 3) =>
     n,
   )
 
-// Starts the heat by click or tap and waits for the race to exist. With `minds` it first lets the title
-// fetch what they need, as it has for a player who takes a moment: a heat does not wait for a download.
-async function startField(page, { tap = false, minds = 0 } = {}) {
-  if (minds)
+// Starts the heat by click or tap and waits for the race to exist. With `fetched` it first lets the
+// title fetch Relate, as it has for a player who takes a moment: a heat does not wait for a download.
+async function startField(page, { tap = false, fetched = false } = {}) {
+  if (fetched)
     await page.waitForFunction(
       () => {
         const files = document.querySelector('meta[name="relate"]').content.split(' ')
@@ -358,10 +358,10 @@ async function standings(page, s) {
 }
 
 // Each course's standings by seed. Without minds the same seed gives the same heat from every build and
-// input, to the last digit. A rider's mind answers in real time, also under these hooks, so a heat that
-// one of its decisions (an intent) changed is one of its own, and only its order by time is checked here
-// (tests/run-home.test.js compares heats with minds, their answers' timing fixed). While no intent has
-// taken effect, minds change nothing.
+// input, to the last digit, and so does a heat with minds in which no decision (an intent) has taken effect.
+// Decisions change it. Their answers come in real time, so in play two live heats of a seed can differ.
+// Here an answer can only arrive between two slices of advance(), and the heat came out the same in seven
+// runs, three of them on a busy machine, though the number of turns varied. So it runs twice and must repeat.
 const results = new Map()
 function same(course, label, s, order, minds) {
   assert.equal(s.minds, minds, `${label}: rivals with a mind`)
@@ -374,10 +374,11 @@ function same(course, label, s, order, minds) {
   )
   if (s.intents) {
     assert.ok(minds, `${label}: ${s.intents} decisions without a mind`)
-    return console.log(`${course}, ${label}: ${s.intents} decisions in ${s.turns} turns`)
+    console.log(`${course}, ${label}: ${s.intents} decisions in ${s.turns} turns`)
   }
-  if (!results.has(course)) results.set(course, { label, order })
-  const first = results.get(course)
+  const heat = course + (s.intents ? ', with decisions' : '')
+  if (!results.has(heat)) results.set(heat, { label, order })
+  const first = results.get(heat)
   assert.deepEqual(order, first.order, `${label} gives the standings ${first.label} gave`)
 }
 
@@ -416,11 +417,12 @@ for (const [course, query] of [
     ['web build without Relate', origin + field(query, '&relate=0'), {}, 0],
     ['offline file', offline + field(query), { blockNetwork: true }, 0],
     ['web build', origin + field(query), {}, RIVALS],
+    ...(course === 'Rising Wolf' ? [['web build again', origin + field(query), {}, RIVALS]] : []),
   ]) {
     test(`${course}, ${label}: a seeded heat of ${RIVALS} rivals races to the finish`, async () => {
       const { page, errors, close } = await open(url, options)
       try {
-        await startField(page, { minds })
+        await startField(page, { fetched: minds > 0 })
         await scriptedStart(page, (on) => (on ? page.keyboard.down('ArrowUp') : page.keyboard.up('ArrowUp')))
         const s = await pilotToFinish(page)
         same(course, label, s, await standings(page, s), minds)
@@ -452,7 +454,9 @@ for (const [name, query, wanted] of [
   test(`${name} requests ${wanted.length ? 'its Relate files' : 'no Relate file'}`, async () => {
     const { page, errors, requests, close } = await open(origin + query)
     try {
-      await startField(page)
+      // A heat that starts before the title has fetched the engine goes without it and asks for no
+      // course pack (tests/e2e/relate.e2e.js).
+      await startField(page, { fetched: wanted.length > 0 })
       let s
       for (let i = 0; i < 20 && (s = await advance(page, 0.5)).phase === 'count'; i++);
       assert.equal(s.phase, 'ski', 'the countdown ends')
@@ -538,7 +542,7 @@ for (const [label, extra, minds] of [
   test(`Logan Pass on a 375 by 812 phone${label}: tap to start, tuck by touch, race to the finish`, async () => {
     const { page, errors, close } = await open(origin + field('logan-pass', extra), { phone: true })
     try {
-      await startField(page, { tap: true, minds })
+      await startField(page, { tap: true, fetched: minds > 0 })
       const cdp = await page.context().newCDPSession(page)
       const pad = await page.locator('#carve').boundingBox()
       const x = pad.x + pad.width / 2
