@@ -272,23 +272,33 @@ const drawn = (page, n = 3) =>
   )
 
 // Starts the heat by click or tap and waits for the race to exist. With `minds` it first lets the title
-// fetch what they need, as it has for a player who takes a moment: a heat does not wait for a download.
-async function startField(page, { tap = false, minds = 0 } = {}) {
-  if (minds)
-    await page.waitForFunction(
+// fetch Relate, as it has for a player who takes a moment, and then waits until every rival has its mind:
+// a heat waits for neither. With `card` it goes by the rider select and the line-up card, and the minds
+// open behind that.
+async function startField(page, { tap = false, minds = false, card = false } = {}) {
+  const minded = () =>
+    page.waitForFunction(
       () => {
-        const files = document.querySelector('meta[name="relate"]').content.split(' ')
-        const urls = performance.getEntriesByType('resource').map((entry) => entry.name)
-        return files.every((file) => urls.some((url) => url.endsWith(file)))
+        const { minds, rivals } = window.__rush.state()
+        return minds === rivals
       },
       null,
-      { polling: 200, timeout: WAIT },
+      { polling: 50, timeout: WAIT },
     )
+  if (minds) await page.waitForFunction(() => window.__rush?.fetched(), null, { polling: 200, timeout: WAIT })
   const start = page.locator('#start')
   if (tap) await start.tap()
   else await start.click()
+  if (card) {
+    await page.locator('#panel > .primary').click()
+    await page.locator('#panel .lineupCard').waitFor({ timeout: WAIT })
+    await minded()
+    await page.locator('#panel > .primary').click()
+    await page.locator('#overlay').waitFor({ state: 'hidden', timeout: WAIT })
+  }
   await page.locator('#hud').waitFor({ state: 'visible', timeout: WAIT })
   await page.waitForFunction(() => window.__rush?.state()?.phase === 'count', null, { timeout: WAIT })
+  if (minds) await minded()
 }
 
 // Runs the countdown, then `hold` holds tuck from the gun for three seconds of race time.
@@ -360,10 +370,11 @@ async function standings(page, s) {
 }
 
 // Each course's standings by seed. Without minds the same seed gives the same heat from every build and
-// input, to the last digit. A rider's mind answers in real time, also under these hooks, so a heat that
-// one of its decisions (an intent) changed is one of its own, and only its order by time is checked here
-// (tests/run-home.test.js compares heats with minds, their answers' timing fixed). While no intent has
-// taken effect, minds change nothing.
+// input, to the last digit, and so does a heat with minds in which no decision (an intent) has taken effect.
+// Decisions change it. Their answers come in real time, so in play two live heats of a seed can differ.
+// Here an answer can only arrive between two slices of advance(), and the heat came out the same in seven
+// runs, three of them on a busy machine, though the number of turns varied. So it runs twice and must repeat,
+// once without the line-up card and once with the minds there while it is up.
 const results = new Map()
 function same(course, label, s, order, minds) {
   assert.equal(s.minds, minds, `${label}: rivals with a mind`)
@@ -376,10 +387,11 @@ function same(course, label, s, order, minds) {
   )
   if (s.intents) {
     assert.ok(minds, `${label}: ${s.intents} decisions without a mind`)
-    return console.log(`${course}, ${label}: ${s.intents} decisions in ${s.turns} turns`)
+    console.log(`${course}, ${label}: ${s.intents} decisions in ${s.turns} turns`)
   }
-  if (!results.has(course)) results.set(course, { label, order })
-  const first = results.get(course)
+  const heat = course + (s.intents ? ', with decisions' : '')
+  if (!results.has(heat)) results.set(heat, { label, order })
+  const first = results.get(heat)
   assert.deepEqual(order, first.order, `${label} gives the standings ${first.label} gave`)
 }
 
@@ -418,11 +430,14 @@ for (const [course, query] of [
     ['web build without Relate', origin + field(query, '&relate=0'), {}, 0],
     ['offline file', offline + field(query), { blockNetwork: true }, 0],
     ['web build', origin + field(query), {}, RIVALS],
+    ...(course === 'Rising Wolf'
+      ? [['web build, by the line-up card', origin + field(query, '&prerace'), { card: true }, RIVALS]]
+      : []),
   ]) {
     test(`${course}, ${label}: a seeded heat of ${RIVALS} rivals races to the finish`, async () => {
       const { page, errors, close } = await open(url, options)
       try {
-        await startField(page, { minds })
+        await startField(page, { minds: minds > 0, card: options.card })
         await scriptedStart(page, (on) => (on ? page.keyboard.down('ArrowUp') : page.keyboard.up('ArrowUp')))
         const s = await pilotToFinish(page)
         same(course, label, s, await standings(page, s), minds)
@@ -454,7 +469,9 @@ for (const [name, query, wanted] of [
   test(`${name} requests ${wanted.length ? 'its Relate files' : 'no Relate file'}`, async () => {
     const { page, errors, requests, close } = await open(origin + query)
     try {
-      await startField(page)
+      // A heat that starts before the title has fetched the engine goes without it and asks for no
+      // course pack (tests/e2e/relate.e2e.js).
+      await startField(page, { minds: wanted.length > 0 })
       let s
       for (let i = 0; i < 20 && (s = await advance(page, 0.5)).phase === 'count'; i++);
       assert.equal(s.phase, 'ski', 'the countdown ends')
@@ -540,7 +557,7 @@ for (const [label, extra, minds] of [
   test(`Logan Pass on a 375 by 812 phone${label}: tap to start, tuck by touch, race to the finish`, async () => {
     const { page, errors, close } = await open(origin + field('logan-pass', extra), { phone: true })
     try {
-      await startField(page, { tap: true, minds })
+      await startField(page, { tap: true, minds: minds > 0 })
       const cdp = await page.context().newCDPSession(page)
       const pad = await page.locator('#carve').boundingBox()
       const x = pad.x + pad.width / 2

@@ -109,7 +109,7 @@ import { knockNotice } from './hud/knock.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
-import { enabled as relateOn, loadRelate as localEngine } from './relate/engine.js'
+import { enabled as relateOn } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { relateFiles, saveOffline } from './relate/files.js'
 import { heatStart } from './relate/start.js'
@@ -1443,28 +1443,33 @@ if (relateFetch)
   Promise.all([ready, worldModule]).then(() =>
     (window.requestIdleCallback ?? setTimeout)(() => loading || relateFetch.load(), { timeout: 5000 }),
   )
-// One worker for the race graphs, which is asked before it has started. If the browser cannot start
-// workers, retain the original page engine, but never start it once the race is on (`signal`). If this
-// one does not start, the heat goes without Relate and the next has the page engine.
-// A failed engine in mid-heat still falls back to v2.
+// One worker for the race graphs, which is asked before it has started. A browser that cannot run it
+// races without minds: compiled on the page, the engine would freeze a slow phone for a second or more.
+// A failed engine in mid-heat falls back to v2.
 let raceWorker
 const startWorker = __RELATE__
   ? () =>
       (raceWorker ??= import('./relate/race-client.js')
-        .then(({ raceEngine }) => {
-          const engine = raceEngine()
-          engine.started.then((ok) => ok || (raceWorker = Promise.resolve(null)))
-          return engine
-        })
-        .catch(() => null))
+        .then(({ raceEngine }) => raceEngine())
+        .catch((error) => (console.warn('Relate unavailable', error), null)))
   : null
-const loadRelate = __RELATE__
-  ? async (signal) => (await startWorker()) ?? (signal.aborted ? null : localEngine())
-  : null
-// Has the race worker compile the engine while the player looks at the riders or the Circuit, which
-// takes a slow phone longer than a start may wait. Nothing of it runs on the page.
-function warmRelate() {
-  if (__RELATE__) relateFetch?.load().then((all) => all && startWorker())
+// Has the race worker compile the engine and use it once while the player looks at the riders or the
+// Circuit. The first heat's minds then open in about half the time (ADR 0062).
+let mindsOpened = false
+let practised = false
+async function warmRelate() {
+  if (!__RELATE__ || !(await relateFetch?.load())) return
+  const engine = await startWorker()
+  const idle = () => !loading && !run
+  if (!engine || practised || mindsOpened || !atlas || !idle()) return
+  practised = true
+  const course = atlas.selected
+  try {
+    const [{ practise }, lines] = await Promise.all([import('./relate/minds.js'), loadLines(course)])
+    await practise(engine, course, lines, idle)
+  } catch (error) {
+    console.warn('Relate not warmed up', error)
+  }
 }
 // The Relate of the heat that starts or runs (src/relate/start.js), or null in a run without rivals.
 let relateIn = null
@@ -1474,8 +1479,8 @@ const relateWorlds = __RELATE__
       () => relateIn.engine,
     )
   : null
-// Opens a mind for each rival of a heat (#59). Best effort: if they are not open when the start
-// can wait no longer, or if they fail, the rivals race as policy v2. Compiles away with Relate, as
+// Opens a mind for each rival of a heat (#59). Best effort: if they are not open when the first rider
+// leaves the start, or if they fail, the rivals race as policy v2. Compiles away with Relate, as
 // relateWorlds does. `start` is the heat's relateIn, `scene` the signal of its load.
 const openFieldMinds =
   __RELATE__ && relateOn
@@ -1502,6 +1507,7 @@ const openFieldMinds =
           })
         if (signal.aborted || run?.heat !== heat) return field?.close()
         riderMinds = run.minds = field
+        mindsOpened ||= !!field
         if (__RELATE__ && field && (debugMinds || debugGraphs)) {
           try {
             const { raceDebug } = await import('./relate/debug.js')
@@ -1671,6 +1677,10 @@ function startFinale() {
     onResults: () => {
       if (tape?.duration > 0) show('watchReplay')
       results()
+    },
+    onLeave() {
+      keepRun()
+      menu()
     },
   })
 }
@@ -1857,7 +1867,9 @@ async function startSki(course, signal) {
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   // Without rivals nothing reads a graph, so nothing of Relate starts.
   relateIn =
-    __RELATE__ && run.heat && thinking ? heatStart({ load: loadRelate, files: relateFetch, signal }) : null
+    __RELATE__ && run.heat && thinking
+      ? heatStart({ load: startWorker, files: relateFetch, signal, early: mindsOpened })
+      : null
   relate = null
   // Stories read places from the order riders reach each mark, so only formats ranked by finish
   // order with riders on the road together tell them: a Race and a Pursuit.
@@ -1873,22 +1885,23 @@ async function startSki(course, signal) {
       .then((engine) => {
         if (!engine || signal.aborted) return
         relate = engine
+        // The practice minds' work belongs to no frame of this heat.
+        engine.spent()
         return relateWorlds.open(course, signal)
       })
       .then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
-  // The minds are asked for before the terrain takes the page, and open beside it. Once it is in, the
-  // start waits for them a moment longer and no more.
+  // The minds of a visit's first heat open once the course is drawn, behind the line-up card and during
+  // the countdown (stepRace). Later ones are asked for before the terrain takes the page.
   const minds = relateIn && openFieldMinds(run.heat, lines.value, brains, relateIn, signal)
   await relateIn?.send(minds)
   signal.throwIfAborted()
   await world.load(race)
   signal.throwIfAborted()
-  await relateIn?.land(minds)
-  signal.throwIfAborted()
+  relateIn?.drawn()
   // Practice shoots in the forecast it was given (#325).
   if (drill) chooseWeather(practice.weather ?? 0)
-  // Exclude the field's loading work from the first countdown draw.
-  if (__RELATE__ && phases && riderMinds) relate?.spent()
+  // What was asked of the engine beside the course is not part of the first countdown draw.
+  if (__RELATE__ && phases) relate?.spent()
   world.setRivals(run.rivals, run.heat?.player, run.heat && livePlaces(run.heat))
   world.setLivery(riding?.palette)
   hudField?.dispose()
@@ -2322,11 +2335,8 @@ function openMap() {
 }
 $('pause').onclick = pause
 $('navmap').onclick = openMap
-function results() {
-  clearImpact()
-  paused = true
-  resetInput()
-  sound.mix('results')
+// Stores what the player's own run set and returns the best before it.
+function keepRun() {
   // A test's piloted run (?e2e) reads the best but never sets one.
   const record = recordKey({
     course: race.course,
@@ -2346,6 +2356,14 @@ function results() {
     })
     profile.save()
   }
+  return prev
+}
+function results() {
+  clearImpact()
+  paused = true
+  resetInput()
+  sound.mix('results')
+  const prev = keepRun()
   sound.speak(race.score > prev ? 'best' : 'finish')
   resultsPanel(prev)
   if (__RELATE__ && run?.heat) career?.afterHeat()
@@ -3301,6 +3319,8 @@ function stepRace(dt, input, steer) {
       if (cue.kind === 'wind') notify(cue.rising ? 'Wind rising' : 'Wind easing')
     }
   }
+  // Minds that are not open as the first rider leaves the start stay out of this heat (ADR 0062).
+  if (relateIn && run.heat.riders.some((r) => r.race.phase !== 'count')) relateIn.end()
   // Sample the position we are about to draw. Starting a worker read
   // before the loop spends up to eleven of its twelve ticks before a
   // reply can run, even if the worker answers immediately.
@@ -3370,6 +3390,8 @@ if (e2e)
     live: () => [keys, padTurn || touch.turn],
     pilot: () => heatPilot,
     minds: () => riderMinds,
+    waited: () => relateIn?.waited ?? 0,
+    fetched: () => !!relateFetch?.done,
   })
 
 function tick(ts) {
@@ -3430,7 +3452,8 @@ function tick(ts) {
     const impact = impactFeel.frame(dt)
     const flash = (impact.flash * 0.35).toFixed(3)
     if (impactFlash.style.opacity !== flash) impactFlash.style.opacity = flash
-    if ((graphics.due(ts) || changed) && impact.draw) {
+    // The finish draws nothing while it races the field home (#454).
+    if ((graphics.due(ts) || changed) && impact.draw && !finish?.hurried) {
       if (phases) world.renderer.info.reset()
       // Reduce motion holds the graded range's rings still and moves the view by the hold (#318).
       world.sightHold =

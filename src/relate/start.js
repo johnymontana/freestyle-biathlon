@@ -1,57 +1,60 @@
-// What a start gives Relate (ADR 0062): the time while the course loads and this many milliseconds
-// more. It is under the second that a start may wait, so that a late timer on a slow device stays
-// within it.
-export const START_MS = 900
-// How much of it may go before the course loads.
+// What a start may wait for Relate, in ms (ADR 0062). Nothing else of a start does.
 export const SEND_MS = 400
 
-// One start of a heat with rivals. `load(signal)` resolves to the race engine or null. `files`
-// (./files.js) are the downloads it reads. `signal` is the scene's: aborting it ends every wait.
-export function heatStart({ load, files, signal, ms = START_MS, now = () => performance.now() }) {
+// One start of a heat with rivals. `load()` resolves to the race engine or null. `files` (./files.js) are
+// the downloads it reads. `signal` is the scene's: aborting it ends the start.
+// With `early` the engine works on the minds beside the course's drawing, else after it: an engine that
+// has not opened a field yet would slow that drawing by a second.
+// The minds may open until end(), which the page calls as the first rider leaves the start. The course
+// and the countdown do not wait for them, and the heat is the same whenever before that they came.
+export function heatStart({
+  load,
+  files,
+  signal,
+  early = true,
+  ms = SEND_MS,
+  now = () => performance.now(),
+}) {
   const own = new AbortController()
   const end = () => own.abort()
   const over = new Promise((resolve) => own.signal.addEventListener('abort', () => resolve(null)))
   signal.addEventListener('abort', end, { once: true })
   if (signal.aborted) end()
-  // The downloads the browser has kept from another visit are in within a moment.
-  const ready = own.signal.aborted ? Promise.resolve(false) : Promise.resolve(files.done || files.load())
-  const opening = ready.then((all) => (all && !own.signal.aborted ? load(own.signal) : null))
+  let drawn
+  const course = new Promise((resolve) => (drawn = resolve))
+  // The course has the connection to itself while it loads. Files that an earlier visit left in the
+  // browser are in within a moment after that.
+  const beside = early && files.done
+  const opening = Promise.race([beside || course, over])
+    .then(() => !own.signal.aborted && (files.done || files.load()))
+    .then((all) => (all && !own.signal.aborted ? load() : null))
   let asked
   const sent = new Promise((resolve) => (asked = resolve))
-  let left = ms
-  // Waits for `work` as long as the start may, and at most `most` ms. Resolves to whether it is over.
-  async function wait(work, most = left) {
-    const from = now()
-    let timer
-    const late = new Promise((resolve) => (timer = setTimeout(resolve, Math.max(0, most), false)))
-    const done = Promise.resolve(work).then(
-      () => true,
-      (error) => (console.warn('Relate unavailable', error), true),
-    )
-    const came = await Promise.race([done, over, late])
-    clearTimeout(timer)
-    left -= now() - from
-    return !!came
-  }
+  let waited = 0
   return {
-    // Aborted once the start goes on without Relate. What opens later is closed, not attached.
+    // How long this start has waited for Relate, in ms.
+    get waited() {
+      return waited
+    },
+    // Aborted once the heat goes on without what is not open. Minds that open later are closed.
     signal: own.signal,
     // The engine for this heat, or null when it is to go without one.
-    engine: Promise.race([opening, over]).catch(() => null),
-    // Says that the engine has been asked for all that `work` needs.
+    engine: Promise.race([opening, over]).catch((error) => (console.warn('Relate unavailable', error), null)),
+    // Says that the engine has been asked for all that `minds` needs.
     asked,
     // Before the course loads. Drawing it can hold the page for seconds, in which the engine works on
-    // `work`, the riders' minds, if it was asked before. Files that are not in by now would come too
-    // late for this heat, so it goes without Relate and they leave the connection to the course.
-    async send(work) {
-      if (!(await wait(ready, SEND_MS))) {
-        end()
-        files.pause()
-      } else await wait(Promise.race([sent, work]), SEND_MS - (ms - left))
+    // `minds` if it was asked before.
+    async send(minds) {
+      if (!beside) return
+      const from = now()
+      let timer
+      const late = new Promise((resolve) => (timer = setTimeout(resolve, ms)))
+      await Promise.race([sent, minds, over, late]).catch(() => {})
+      clearTimeout(timer)
+      waited = now() - from
     },
-    // The course is in: waits for `work` for what is left of the time.
-    async land(work) {
-      if (!(await wait(work))) end()
-    },
+    // The course is in.
+    drawn,
+    end,
   }
 }

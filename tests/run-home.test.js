@@ -109,6 +109,59 @@ test('an engine that stops answering holds the field for a second, then it races
   await r.field.close()
 })
 
+// The heat raced on from the line with one answer that takes `ms`, to the end. watched: the field comes
+// home in real time, so the answer has a head start on the step that needs it. Resolves to the heat and
+// the turns that the minds took after the line.
+async function slowAnswer(ms, watched) {
+  const r = await raceToLine(rising, eager)
+  const before = r.field.stats.turns
+  let first = true
+  r.link.ms = () => (first ? ((first = false), ms) : 0)
+  for (let i = 0; watched && i < 12; i++) {
+    r.run.finish(FRAME)
+    await new Promise((resolve) => setTimeout(resolve, 1000 * FRAME))
+  }
+  while (!r.run.finish()) await drawn()
+  const turns = r.field.stats.turns - before
+  await r.field.close()
+  return [turns, ended(r)]
+}
+test('an answer slower than a second ends the minds, whether the heat is watched or skipped', async () => {
+  // A decision is due 0.13 s after it is asked for, at the earliest.
+  const [turns, skipped] = await slowAnswer(ANSWER_MS + 60, false)
+  assert.ok(turns < 20, turns + ' turns')
+  assert.deepEqual((await slowAnswer(ANSWER_MS + 60, true))[1], skipped)
+  for (const watched of [false, true])
+    assert.deepEqual((await slowAnswer(ANSWER_MS - 200, watched))[1], await expected())
+})
+
+test('the time that Relate takes on the page costs no rider a turn on the way home', async () => {
+  const r = await raceToLine(rising, eager)
+  const { skipped } = r.field.stats
+  // Every frame finds the budget of a race spent.
+  let spent = 0
+  r.link.engine.pageTime = () => (spent += 10)
+  while (!r.run.finish(2)) await drawn()
+  assert.equal(r.field.stats.skipped, skipped)
+  assert.deepEqual(ended(r), await expected())
+  await r.field.close()
+})
+
+test('the field is home only once the last turns are over, for the next heat of a Circuit', async () => {
+  // In this heat a rider's turn is under way as the last one crosses the line.
+  const r = await raceToLine(rising, { seed: 4, mind: PRESENT })
+  r.link.ms = () => 3
+  let open = false
+  while (!r.run.finish(2)) {
+    open ||= r.heat.done && r.field.busy
+    await drawn()
+  }
+  assert.ok(open, 'a turn was still under way')
+  assert.equal(r.field.busy, false)
+  assert.equal(r.field.stats.finished, r.field.stats.turns)
+  await r.field.close()
+})
+
 test('an engine that dies on the way home leaves the riders to their policy', async () => {
   const r = await raceToLine(rising, eager)
   r.link.ms = () => 1

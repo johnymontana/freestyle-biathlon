@@ -18,6 +18,7 @@ function fixture(fail = false, { fetch = async () => new Response('new'), held =
   const stores = new Map([old, unrelated].map((name) => [name, new Map()]))
   if (held) stores.set(extras, new Map(held.map((file) => [scope + file, 'held'])))
   const asked = []
+  const priorities = []
   const caches = {
     async keys() {
       return [...stores.keys()]
@@ -60,9 +61,10 @@ function fixture(fail = false, { fetch = async () => new Response('new'), held =
     FILES: files,
     RELATE: relateFiles,
     caches,
-    fetch: (request) => {
+    fetch: (request, { priority } = {}) => {
       const url = request.url ?? request
       asked.push(url.replace(scope, ''))
+      priorities.push(priority)
       return fetch(url)
     },
     Request,
@@ -86,7 +88,7 @@ function fixture(fail = false, { fetch = async () => new Response('new'), held =
     })
   }
   const relate = () => event('message', null, { type: 'relate' })
-  return { get, event, relate, handlers, data, stores, asked, old, unrelated }
+  return { get, event, relate, handlers, data, stores, asked, priorities, old, unrelated }
 }
 test('install preserves existing release, activation only retires older caches within this scope', async () => {
   const { data, stores, old, unrelated, event, get } = fixture()
@@ -150,6 +152,10 @@ test('asked by the page, the worker saves Relate, then serves it with no network
   await w.event('install')
   await Promise.all([w.relate(), w.relate()])
   assert.deepEqual(w.asked, relateFiles, 'two pages that ask at once share one download')
+  assert.ok(
+    w.priorities.every((p) => p === 'low'),
+    'that gives way to a scene',
+  )
   assert.deepEqual(names(w.data(extras)), relateFiles)
   online = false
   await w.relate()

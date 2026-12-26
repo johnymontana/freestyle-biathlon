@@ -200,6 +200,14 @@ export function courseLattice(course) {
   return lattice
 }
 
+// The lattice of the course on screen. Its world and its minds both read it, and it takes a phone long
+// enough to build that a start should not do so twice. Nothing may write to it.
+let last = {}
+export function sharedLattice(course) {
+  if (last.course !== course) last = { course, lattice: courseLattice(course) }
+  return last.lattice
+}
+
 // The lattice as JSON with sorted object keys, so its hash does not depend on construction order.
 export const canonical = (value) =>
   JSON.stringify(value, (_, v) =>

@@ -123,7 +123,7 @@ export function startHeat(
 
 export const rivals = (heat) => heat.riders.filter((r) => r !== heat.player)
 
-// The longest the field stands still, in ms, for one answer of a rider's mind.
+// The longest an answer of the riders' minds may take on the way home, in ms.
 export const ANSWER_MS = 1000
 // The longest the run home works on, in ms, before it gives way to the page.
 const TASK_MS = 8
@@ -134,8 +134,9 @@ const TASK_MS = 8
 //
 // minds() gives the field's rider minds (src/relate/minds.js) or null. With them the riders take the
 // turns a heat drawn at 60 frames a second gives them, by race time: two in every three steps. A step
-// on which a decision takes effect waits for it, so the rest of the slice may run between two calls,
-// as answers come in. So the caller's slices never change a result (#440).
+// waits for the decisions that take effect on it, and a turn for what its rider still writes, so the
+// rest of the slice may run between two calls, as answers come in. The engine works on the next turns
+// while the field races on. So neither its speed nor the caller's slices change a result (#440).
 export function finisher(heat, minds = () => null) {
   const none = new Set()
   let overtime = 0
@@ -151,19 +152,23 @@ export function finisher(heat, minds = () => null) {
     field?.home()
     while (!home() && overtime < goal) {
       if (field && asked < steps) {
+        const writing = (2 * steps) % 3 < 2 ? field.frame() : null
+        if (writing) return wait(field, writing)
         asked = steps
-        if ((2 * steps) % 3 < 2) field.frame()
       }
-      if (field?.owes(heat.ticks + 1)) return wait(field)
+      const owed = field?.owes(heat.ticks + 1)
+      if (owed) return wait(field, owed)
       heat.update(SUBSTEP, none, 0)
       overtime += SUBSTEP
       steps++
     }
     // The last turns end before the minds are read for the next heat of a Circuit.
-    if (home() && field?.owes()) wait(field)
+    const last = home() && field?.owes()
+    if (last) wait(field, last)
   }
-  function wait(field) {
+  function wait(field, answer) {
     waiting = true
+    let limit
     const go = () => {
       if (!waiting) return
       waiting = false
@@ -171,9 +176,18 @@ export function finisher(heat, minds = () => null) {
       // Closed with the run they belong to: the rest of the heat is not wanted.
       if (!field.closed) run()
     }
-    const limit = setTimeout(() => (field.stopTurns(), go()), ANSWER_MS)
+    // An engine that takes longer than ANSWER_MS over one answer has stopped, however long the field
+    // has waited for it: a heat that is watched asks earlier than it needs to know. A page that was
+    // held reads what has arrived before it gives up.
+    const watch = (last) => {
+      const left = field.heard + ANSWER_MS - performance.now()
+      if (left > 0) limit = setTimeout(watch, left)
+      else if (!last) limit = setTimeout(watch, 0, true)
+      else (field.stopTurns(), go())
+    }
+    watch()
     // Not a task of its own each time: a browser starts nested ones 4 ms late, and there are thousands.
-    field.settle().then(() => {
+    answer.then(() => {
       if (performance.now() - began < TASK_MS) return go()
       setTimeout(() => {
         began = performance.now()

@@ -84,12 +84,16 @@ function attachWorker({ game, inspect }) {
       if (!inspect) return
 
       // Learn the private handles from successful seeds, including
-      // riders who may never get a turn. Remove both hooks before Go.
+      // riders who may never get a turn. The page opens and frees a few
+      // minds for practice first (practise in src/relate/minds.js), so
+      // the heat's are the first seven that are open together. Remove
+      // both hooks then, before Go.
       const seeds = new Set()
       const handles = new Set()
       const send = self.postMessage
       port.onmessage = (event) => {
-        const { op, id, steps } = event.data
+        const { op, id, steps, handle } = event.data
+        if (op === 'free') handles.delete(handle)
         if (op === 'seed' && steps.some(([name]) => name === 'mind.createSelf')) seeds.add(id)
         return dispatch(event)
       }
