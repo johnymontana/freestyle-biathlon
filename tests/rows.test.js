@@ -716,6 +716,7 @@ test('the settings delete the career only once the player confirms', async () =>
     await erase.onclick()
     assert.match(question.textContent, /^Delete the career history .*3 heats and 8 riders/)
     assert.deepEqual([yes.textContent, no.textContent], ['Delete history', 'Keep history'])
+    assert.deepEqual([erase.className, yes.className, !!no.className], ['quiet', 'quiet', false])
     assert.equal(confirm.hidden, false)
     no.onclick()
     assert.equal(confirm.hidden, true)

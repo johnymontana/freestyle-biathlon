@@ -269,8 +269,19 @@ const drawn = (page, n = 3) =>
     n,
   )
 
-// Starts the heat by click or tap and waits for the race to exist.
-async function startField(page, { tap = false } = {}) {
+// Starts the heat by click or tap and waits for the race to exist. With `minds` it first lets the title
+// fetch what they need, as it has for a player who takes a moment: a heat does not wait for a download.
+async function startField(page, { tap = false, minds = 0 } = {}) {
+  if (minds)
+    await page.waitForFunction(
+      () => {
+        const files = document.querySelector('meta[name="relate"]').content.split(' ')
+        const urls = performance.getEntriesByType('resource').map((entry) => entry.name)
+        return files.every((file) => urls.some((url) => url.endsWith(file)))
+      },
+      null,
+      { polling: 200, timeout: WAIT },
+    )
   const start = page.locator('#start')
   if (tap) await start.tap()
   else await start.click()
@@ -334,15 +345,37 @@ async function standings(page, s) {
   )
   const table = page.locator('#standings tbody tr')
   await table.nth(RIVALS).waitFor({ timeout: WAIT })
+  // The field came home between two frames: the panel shows it as final from the next one on.
+  await page.waitForFunction(
+    () => !document.getElementById('standings').textContent.includes('Racing'),
+    null,
+    { timeout: WAIT },
+  )
   assert.equal(await table.count(), RIVALS + 1)
   const shown = await table.allTextContents()
   rows.forEach((r, i) => assert.ok(shown[i].includes(r.name), `row ${i + 1} is ${r.name}: ${shown[i]}`))
   return rows.map((r) => [r.place, r.id, r.time.toFixed(3), r.score])
 }
 
-// Each course's standings from every build and Relate setting: the same seed must give the same.
+// Each course's standings by seed. Without minds the same seed gives the same heat from every build and
+// input, to the last digit. A rider's mind answers in real time, also under these hooks, so a heat that
+// one of its decisions (an intent) changed is one of its own, and only its order by time is checked here
+// (tests/run-home.test.js compares heats with minds, their answers' timing fixed). While no intent has
+// taken effect, minds change nothing.
 const results = new Map()
-function same(course, label, order) {
+function same(course, label, s, order, minds) {
+  assert.equal(s.minds, minds, `${label}: rivals with a mind`)
+  assert.equal(s.turns > 0, minds > 0, `${label}: ${s.turns} turns of minds`)
+  const times = order.map(([, , time]) => Number(time))
+  assert.deepEqual(
+    times,
+    times.toSorted((a, b) => a - b),
+    `${label}: places by time`,
+  )
+  if (s.intents) {
+    assert.ok(minds, `${label}: ${s.intents} decisions without a mind`)
+    return console.log(`${course}, ${label}: ${s.intents} decisions in ${s.turns} turns`)
+  }
   if (!results.has(course)) results.set(course, { label, order })
   const first = results.get(course)
   assert.deepEqual(order, first.order, `${label} gives the standings ${first.label} gave`)
@@ -379,18 +412,18 @@ for (const [course, query] of [
   ['Logan Pass', 'logan-pass'],
   ['Rising Wolf', 'rising-wolf'],
 ]) {
-  for (const [label, url, options] of [
-    ['web build', origin + field(query), {}],
-    ['web build without Relate', origin + field(query, '&relate=0'), {}],
-    ['offline file', offline + field(query), { blockNetwork: true }],
+  for (const [label, url, options, minds] of [
+    ['web build without Relate', origin + field(query, '&relate=0'), {}, 0],
+    ['offline file', offline + field(query), { blockNetwork: true }, 0],
+    ['web build', origin + field(query), {}, RIVALS],
   ]) {
     test(`${course}, ${label}: a seeded heat of ${RIVALS} rivals races to the finish`, async () => {
       const { page, errors, close } = await open(url, options)
       try {
-        await startField(page)
+        await startField(page, { minds })
         await scriptedStart(page, (on) => (on ? page.keyboard.down('ArrowUp') : page.keyboard.up('ArrowUp')))
         const s = await pilotToFinish(page)
-        same(course, label, await standings(page, s))
+        same(course, label, s, await standings(page, s), minds)
         await snap(page, `${query}-${label.replaceAll(' ', '-')}`)
         if (course === 'Logan Pass' && label === 'web build') await replayPoses(page)
         assert.deepEqual(errors, [])
@@ -498,32 +531,36 @@ test('the pre-race flow by touch: ride as a cast rider, who leaves the field', a
   }
 })
 
-test(`Logan Pass on a 375 by 812 phone: tap to start, tuck by touch, race to the finish`, async () => {
-  const { page, errors, close } = await open(origin + field('logan-pass'), { phone: true })
-  try {
-    await startField(page, { tap: true })
-    const cdp = await page.context().newCDPSession(page)
-    const pad = await page.locator('#carve').boundingBox()
-    const x = pad.x + pad.width / 2
-    const y = pad.y + pad.height / 2
-    const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
-    await scriptedStart(page, async (on) => {
-      if (!on) return touch('touchEnd', [])
-      await touch('touchStart', [{ x, y }])
-      await touch('touchMove', [{ x, y: y - pad.height }])
-    })
-    const s = await pilotToFinish(page)
-    // Touch holds the same tuck for the same race time as the keyboard did.
-    same('Logan Pass', 'the phone', await standings(page, s))
-    await snap(page, 'logan-pass-phone')
-    assert.deepEqual(errors, [])
-  } catch (error) {
-    await snap(page, 'failed-logan-pass-phone').catch(() => {})
-    throw error
-  } finally {
-    await close()
-  }
-})
+for (const [label, extra, minds] of [
+  [' without Relate', '&relate=0', 0],
+  ['', '', RIVALS],
+])
+  test(`Logan Pass on a 375 by 812 phone${label}: tap to start, tuck by touch, race to the finish`, async () => {
+    const { page, errors, close } = await open(origin + field('logan-pass', extra), { phone: true })
+    try {
+      await startField(page, { tap: true, minds })
+      const cdp = await page.context().newCDPSession(page)
+      const pad = await page.locator('#carve').boundingBox()
+      const x = pad.x + pad.width / 2
+      const y = pad.y + pad.height / 2
+      const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+      await scriptedStart(page, async (on) => {
+        if (!on) return touch('touchEnd', [])
+        await touch('touchStart', [{ x, y }])
+        await touch('touchMove', [{ x, y: y - pad.height }])
+      })
+      const s = await pilotToFinish(page)
+      // Touch holds the same tuck for the same race time as the keyboard did.
+      same('Logan Pass', 'the phone' + label, s, await standings(page, s), minds)
+      await snap(page, 'logan-pass-phone' + label.replaceAll(' ', '-'))
+      assert.deepEqual(errors, [])
+    } catch (error) {
+      await snap(page, 'failed-logan-pass-phone' + label.replaceAll(' ', '-')).catch(() => {})
+      throw error
+    } finally {
+      await close()
+    }
+  })
 
 // The graded range's panel (#319): by default (ADR 0050) Bowman Lake (grade 6) shows the wind
 // arrow and the sight's clicks; Logan Pass under ?range=1, the old range, keeps the old panel, with

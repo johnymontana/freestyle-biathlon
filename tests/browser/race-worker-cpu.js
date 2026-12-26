@@ -170,6 +170,8 @@ export async function watchRaceWorker(page, rate, slow) {
   await page.evaluate((renderer) => {
     const probe = (window.glacierRaceProbe = {
       starts: 0,
+      // When the page gave its race worker up, in ms of its own clock.
+      ended: [],
       timeouts: {},
       messages: [],
       // By name: the graph each decision read went to, in order, and how many were a second try.
@@ -241,6 +243,11 @@ export async function watchRaceWorker(page, rate, slow) {
           port1.terminate = () => port1.close()
           worker = port1
         } else worker = new Worker(...args)
+        const terminate = worker.terminate.bind(worker)
+        worker.terminate = () => {
+          probe.ended.push(performance.now())
+          terminate()
+        }
         const send = worker.postMessage.bind(worker)
         const tips = watchTips(worker)
         worker.postMessage = (message) => {

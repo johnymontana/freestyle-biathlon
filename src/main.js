@@ -937,6 +937,7 @@ $('tour').onclick = tourMenu
 $('circuit').onclick = circuitMenu
 const courseNames = Object.fromEntries(lines.map((l) => [l.id, l.name]))
 function circuitMenu() {
+  warmRelate()
   const event = circuit.event
   panel(
     'Glacier National Park',
@@ -1034,32 +1035,38 @@ function titleAction() {
 function board() {
   return loadScene('resume')
 }
+// The event format (#193) of a Quick Run, from ?format= or the settings, and how many rivals it brings.
+const quickFormat = () => formatFromSearch(location.search) ?? options.format
+const quickRivals = (given) =>
+  rivalsFor({
+    format: quickFormat(),
+    rivals: askedRivals,
+    alone,
+    size: fieldSize(options.field, mobile()),
+    ...given,
+  })
 function quickRun() {
   circuitHeat = null
   return loadScene('ski')
 }
-// The event format (#193) of a Quick Run, from ?format= or the settings.
-const quickFormat = () => formatFromSearch(location.search) ?? options.format
-// The rivals a Quick Run in a format races.
-const quickRivals = (format, extra) =>
-  rivalsFor({ format, rivals: askedRivals, size: fieldSize(options.field, mobile()), ...extra })
 // Quick Run from the title or menu opens the rider select first (#185); a test's ?e2e run goes
 // straight to the start unless it asks for ?prerace.
 function chooseRider() {
   if (e2e && !e2e.prerace) return quickRun()
-  const format = quickFormat()
+  if (quickRivals()) warmRelate()
   riderSelect({
     panel,
     el: $('panel'),
     chosen: rider?.id ?? null,
     company:
-      format === 'race'
+      quickFormat() === 'race'
         ? {
-            rivals: quickRivals(format),
+            rivals: quickRivals({ alone: false }),
             alone,
             onChoose(value) {
               alone = value
               saveAlone(alone)
+              if (!alone) warmRelate()
             },
           }
         : null,
@@ -1441,16 +1448,24 @@ if (relateFetch)
 // one does not start, the heat goes without Relate and the next has the page engine.
 // A failed engine in mid-heat still falls back to v2.
 let raceWorker
-const loadRelate = __RELATE__
-  ? async (signal) => {
-      raceWorker ??= import('./relate/race-client.js')
-        .then(({ raceEngine }) => raceEngine())
-        .catch(() => null)
-      const engine = await raceWorker
-      engine?.started.then((ok) => ok || (raceWorker = Promise.resolve(null)))
-      return engine ?? (signal.aborted ? null : localEngine())
-    }
+const startWorker = __RELATE__
+  ? () =>
+      (raceWorker ??= import('./relate/race-client.js')
+        .then(({ raceEngine }) => {
+          const engine = raceEngine()
+          engine.started.then((ok) => ok || (raceWorker = Promise.resolve(null)))
+          return engine
+        })
+        .catch(() => null))
   : null
+const loadRelate = __RELATE__
+  ? async (signal) => (await startWorker()) ?? (signal.aborted ? null : localEngine())
+  : null
+// Has the race worker compile the engine while the player looks at the riders or the Circuit, which
+// takes a slow phone longer than a start may wait. Nothing of it runs on the page.
+function warmRelate() {
+  if (__RELATE__) relateFetch?.load().then((all) => all && startWorker())
+}
 // The Relate of the heat that starts or runs (src/relate/start.js), or null in a run without rivals.
 let relateIn = null
 const relateWorlds = __RELATE__
@@ -1721,8 +1736,8 @@ async function startSki(course, signal) {
   // The event format (#193): a circuit heat's own, else Quick Run's.
   const format = tour.active || drill ? 'race' : (lineup?.format ?? quickFormat())
   const solo = format === 'time' && !drill
-  // Every format but a Time Challenge brings a field, and a Race only until the player rides alone.
-  const field = drill ? null : quickRivals(format, { lineup, tour: tour.active, alone })
+  // Every format but a Time Challenge brings a field, a Race unless the player rides alone.
+  const field = drill ? null : quickRivals({ format, lineup, tour: tour.active })
   eventFormat = format
   // The graded range by default (ADR 0050): a heat with rivals races rules 3, a run alone 1b, and
   // ?rules=1 keeps a heat on 1b. ?range=1 keeps the old range: 2 in a heat, 1 alone.

@@ -579,6 +579,52 @@ test('one race watchdog follows the oldest outstanding request across replies an
   assert.equal(engine.hasPending(), false)
 })
 
+test('a page held for longer than the watchdog allows hears its replies before it gives the worker up', async (t) => {
+  let now = 0
+  const timers = []
+  t.mock.method(performance, 'now', () => now)
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => {
+    const timer = { fn, at: now + ms }
+    timers.push(timer)
+    return timer
+  })
+  t.mock.method(globalThis, 'clearTimeout', () => {})
+  const requests = []
+  let terminated = 0
+  const worker = { postMessage: (m) => requests.push(m), terminate: () => terminated++ }
+  const engine = raceClient(worker)
+  const minds = [engine.create(), engine.create()]
+  const reply = ({ id }) => worker.onmessage({ data: { id, result: id, took: 0 } })
+  // A course that takes 48 s to draw on a slow phone holds the page. The worker has answered long ago,
+  // but the overdue timer is the first that the page gets to.
+  now = 48000
+  timers.shift().fn()
+  assert.equal(terminated, 0)
+  requests.forEach(reply)
+  assert.deepEqual(await Promise.all(minds), [2, 3])
+  // On such a phone a seed can take seconds, and those behind it wait that long for each.
+  requests.length = 0
+  const slow = [engine.create(), engine.create(), engine.create(), engine.create()]
+  for (const request of [...requests]) {
+    now += 12000
+    while (timers.length && timers[0].at <= now) timers.shift().fn()
+    reply(request)
+  }
+  assert.equal(terminated, 0)
+  assert.ok((await Promise.all(slow)).every(Boolean))
+  now = 100000
+  // A worker that says nothing while the page listens is given up as before.
+  const last = engine.create()
+  while (!terminated && timers.length) {
+    const timer = timers.shift()
+    now = Math.max(now, timer.at)
+    timer.fn()
+  }
+  assert.equal(await last, null)
+  assert.equal(engine.failed, true)
+  assert.ok(now >= 130000 && now < 132000, `given up after ${now - 100000} ms`)
+})
+
 test('a speculative transaction in the race worker returns its result and rolls back', async () => {
   const { engine } = await connect()
   const db = await engine.create()

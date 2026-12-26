@@ -15,7 +15,8 @@ import { buildCourseGraph } from '../scripts/relate/course-graph.mjs'
 import { loadEngine, rows } from '../scripts/relate/engine.mjs'
 import { moves, rampRise } from '../src/freestyle.js'
 import { lines, makeCourse } from '../src/geo.js'
-import { LANES, cellId, courseLattice, latticeHash } from '../src/relate/lattice.js'
+import { LANES, cellId, courseLattice, laneSpread, latticeHash } from '../src/relate/lattice.js'
+import { branchOf } from '../src/speed.js'
 import { LINES_FORMAT, loadLines, parFor } from '../src/relate/lines.js'
 import { plan, prepare } from '../src/relate/planner.js'
 import { Race } from '../src/race.js'
@@ -76,6 +77,26 @@ test('lines have one entry per station, change one lane at a time and enter fork
       }
     }
   }
+})
+
+test('in a shortcut every line leaves room for a rider in any lane beside it', () => {
+  let shortcuts = 0
+  for (const { baked } of courses) {
+    const { glades } = makeCourse(grid, baked.id)
+    for (const p of profiles)
+      baked.lines[p].glade.forEach((i, s) => {
+        const { type, name, offset } = i < 0 ? {} : glades[i]
+        const { narrow } = branchOf(type)
+        if (i < 0 || narrow === Infinity) return
+        shortcuts++
+        const off = Math.abs(baked.lines[p].x[s] - offset(s * baked.step))
+        assert.ok(
+          off + laneSpread <= narrow,
+          `${baked.id} ${p}, ${name} station ${s}: ${off.toFixed(1)} m off`,
+        )
+      })
+  }
+  assert.ok(shortcuts > 1000)
 })
 
 test('the three lines differ on at least 10 of the 14 courses', () => {

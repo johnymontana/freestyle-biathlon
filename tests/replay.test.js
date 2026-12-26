@@ -1009,7 +1009,8 @@ test('a rules 3 range records and replays its shots, and the aim pose follows th
 })
 
 test('after the finish the tape keeps its heat offset while the field runs on (#66)', () => {
-  const { heat, tape } = heatTape('rising-wolf', 3, 300, 5)
+  // The first seed whose field is still out nine seconds after the player finishes.
+  const { heat, tape } = heatTape('rising-wolf', 3, 300, 13)
   assert.equal(heat.player.race.phase, 'done')
   const offset = tape.heatOffset
   const moment = heat.clock - 10
