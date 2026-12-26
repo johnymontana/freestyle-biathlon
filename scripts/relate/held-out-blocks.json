@@ -36,5 +36,14 @@
     "rehearsal": true,
     "code": "c18255812f1a9da50c71ffca7b74cf0aa9990e0ebe637677f4d805dd15a5858b",
     "race": "90dfcd68490814f818c4541264efd690db52fb2c397a7d1c2faa094d4d3b39dc"
+  },
+  {
+    "start": 1300001,
+    "seeds": 400,
+    "date": "2026-12-26",
+    "plan": "p2-final",
+    "measured": "The falls and overtakes marks, with the 60 fps check, all courses and the arm trunks",
+    "code": "c18255812f1a9da50c71ffca7b74cf0aa9990e0ebe637677f4d805dd15a5858b",
+    "race": "90dfcd68490814f818c4541264efd690db52fb2c397a7d1c2faa094d4d3b39dc"
   }
 ]
