@@ -94,20 +94,22 @@ window.harness = {
     }
     const root = await navigator.storage.getDirectory().catch(() => null)
     if (root) await walk(root, '')
-    const db = await new Promise((resolve, reject) => {
+    const db = await new Promise((resolve) => {
       const req = indexedDB.open('glacier-rush-career')
+      // Without a dump there is no database, and looking for one must not make it.
+      req.onupgradeneeded = () => req.transaction.abort()
       req.onsuccess = () => resolve(req.result)
-      req.onerror = () => reject(req.error)
+      req.onerror = () => resolve(null)
     })
-    if (db.objectStoreNames.contains('dump')) {
+    if (db) {
       const dumps = await new Promise((resolve, reject) => {
         const req = db.transaction('dump').objectStore('dump').getAll()
         req.onsuccess = () => resolve(req.result)
         req.onerror = () => reject(req.error)
       })
       if (JSON.stringify(dumps).includes(text)) found.push('IndexedDB')
+      db.close()
     }
-    db.close()
     return found
   },
   headToHead: async (pairs) =>
