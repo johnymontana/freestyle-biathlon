@@ -205,6 +205,66 @@ test('a heat gives every rival a mind with nothing about Relate in the address',
   }
 })
 
+// Compiling the engine takes a slow phone longer than a start may wait, so the worker does it while
+// the player still chooses. A player who only flies or races alone gets no worker.
+test('the race worker has its engine before the player has picked a rider or an event', async () => {
+  const from = await site()
+  const context = await visitor()
+  const ready = async (page) => {
+    if (!page.workers().length) await page.waitForEvent('worker')
+    const [worker] = page.workers()
+    assert.match(worker.url(), /race-worker/)
+    // The engine is asked for once and answered before any heat.
+    await page.waitForFunction(() => window.raceStarted)
+    assert.equal(page.workers().length, 1)
+  }
+  try {
+    await context.addInitScript(() => {
+      window.Worker = new Proxy(Worker, {
+        construct(Worker, args) {
+          const worker = new Worker(...args)
+          worker.addEventListener('message', ({ data }) => (window.raceStarted ||= data.result === true))
+          return worker
+        },
+      })
+    })
+    const title = async (query) => {
+      const { page, errors } = await visit(context, from.origin + query)
+      await fetched(page)
+      return { page, errors }
+    }
+    for (const [query, button] of [
+      ['?run=13&rivals=3', '#start'],
+      ['?run=13&format=pursuit', '#start'],
+      ['?run=13', '#circuit'],
+    ]) {
+      const { page, errors } = await title(query)
+      await page.locator('#tour').click()
+      await pause(300)
+      assert.deepEqual(page.workers(), [], 'the tour starts no worker')
+      await page.keyboard.press('Escape')
+      await page.locator(button).click()
+      await ready(page)
+      assert.deepEqual(errors, [])
+      await page.close()
+    }
+    for (const [query, button] of [
+      ['?run=13&format=time', '#start'],
+      ['?run=13&rivals=3&relate=0', '#start'],
+      ['?run=13&relate=0', '#circuit'],
+    ]) {
+      const { page } = await (query.includes('relate=0') ? visit(context, from.origin + query) : title(query))
+      await page.locator(button).click()
+      await pause(500)
+      assert.deepEqual(page.workers(), [], query)
+      await page.close()
+    }
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
 test('a browser that asks to save data fetches nothing of Relate', async () => {
   const from = await site()
   const context = await visitor({ saveData: true })

@@ -917,6 +917,7 @@ $('tour').onclick = tourMenu
 $('circuit').onclick = circuitMenu
 const courseNames = Object.fromEntries(lines.map((l) => [l.id, l.name]))
 function circuitMenu() {
+  warmRelate()
   const event = circuit.event
   panel(
     'Glacier National Park',
@@ -1014,6 +1015,13 @@ function titleAction() {
 function board() {
   return loadScene('resume')
 }
+// How many rivals a Quick Run brings: none in a Race unless the address asks for them (#193).
+const quickRivals = () =>
+  rivalsFor({
+    format: formatFromSearch(location.search) ?? options.format,
+    rivals: rivalCount(location.search),
+    size: fieldSize(options.field, mobile()),
+  })
 function quickRun() {
   circuitHeat = null
   return loadScene('ski')
@@ -1022,6 +1030,7 @@ function quickRun() {
 // straight to the start unless it asks for ?prerace.
 function chooseRider() {
   if (e2e && !e2e.prerace) return quickRun()
+  if (quickRivals()) warmRelate()
   riderSelect({
     panel,
     el: $('panel'),
@@ -1404,16 +1413,24 @@ if (relateFetch)
 // one does not start, the heat goes without Relate and the next has the page engine.
 // A failed engine in mid-heat still falls back to v2.
 let raceWorker
-const loadRelate = __RELATE__
-  ? async (signal) => {
-      raceWorker ??= import('./relate/race-client.js')
-        .then(({ raceEngine }) => raceEngine())
-        .catch(() => null)
-      const engine = await raceWorker
-      engine?.started.then((ok) => ok || (raceWorker = Promise.resolve(null)))
-      return engine ?? (signal.aborted ? null : localEngine())
-    }
+const startWorker = __RELATE__
+  ? () =>
+      (raceWorker ??= import('./relate/race-client.js')
+        .then(({ raceEngine }) => {
+          const engine = raceEngine()
+          engine.started.then((ok) => ok || (raceWorker = Promise.resolve(null)))
+          return engine
+        })
+        .catch(() => null))
   : null
+const loadRelate = __RELATE__
+  ? async (signal) => (await startWorker()) ?? (signal.aborted ? null : localEngine())
+  : null
+// Has the race worker compile the engine while the player looks at the riders or the Circuit, which
+// takes a slow phone longer than a start may wait. Nothing of it runs on the page.
+function warmRelate() {
+  if (__RELATE__) relateFetch?.load().then((all) => all && startWorker())
+}
 // The Relate of the heat that starts or runs (src/relate/start.js), or null in a run without rivals.
 let relateIn = null
 const relateWorlds = __RELATE__
