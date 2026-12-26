@@ -60,10 +60,11 @@
     margin-bottom: 4px;
     padding: 4px 10px;
   }
+  /* Between the speed and the count. */
   #hud > .gateTips {
-    top: 112px;
-    left: max(var(--edge), var(--safeX, 0px));
-    max-width: min(38vw, 320px);
+    top: 104px;
+    left: calc(max(var(--edge), var(--safeX, 0px)) + 104px);
+    max-width: min(28vw, 320px);
     padding: 5px 10px 6px;
     transform: none;
   }
