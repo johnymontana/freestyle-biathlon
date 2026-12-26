@@ -64,7 +64,8 @@ function poseHashes(world) {
 // game: what main.js lends the hooks. run() is the current run once its world has loaded, else
 // null; world() is the world;
 // step(dt, keys, steer) steps the race one slice as the frame loop would; live() gives the
-// keys and steer the page holds now; pilot() gives the player's policy drive, or null.
+// keys and steer the page holds now; pilot() gives the player's policy drive, or null; minds() is the
+// field of open rider minds, or null.
 export function installE2E(game) {
   const counts = (events) => events.reduce((n, e) => ((n[e.kind] = (n[e.kind] ?? 0) + 1), n), {})
   const state = () => {
@@ -98,6 +99,7 @@ export function installE2E(game) {
         : null,
       course: race.course.id,
       rivals: run.rivals.length,
+      minds: game.minds()?.size ?? 0,
       seed: heat?.seed ?? null,
       settled: run.settled,
       events: heat ? counts(heat.events) : {},

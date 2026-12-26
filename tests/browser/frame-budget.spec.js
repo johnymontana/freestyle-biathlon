@@ -1,9 +1,10 @@
-// Frame budget for rider minds (#63): a ?relate=1 Quick Run with seven minded rivals on Rising
-// Wolf, the page thread slowed through the DevTools protocol, for 60 s of race time. Hold the
-// monitor's median and 95th percentile to the budget. Also report the full cost between draws,
-// including asynchronous writes. Run `pnpm build`, then `pnpm test:browser`. THROTTLE=1, 4 (the
-// default) or 6 slows the page only. Repeat with SLOW_RACE_WORKER=1 to slow the race module
-// in a separate renderer too. Not part of `pnpm test`: it needs a browser and takes minutes.
+// Frame budget for rider minds (#63): a Quick Run with seven rivals on Rising Wolf, on the page every
+// visitor gets (ADR 0062), the page thread slowed through the DevTools protocol, for 60 s of race
+// time. Hold the monitor's median and 95th percentile to the budget. Also report the full cost
+// between draws, including asynchronous writes. Run `pnpm build`, then `pnpm test:browser`.
+// THROTTLE=1, 4 (the default) or 6 slows the page only. Repeat with SLOW_RACE_WORKER=1 to slow the
+// race module in a separate renderer too. Not part of `pnpm test`: it needs a browser and takes
+// minutes.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
@@ -222,7 +223,18 @@ async function raceSample() {
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
   try {
-    await page.goto(origin + `?relate=1&rivals=7&run=${RUN}&perf=1&capture=1`)
+    await page.goto(origin + `?rivals=7&run=${RUN}&perf=1&capture=1`)
+    // The title has fetched what the minds need before anything is slowed or measured, as it has for a
+    // player who takes a few seconds to choose a rider.
+    await page.waitForFunction(
+      () => {
+        const files = document.querySelector('meta[name="relate"]').content.split(' ')
+        const urls = performance.getEntriesByType('resource').map((entry) => entry.name)
+        return files.every((file) => urls.some((url) => url.endsWith(file)))
+      },
+      null,
+      { timeout: WAIT, polling: 500 },
+    )
     const worker = await watchRaceWorker(page, THROTTLE, SLOW_RACE_WORKER)
     const cdp = await context.newCDPSession(page)
     // Measured before the race, with more asked of the browser where it slows too little, and again at the

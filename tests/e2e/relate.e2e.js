@@ -1,0 +1,450 @@
+// Relate as every visitor gets it (ADR 0062), on the built game: the riders' minds with nothing in
+// the address, a start on a slow or silent connection, files that are blocked, missing or cut short,
+// play with no network, and the career's delete button. Run after `pnpm build`. The files come from a
+// server of this test's own, which can slow down or fail those of Relate.
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { extname, join, normalize } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { brotliCompress, constants } from 'node:zlib'
+import { after, before, test } from 'node:test'
+import { chromium } from 'playwright'
+
+const dist = fileURLToPath(new URL('../../dist/', import.meta.url))
+// Software WebGL so the test runs on CI machines with no GPU.
+const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+const STORAGE = 'glacier.controls.v1'
+const WAIT = 180_000
+const RIVALS = 3
+const HEAT = `?run=13&rivals=${RIVALS}&e2e`
+const TYPES = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.wasm': 'application/wasm',
+  '.json': 'application/json',
+  '.webmanifest': 'application/manifest+json',
+}
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// A file as the site sends it: Brotli for what compresses, so that sizes and the browser's cache are
+// as players have them. Kept for the next request, from any test.
+const files = new Map()
+const quick = { params: { [constants.BROTLI_PARAM_QUALITY]: 4 } }
+function load(path) {
+  if (!files.has(path)) {
+    const packed = /\.(?:html|js|css|wasm|json)$/.test(path)
+    const body = readFile(join(dist, normalize('/' + path)))
+    files.set(
+      path,
+      body
+        .then((raw) => (packed ? promisify(brotliCompress)(raw, quick) : raw))
+        .then((body) => ({ body, packed }))
+        .catch(() => null),
+    )
+  }
+  return files.get(path)
+}
+
+let browser
+before(async () => {
+  browser = await chromium.launch({ args })
+})
+after(() => browser?.close())
+
+// Serves dist/ on a port of its own, as the deployed site does: hashed files are cached for good.
+// relate(path) says what happens to a file under assets/relate/: null for nothing, 'silent' for no
+// answer at all, 'drop' for a cut connection, 'missing' for a 404, 'cut' for a connection that ends
+// halfway through the file, and 'short' for an answer that ends well with half of it. slow(rate) sets
+// what all answers together may send, in bytes a second.
+async function site({ relate = () => null } = {}) {
+  const asked = []
+  let rate = Infinity
+  let free = 0
+  async function send(res, body) {
+    const step = Number.isFinite(rate) ? 16_384 : body.length
+    for (let at = 0; at < body.length && !res.destroyed; at += step) {
+      const part = body.subarray(at, at + step)
+      // Each part takes its turn on the one line that all answers share.
+      free = Math.max(free, Date.now()) + (part.length / rate) * 1000
+      if (free > Date.now()) await pause(free - Date.now())
+      if (!res.destroyed) res.write(part)
+    }
+    res.end()
+  }
+  const server = createServer(async (req, res) => {
+    let path = decodeURIComponent(new URL(req.url, 'http://site').pathname).slice(1)
+    if (path === '') path = 'index.html'
+    const fault = path.startsWith('assets/relate/') ? relate(path) : null
+    if (path.startsWith('assets/relate/')) asked.push(path)
+    if (fault === 'silent') return
+    if (fault === 'drop') return req.socket.destroy()
+    const file = fault === 'missing' ? null : await load(path)
+    if (!file) return res.writeHead(404).end()
+    let { body: whole, packed } = file
+    if (fault === 'short') {
+      whole = await readFile(join(dist, path))
+      whole = whole.subarray(0, whole.length >> 1)
+      packed = false
+    }
+    res.writeHead(200, {
+      'content-type': TYPES[extname(path)] ?? 'application/octet-stream',
+      'content-length': whole.length,
+      ...(packed && { 'content-encoding': 'br' }),
+      'cache-control': path.startsWith('assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+    })
+    if (fault !== 'cut') return send(res, whole)
+    res.write(whole.subarray(0, whole.length >> 1), () => req.socket.destroy())
+  })
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return {
+    origin: `http://127.0.0.1:${server.address().port}/`,
+    // Every request for a file of Relate, in order.
+    asked,
+    slow: (next) => (rate = next),
+    close: () => {
+      server.closeAllConnections()
+      return new Promise((resolve) => server.close(resolve))
+    },
+  }
+}
+
+async function visitor({ saveData = false } = {}) {
+  const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
+  await context.addInitScript(
+    ([key, saving]) => {
+      localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false }))
+      if (saving) Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
+    },
+    [STORAGE, saveData],
+  )
+  return context
+}
+
+// Opens the page. `errors` are what the game itself throws or logs as an error: a file that does not
+// load leaves a line of the browser's own in the console, which no player sees. `requests` are those
+// for files of Relate. The server can see more, since the browser itself repeats a request when a
+// connection that it kept open closes without an answer.
+async function visit(context, url) {
+  const page = await context.newPage()
+  page.setDefaultTimeout(WAIT)
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.stack || error.message))
+  page.on('console', (message) => {
+    if (message.type() === 'error' && !/^Failed to load resource/.test(message.text()))
+      errors.push(message.text())
+  })
+  const requests = []
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname.slice(1)
+    if (path.startsWith('assets/relate/')) requests.push(path)
+  })
+  await page.goto(url)
+  await page.locator('#start').waitFor({ state: 'visible' })
+  return { page, errors, requests }
+}
+
+// Waits until the title has fetched all that a heat needs of Relate.
+const fetched = (page) =>
+  page.waitForFunction(
+    () => {
+      const files = document.querySelector('meta[name="relate"]').content.split(' ')
+      const urls = performance.getEntriesByType('resource').map((entry) => entry.name)
+      return files.every((file) => urls.some((url) => url.endsWith(file)))
+    },
+    null,
+    { polling: 200 },
+  )
+
+// Clicks Start and resolves to the milliseconds until the countdown, by the page's own clock.
+const start = (page) =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const from = performance.now()
+        const look = () =>
+          window.__rush.state()?.phase === 'count' ? resolve(performance.now() - from) : setTimeout(look, 10)
+        document.getElementById('start').click()
+        look()
+      }),
+  )
+const state = (page) => page.evaluate(() => window.__rush.state())
+const advance = (page, seconds) => page.evaluate((s) => window.__rush.advance(s), seconds)
+
+// The heat goes on past its start, with nothing on the screen but the race.
+async function races(page) {
+  let s
+  for (let i = 0; i < 20 && (s = await advance(page, 0.5)).phase === 'count'; i++);
+  assert.equal(s.phase, 'ski', 'the countdown ends')
+  s = await advance(page, 5)
+  assert.ok(s.d > 0, 'the player skis')
+  assert.equal(await page.locator('#overlay').isVisible(), false)
+  return s
+}
+
+test('a heat gives every rival a mind with nothing about Relate in the address', async () => {
+  const from = await site()
+  const context = await visitor()
+  try {
+    const { page, errors } = await visit(context, from.origin + HEAT)
+    await fetched(page)
+    // A mind is worth fetching before it is worth starting: the title only downloads.
+    assert.deepEqual(page.workers(), [])
+    await start(page)
+    assert.equal((await state(page)).minds, RIVALS)
+    assert.equal((await races(page)).minds, RIVALS)
+    assert.deepEqual(errors, [])
+    // The page and its worker read what the title fetched, so nothing is sent twice.
+    const engine = from.asked.filter((path) => path.endsWith('.wasm'))
+    assert.equal(engine.length, 1, from.asked.join('\n'))
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
+test('a browser that asks to save data fetches nothing of Relate', async () => {
+  const from = await site()
+  const context = await visitor({ saveData: true })
+  try {
+    const { page, errors } = await visit(context, from.origin + HEAT)
+    await start(page)
+    assert.equal((await races(page)).minds, 0)
+    assert.deepEqual(from.asked, [])
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
+// A start may wait a second for Relate and no more. The same start with ?relate=0 is the measure, and
+// the two take turns. A busy machine only adds time, so each side counts its fastest start, and a pair
+// that is too far apart gets two more rounds to show that it was the machine.
+const LIMIT_MS = 1000
+for (const [name, options] of [
+  ['400 KB/s', { rate: 400_000 }],
+  ['Relate files that never answer', { fault: 'silent' }],
+])
+  test(`with ${name} a heat starts within a second of one without Relate`, async (t) => {
+    const slow = () => from.slow(options.rate ?? Infinity)
+    // The line is slow from the moment the title asks for Relate.
+    const from = await site({ relate: () => (slow(), options.fault ?? null) })
+    const fastest = { with: Infinity, without: Infinity }
+    try {
+      const wait = () => fastest.with - fastest.without
+      for (let round = 0; round < 3 && !(wait() <= LIMIT_MS); round++)
+        for (const side of round % 2 ? ['without', 'with'] : ['with', 'without']) {
+          const context = await visitor()
+          const { page, errors } = await visit(
+            context,
+            from.origin + HEAT + (side === 'without' ? '&relate=0' : ''),
+          )
+          slow()
+          // Now the title is idle and, with Relate on, its download is under way.
+          await pause(2000)
+          const ms = await start(page)
+          t.diagnostic(`${side} Relate: ${ms.toFixed(0)} ms`)
+          fastest[side] = Math.min(fastest[side], ms)
+          if (round === 0) {
+            assert.equal((await races(page)).minds, 0, 'its rivals race without minds')
+            assert.deepEqual(errors, [])
+          }
+          await context.close()
+          from.slow(Infinity)
+        }
+      assert.ok(wait() <= LIMIT_MS, `the start waits ${wait().toFixed(0)} ms`)
+    } finally {
+      await from.close()
+    }
+  })
+
+const engineOnly = (fault) => (path) => (path.endsWith('.wasm') ? fault : null)
+for (const [name, relate] of [
+  ['blocked', () => 'drop'],
+  ['missing', () => 'missing'],
+  ['cut off halfway', engineOnly('cut')],
+  ['damaged', engineOnly('short')],
+])
+  test(`with its engine ${name} a heat races as before, and says nothing`, async () => {
+    const from = await site({ relate })
+    const context = await visitor()
+    try {
+      const { page, errors, requests } = await visit(context, from.origin + HEAT)
+      await pause(3000)
+      await start(page)
+      const s = await races(page)
+      assert.deepEqual([s.minds, s.rivals], [0, RIVALS])
+      assert.deepEqual(errors, [])
+      // The title asks once, the start once more, and what uses a file once. After that the heat leaves
+      // the network alone.
+      const times = Object.groupBy(requests, (path) => path)
+      for (const [path, all] of Object.entries(times)) assert.ok(all.length <= 3, `${path}: ${all.length}`)
+      const before = from.asked.length
+      await advance(page, 10)
+      await pause(1000)
+      assert.equal(from.asked.length, before)
+    } finally {
+      await context.close()
+      await from.close()
+    }
+  })
+
+// Saves the game for offline play from the settings, and waits until it says that it is ready.
+async function install(page) {
+  await page.evaluate(() => document.getElementById('download').click())
+  await page.waitForFunction(() =>
+    /^(Ready offline|Could not save)/.test(document.getElementById('offlineStatus').textContent),
+  )
+  assert.match(await page.locator('#offlineStatus').textContent(), /^Ready offline/)
+}
+// The files of Relate that the service worker has saved.
+const saved = (page) =>
+  page.evaluate(async () => {
+    const name = (await caches.keys()).find((key) => key.endsWith('relate'))
+    if (!name) return []
+    return (await (await caches.open(name)).keys()).map(({ url }) => url.replace(location.origin + '/', ''))
+  })
+const forget = async (context, page) => (await context.newCDPSession(page)).send('Network.clearBrowserCache')
+
+test('installed and online once, the rivals have their minds with no network', async () => {
+  const from = await site()
+  const context = await visitor()
+  try {
+    const first = await visit(context, from.origin)
+    await fetched(first.page)
+    await install(first.page)
+    // All but the debug tools: what the page fetches, and each course's pack and its loader.
+    const wanted = await first.page.evaluate(
+      () => document.querySelector('meta[name="relate"]').content.split(' ').length + 2 * 14,
+    )
+    for (const end = Date.now() + WAIT; Date.now() < end; await pause(200))
+      if ((await saved(first.page)).length === wanted) break
+    assert.equal((await saved(first.page)).length, wanted)
+    // Only the service worker's copies are left.
+    await forget(context, first.page)
+    await first.page.close()
+    await from.close()
+    await context.setOffline(true)
+    const { page, errors } = await visit(context, from.origin + HEAT)
+    await start(page)
+    assert.equal((await races(page)).minds, RIVALS)
+    assert.deepEqual([...first.errors, ...errors], [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
+test('an install succeeds without the engine, and the heat then races without minds', async () => {
+  const from = await site({ relate: engineOnly('missing') })
+  const context = await visitor()
+  try {
+    const first = await visit(context, from.origin)
+    await pause(3000)
+    await install(first.page)
+    await forget(context, first.page)
+    await first.page.close()
+    await from.close()
+    await context.setOffline(true)
+    const { page, errors } = await visit(context, from.origin + HEAT)
+    await start(page)
+    const s = await races(page)
+    assert.deepEqual([s.minds, s.rivals], [0, RIVALS])
+    assert.deepEqual([...first.errors, ...errors], [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
+// A career of one heat, as Back up career writes it.
+const BACKUP = {
+  format: 'glacier-rush-career',
+  schema: 2,
+  engine: 'test',
+  nodes: [
+    { id: 1, label: 'Meta', props: { schema: 2, engine: 'test' } },
+    { id: 2, label: 'Rider', props: { id: 'player', name: 'You', kind: 'player' } },
+    { id: 3, label: 'Rider', props: { id: 'rider-01', name: 'Rider One', kind: 'ai' } },
+    {
+      id: 4,
+      label: 'Heat',
+      props: { n: 1, run: 13, course: 'rising-wolf', at: 1_700_000_000_000, seed: 7 },
+    },
+  ],
+  rels: [
+    { a: 2, b: 4, type: 'RODE', props: { pos: 1, time: 91.5, score: 2000 } },
+    { a: 3, b: 4, type: 'RODE', props: { pos: 2, time: 93.5, score: 1800 } },
+    { a: 2, b: 3, type: 'BEAT', props: { n: 1 } },
+  ],
+}
+// What else the game keeps in the browser.
+const KEPT = { 'rush.best.rising-wolf': '{"score":2000}', 'rush.landing.basin': 'A' }
+
+test('Delete career history empties the career for good and leaves the rest', async () => {
+  const from = await site()
+  const context = await visitor()
+  await context.addInitScript((kept) => {
+    for (const [key, value] of Object.entries(kept)) localStorage.setItem(key, value)
+  }, KEPT)
+  const settings = async (page) => {
+    await page.locator('#settings').click()
+    await page.locator('[data-page="install"]').click()
+    await page.locator('#deleteCareer').waitFor({ state: 'visible' })
+  }
+  const says = (page, text) =>
+    page.waitForFunction((t) => document.getElementById('careerStatus').textContent.startsWith(t), text)
+  const question = (page) => page.locator('#setup p', { hasText: 'Delete the career history' })
+  try {
+    const { page, errors } = await visit(context, from.origin)
+    await settings(page)
+    await page.locator('#careerFile').setInputFiles({
+      name: 'glacier-rush-career.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(BACKUP)),
+    })
+    await page.locator('#careerYes').click()
+    await says(page, 'Career restored: 1 heat and 2 riders.')
+    // The first answer keeps it.
+    await page.locator('#deleteCareer').click()
+    await question(page).waitFor({ state: 'visible' })
+    assert.match(await question(page).textContent(), /1 heat and 2 riders/)
+    await page.locator('#careerNo').click()
+    await says(page, 'Career kept.')
+
+    // Another tab cannot delete what this one holds.
+    const other = await visit(context, from.origin)
+    await settings(other.page)
+    await other.page.locator('#deleteCareer').click()
+    await says(other.page, 'Another tab holds the career.')
+    await other.page.close()
+
+    const profile = () =>
+      page.evaluate(() => {
+        const all = JSON.parse(localStorage.getItem('glacier.profile.v1') ?? '{}')
+        return { ...all, onboarding: null }
+      })
+    const before = await profile()
+    await page.locator('#deleteCareer').click()
+    await page.locator('#careerYes').click()
+    await says(page, 'Career history deleted.')
+
+    await page.reload()
+    await settings(page)
+    await page.locator('#deleteCareer').click()
+    await question(page).waitFor({ state: 'visible' })
+    assert.match(await question(page).textContent(), /0 heats and 0 riders/)
+    assert.notEqual(await page.locator('#careerStatus').textContent(), '')
+    assert.doesNotMatch(await page.locator('#careerStatus').textContent(), /cleared by the browser/)
+    assert.deepEqual(await profile(), before)
+    for (const [key, value] of Object.entries(KEPT))
+      assert.equal(await page.evaluate((k) => localStorage.getItem(k), key), value)
+    assert.deepEqual([...errors, ...other.errors], [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
