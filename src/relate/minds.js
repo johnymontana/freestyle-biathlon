@@ -1016,6 +1016,8 @@ export async function openMinds(
       return gate.told
     },
     tips: () => gate.tips(),
+    // The rows behind the results' card of who knew (#456): knowledge() of ./paddock.js, or null.
+    knowledge: (ridden) => gate.knowledge(ridden),
     // Once a frame while the line-up card holds the countdown: the riders exchange their tips and do
     // nothing else, so the player can read theirs on the card.
     gather() {

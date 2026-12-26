@@ -7,7 +7,15 @@ import { beliefKey } from './mind.js'
 import { mindSeed } from './seed.js'
 import { reviseTips } from './history.js'
 import { repriceMany } from './map.js'
-import { acknowledge, buildPaddock, closePaddock, confirm, offered, playerTips } from './paddock.js'
+import {
+  acknowledge,
+  buildPaddock,
+  closePaddock,
+  confirm,
+  knowledge,
+  offered,
+  playerTips,
+} from './paddock.js'
 import { failedTips, listen } from './statements/mind.js'
 
 // The authored crew, ally and rivalry ties in feelings.js can each change
@@ -202,6 +210,7 @@ export function startGate(engine, minds, heat) {
       return told
     },
     tips: () => playerTips(engine, paddock),
+    knowledge: (ridden) => knowledge(engine, paddock, ridden),
     get paddock() {
       return paddock
     },

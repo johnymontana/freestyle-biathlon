@@ -105,13 +105,14 @@ const expected = {
     }
     return []
   },
-  whoKnows({ spot }) {
-    const here = claims.filter((c) => c.spot === spot)
-    return riders.map(({ id }) => ({
-      id,
-      holds: here.some((c) => c.id === id),
-      told: here.some((c) => c.to.includes(id)),
-    }))
+  whoKnows({ spots }) {
+    return spots.flatMap((spot) =>
+      claims
+        .filter((c) => c.spot === spot && c.conf >= 0.2)
+        .flatMap(({ kind, id, source, to }) =>
+          (to.length ? to : [null]).map((told) => ({ spot, kind, id, source, told })),
+        ),
+    )
   },
   crewKnowledge({ crew }) {
     return claims
@@ -153,7 +154,7 @@ test('the public reads agree with the published rows, including doubts and the p
   const cases = {
     disputed: windows,
     tipChain: [...claims.map(({ key }) => ({ key })), { key: 'unknown' }],
-    whoKnows: [spot(4), spot(6), spot(40)].map((spot) => ({ spot })),
+    whoKnows: [[spot(4), spot(6), spot(7), spot(40)], [spot(22)], []].map((spots) => ({ spots })),
     crewKnowledge: [{ crew: 'red' }, { crew: 'teal' }],
     feudTriangles: [{ g: 0.7 }, { g: 0.8 }],
     playerBlind: windows,
@@ -223,8 +224,9 @@ test('offers only become public deliveries when acknowledged and reveal no pre-e
   t.after(() => closePaddock(engine, graph))
   const ice = { ...claim(5, 'ice', 1), offers: ['b', 'c', 'you'] }
   await publishTo(engine, graph, { id: 'a', run: runNumber }, { claims: [ice] })
-  const holders = () => ask(engine, graph, 'whoKnows', { spot: ice.spot })
-  assert.ok((await holders()).every((r) => !r.told))
+  const holders = async () =>
+    (await ask(engine, graph, 'whoKnows', { spots: [ice.spot] })).map(({ id, told }) => [id, told])
+  assert.deepEqual(await holders(), [['a', null]])
   const [offer] = await ask(engine, graph, 'offers', { from: 'a', to: 'b' })
   assert.deepEqual(offer, {
     key: 'ice@' + ice.spot,
@@ -243,10 +245,9 @@ test('offers only become public deliveries when acknowledged and reveal no pre-e
   })
   await confirm(engine, graph, { from: 'a', to: 'c', facts: [{ ...offer, source: 'saw', conf: 0.2 }] })
   assert.deepEqual(await holders(), [
-    { id: 'a', holds: true, told: false },
-    { id: 'b', holds: true, told: true },
-    { id: 'c', holds: false, told: true },
-    { id: 'you', holds: false, told: false },
+    ['a', 'b'],
+    ['a', 'c'],
+    ['b', null],
   ])
   assert.deepEqual(await ask(engine, graph, 'offers', { from: 'a', to: 'b' }), [])
   assert.deepEqual(await ask(engine, graph, 'tipChain', { key: claimKey('b', 'ice', ice.spot) }), [
@@ -456,11 +457,13 @@ test('eight Rising Wolf riders fit the publication, build, memory and read budge
       warmup: 1,
     })
     t.diagnostic(JSON.stringify({ setup, publish, load, link, total }))
-    const sample = take(minds[0]).steps[0][1].claims[0]
+    const known = take(minds[0]).steps[0][1].claims.slice(0, 12)
+    const [sample] = known
     const params = {
       s: sample.station,
       ahead: 20,
-      spot: sample.spot,
+      // As many as a player skied over on the iciest course: 48, of which rivals knew twelve.
+      spots: Array.from({ length: 36 }, (_, i) => spot(i, 99)).concat(known.map((c) => c.spot)),
       key: heard[0].key,
       crew: field[0].crew,
       g: 0.5,

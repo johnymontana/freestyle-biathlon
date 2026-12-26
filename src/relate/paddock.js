@@ -9,7 +9,7 @@ import { publishClaims, publishFeelings } from './statements/mind.js'
 import * as catalog from './statements/paddock.js'
 
 export const claimKey = (id, kind, spot) => id + '|' + kind + '@' + spot
-const warm = { key: '', spot: '', s: 0, ahead: 20, g: 0.5, crew: '', from: '', to: '' }
+const warm = { key: '', spots: [''], s: 0, ahead: 20, g: 0.5, crew: '', from: '', to: '' }
 
 export function opening(riders) {
   const field = riders.map((r) => {
@@ -198,6 +198,16 @@ export async function playerTips(engine, paddock) {
     else patches.push({ ...patch, tellers: [teller] })
   }
   return patches
+}
+
+// What the results say of the places that the player skied over (#456), each { kind, spots } as ./ridden.js
+// gives it: the player's tips, and whoKnows on the spots of both.
+export async function knowledge(engine, paddock, ridden) {
+  const tips = await playerTips(engine, paddock)
+  if (!tips) return null
+  const spots = new Set([...ridden.flatMap((p) => p.spots), ...tips].map((s) => s.spot))
+  const claims = await whole(engine, paddock, catalog.whoKnows, { spots: [...spots] })
+  return claims && { tips, claims }
 }
 
 export const closePaddock = (engine, paddock) => closeOnce(engine, paddock)
