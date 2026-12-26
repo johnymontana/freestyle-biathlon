@@ -7,9 +7,10 @@ import { LANES } from './lanes.js'
 
 // The most lines a player gets.
 export const MOST = 3
-// Spots of one kind this many stations apart along the course and, on the piste, lanes apart across it,
-// are one patch on the snow. A shortcut is too narrow to have two patches side by side.
-const NEAR = { stations: 2, lanes: 2 }
+// How many stations of 10 m apart along the course two spots of one kind may be, and still be one place to
+// the player, and on the piste how many lanes apart across it. A shortcut is a narrow strip, on which 30 m
+// pass in a second or two.
+const NEAR = { piste: 2, lanes: 2, shortcut: 3 }
 // Farther than this many metres from the middle of the piste is its left or right.
 const MIDDLE = 4
 
@@ -19,11 +20,11 @@ const forkOf = (lane) => (lane < LANES.length ? null : Math.floor((lane - LANES.
 const near = (a, b) =>
   a.kind === b.kind &&
   a.fork === b.fork &&
-  Math.abs(a.station - b.station) <= NEAR.stations &&
+  Math.abs(a.station - b.station) <= (a.fork === null ? NEAR.piste : NEAR.shortcut) &&
   (a.fork !== null || Math.abs(a.lane - b.lane) <= NEAR.lanes)
 
-// The rows as patches of neighbouring spots.
-function patches(rows) {
+// The rows as places, each of neighbouring spots.
+function places(rows) {
   let found = []
   for (const row of rows) {
     const spot = { ...row, fork: forkOf(row.lane) }
@@ -52,7 +53,7 @@ function people(names) {
 // in the order of the line-up. -> up to MOST of { text, kind, fork, d, spots, tellers }: a fork's index or
 // null, the metres to its first spot, the lattice keys and the rider ids. Most tellers first, then nearest.
 export function tipLines(rows, { course, riders }) {
-  const lines = patches(rows).map((spots) => {
+  const lines = places(rows).map((spots) => {
     const [{ kind, fork }] = spots
     const d = Math.min(...spots.map((s) => s.station)) * STEP
     const told = new Set(spots.flatMap((s) => s.tellers))

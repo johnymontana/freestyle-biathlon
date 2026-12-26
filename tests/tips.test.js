@@ -61,7 +61,7 @@ test('three tellers are named, and more are two and a count, in the order of the
   assert.equal(who(0, 1, 2, 3, 4, 5, 6), `${names[0]}, ${names[1]} and 5 others`)
 })
 
-test('places that the player sees as one patch are one line, from its start, with each teller once', () => {
+test('spots that are one place to the player are one line, from its start, with each teller once', () => {
   const lane = fork('shortcut')
   const [line, ...more] = lines(row(22, lane, [0, 1]), row(24, lane + 3, [1, 2]), row(26, lane + 1, [0]))
   assert.deepEqual(more, [])
@@ -70,8 +70,10 @@ test('places that the player sees as one patch are one line, from its start, wit
   assert.equal(line.spots.length, 3)
   // The middle place joins two that are far apart, whatever the order.
   assert.equal(lines(row(22, lane, [0]), row(26, lane, [1]), row(24, lane, [2])).length, 1)
+  assert.equal(lines(row(50, 4, [0]), row(54, 4, [1]), row(52, 4, [2])).length, 1)
   // Too far along, too far across the piste, another kind, and a shortcut beside the piste.
-  assert.equal(lines(row(22, lane, [0]), row(25, lane, [1])).length, 2)
+  assert.equal(lines(row(22, lane, [0]), row(26, lane, [1])).length, 2)
+  assert.equal(lines(row(50, 4, [0]), row(53, 4, [1])).length, 2)
   assert.equal(lines(row(50, 1, [0]), row(50, 4, [1])).length, 2)
   assert.equal(lines(row(50, 1, [0]), row(50, 1, [1], 'well')).length, 2)
   assert.equal(lines(row(22, 8, [0]), row(22, 9, [1])).length, 2)
