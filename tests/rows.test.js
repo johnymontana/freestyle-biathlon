@@ -514,6 +514,30 @@ test('only the first backup asks the browser to keep the career', async () => {
   await close(later.slot)
 })
 
+test('a profile and a career from before every visit had Relate load as they were', async () => {
+  // As the last release with ?relate=1 wrote it: its reminder is gone, but not the flag it left.
+  const profile =
+    '{"version":2,"rider":"rider-03","unlocks":["bib-hidden-lake"],"medals":{"rising-wolf":"gold"},"circuit":null,' +
+    '"challenges":{},"onboarding":{"persist":true,"career":true,"history-durable":true,"backup":true},' +
+    '"sightings":{},"range":{}}'
+  const storage = localStorage()
+  storage.setItem('glacier.profile.v1', profile)
+  const d = device()
+  const last = slotOn(d, localStorage())
+  for (let i = 0; i < 11; i++) await last.slot.recordHeat(syntheticHeat(i, random(i)))
+  await close(last.slot)
+  let asked = 0
+  const { slot, notices } = slotOn(d, storage, { persist: async () => (asked++, true) })
+  await slot.afterHeat()
+  assert.equal((await slot.holds()).heats, 11)
+  await slot.recordHeat(syntheticHeat(11, random(11)))
+  assert.ok(await slot.backup())
+  assert.deepEqual(notices, [])
+  assert.equal(asked, 0, 'the browser was asked then')
+  assert.deepEqual(JSON.parse(storage.getItem('glacier.profile.v1')), JSON.parse(profile))
+  await close(slot)
+})
+
 // What else the game keeps in the browser (ADR 0034, ADR 0047), which a deletion must not touch.
 const KEPT = { 'rush.best.rising-wolf': '91.2', 'rush.tour': '{"sites":["hidden-lake"]}' }
 
