@@ -60,13 +60,20 @@ test('minds that open on the last tick before Go race too, without the tips', as
 test('practice opens a few minds, leaves none open and stops when a scene begins', async () => {
   const open = new Set()
   let opened = 0
+  let written = 0
   const counted = {
-    seed: async () => (open.add(++opened), opened),
+    create: async () => (open.add(++opened), opened),
+    writeSteps: async (handle, steps) => (assert.ok(open.has(handle)), (written += steps.length)),
     free: async (handle) => open.delete(handle),
   }
   await practise(counted, course, lines)
   assert.equal(opened, 3)
-  await practise(counted, course, lines, () => opened < 4)
+  assert.equal(open.size, 0)
+  // The player goes on after the fifth statement of the first of them.
+  const before = written
+  assert.ok(before > 60)
+  await practise(counted, course, lines, () => written < before + 5)
+  assert.equal(written, before + 5)
   assert.equal(opened, 4)
   assert.equal(open.size, 0)
 })

@@ -11,7 +11,7 @@
 // happens in the game when frames are slow or the field is run on after the player finishes; the
 // log keeps that tick, so a replay matches. Each intent taking effect is logged on heat.intents with its tick, for the replay tape (#201) and the
 // comparison harness (#63). If the engine fails, every rider falls back to policy v2 in the heat.
-import { createMind, readTurn, freeMind } from './mind.js'
+import { createMind, readTurn, freeMind, seedSteps } from './mind.js'
 import { sharedLattice, stationAt } from './lattice.js'
 import { forkLane, forkStation, laneAt, sense, missingSnow } from './senses.js'
 import { HORIZON, carrying, holdsFor, intentFrom, treeSight } from './think.js'
@@ -263,7 +263,9 @@ export function tapedMinds(heat, intents, brains = brainsOf(heat)) {
 }
 
 // Opens and frees a few minds that nobody races with. A browser compiles the engine a second time, for
-// speed, while it is first used: after this a field opens in about half the time. `idle()` false ends it.
+// speed, while it is first used: after this a field opens in about half the time. The worker gets one
+// statement at a time, and none once `idle()` is false: the player has gone on, and what the worker does
+// then slows the page.
 export async function practise(engine, course, lines, idle = () => true) {
   const lattice = sharedLattice(course)
   const feelings = circuitFeelings(null)
@@ -272,7 +274,12 @@ export async function practise(engine, course, lines, idle = () => true) {
     const social = feelings.seed(persona, [])
     const { map, history } = MIND
     const options = { lattice, map, reprices: false, history, lines, rivals: social.rivals, social, seed: 1 }
-    await freeMind(engine, await createMind(engine, persona, options))
+    const handle = await engine.create()
+    if (!handle) return
+    for (const step of seedSteps(persona, options)) {
+      if (!idle() || !(await engine.writeSteps(handle, [step]))) break
+    }
+    await engine.free(handle)
   }
 }
 
