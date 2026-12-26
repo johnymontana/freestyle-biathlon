@@ -345,14 +345,14 @@ export function careerHost({
       await save()
       return { ...guard(() => execute(db, readCounts).rows[0]), saved }
     },
-    // Deletes the whole career (ADR 0062). The store starts again empty at this code's schema, and
-    // the copies another visit may have left go too: the dump in IndexedDB and, when this visit
-    // could not open it, the durable store. `left` says that one of those would not go.
+    // Deletes the whole career (ADR 0062). A reset store holds nothing, but its files still hold the
+    // bytes of the old rows, so they go too and the store starts again in new ones. So do the copies
+    // another visit may have left: the dump in IndexedDB and, when this visit could not open it, the
+    // durable store. `left` says that one of those would not go.
     async clear() {
       if (!db) refuse('No career is open')
       if (tx) refuse('The career is busy')
-      // A reset empties the files, where deleted rows would stay in the store's log.
-      readOnly = guard(() => (db.reset(), migrate(db, steps)))
+      guard(() => db.reset())
       let left = false
       const drop = async (copy) => {
         try {
@@ -364,9 +364,18 @@ export function careerHost({
           return false
         }
       }
+      // Files can go only once the store has let go of them.
+      if (status === 'durable') release(db)
+      await drop(dropDurable)
+      if (status === 'durable')
+        db = await openDurable(engine).catch((error) => {
+          console.warn('Career store unavailable', error)
+          status = 'memory'
+          return new engine.RelateDb()
+        })
+      readOnly = guard(() => migrate(db, steps))
       if (idb && (await drop(idb.clear))) saved = true
-      if (status === 'memory') await drop(dropDurable)
-      return { left, readOnly, saved }
+      return { left, status, readOnly, saved }
     },
     stats: () => ({ ...stats, status, readOnly, saved }),
     close() {

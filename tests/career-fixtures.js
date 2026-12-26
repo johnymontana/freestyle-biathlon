@@ -54,6 +54,8 @@ export function device({ durable = true, steps = migrations, reopen = true } = {
   let saved = null
   const d = {
     commits: 0,
+    // How often its files were removed.
+    drops: 0,
     locks: lockManager(),
     idb: memoryIdb(),
     handle: null,
@@ -68,8 +70,17 @@ export function device({ durable = true, steps = migrations, reopen = true } = {
         d.commits++
         if (reopen) saved = dump(db)
       }
+      const reset = db.reset.bind(db)
+      db.reset = () => {
+        reset()
+        saved = null
+      }
       d.handle = db
       return db
+    },
+    dropDurable: async () => {
+      saved = null
+      d.drops++
     },
     get saved() {
       return saved

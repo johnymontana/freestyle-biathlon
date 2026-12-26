@@ -146,12 +146,10 @@ export async function openCareer({
       const reply = await send({ op: 'clear' })
       if (!reply) return { error: 'The career is unavailable.' }
       if (!ok(reply)) return { error: reply.error }
-      const { left, readOnly, saved } = reply.result
-      career.readOnly = readOnly
-      if (career.saved !== saved) {
-        career.saved = saved
-        changed()
-      }
+      const { left, ...now } = reply.result
+      const same = career.saved === now.saved && career.status === now.status
+      Object.assign(career, now)
+      if (!same) changed()
       return { left }
     },
     close: () => die('closed'),

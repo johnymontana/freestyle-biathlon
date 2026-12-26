@@ -522,8 +522,6 @@ for (const kind of ['durable', 'memory'])
     const storage = localStorage()
     for (const [key, value] of Object.entries(KEPT)) storage.setItem(key, value)
     const d = device({ durable: kind === 'durable' })
-    let dropped = 0
-    d.dropDurable = async () => dropped++
     // A copy that a visit without the durable store left behind.
     if (kind === 'durable') d.idb.record = structuredClone(SMALL)
     const first = slotOn(d, storage)
@@ -535,8 +533,8 @@ for (const kind of ['durable', 'memory'])
     assert.deepEqual(await first.slot.clear(), { left: false })
     assert.deepEqual(await first.slot.holds(), { heats: 0, riders: 0 })
     assert.equal(d.idb.record, null)
-    // The fallback cannot open the durable store, so it removes the files a past visit left there.
-    assert.equal(dropped, kind === 'memory' ? 1 : 0)
+    // Also the fallback's, which cannot open the durable store that a past visit may have left.
+    assert.equal(d.drops, 1, 'the files are removed with the bytes in them')
     await close(first.slot)
 
     // The next visit finds it empty and does not blame the browser.
@@ -583,6 +581,35 @@ test('a deletion refuses while another tab holds the career, and works once that
   assert.deepEqual(await other.slot.clear(), { left: false })
   assert.equal((await other.slot.holds()).heats, 0)
   await close(other.slot)
+})
+
+test('a deletion empties the career even when its files will not go or will not open again', async () => {
+  const stuck = device()
+  stuck.dropDurable = async () => {
+    throw new Error('In use')
+  }
+  const first = slotOn(stuck, localStorage())
+  await first.slot.recordHeat(syntheticHeat(0, random(1)))
+  assert.deepEqual(await first.slot.clear(), { left: true })
+  assert.deepEqual(await first.slot.holds(), { heats: 0, riders: 0 })
+  assert.equal((await first.slot.open()).status, 'durable')
+  await close(first.slot)
+
+  const shut = device()
+  const { openDurable } = shut
+  let opens = 0
+  shut.openDurable = async (e) => {
+    if (++opens > 1) throw new Error('No storage')
+    return openDurable(e)
+  }
+  const second = slotOn(shut, localStorage())
+  await second.slot.recordHeat(syntheticHeat(0, random(1)))
+  assert.deepEqual(await second.slot.clear(), { left: false })
+  assert.deepEqual(await second.slot.holds(), { heats: 0, riders: 0 })
+  assert.equal(second.lines.at(-1), 'Career saved in this browser.')
+  await second.slot.recordHeat(syntheticHeat(1, random(2)))
+  assert.ok(shut.idb.record, 'the next heat is saved in the fallback')
+  await close(second.slot)
 })
 
 test('a deletion says when an older copy would not go, and replaces one that would not load', async () => {
