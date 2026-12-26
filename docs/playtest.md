@@ -26,7 +26,7 @@ The [range playtest checklist](playtest-range.md) adapts this protocol for the g
 1. Read the consent note aloud and wait for a yes.
 2. Open the game with the player's code: `https://<host>/?playtest=P1`, or `Glacier-Rush.html?playtest=P1` for the offline file. Without `?playtest` nothing is logged.
 3. If the device was used for an earlier session, open **How to play → Playtest log** and choose **Clear log** after that player's file is safe.
-4. Set up the round: the courses, and for gate 3 whether minds are on. Rivals in the web build have minds, for example with `?playtest=P1&run=13&rivals=5`. Add `&relate=0` for the same rivals without them. Do not tell the player which.
+4. Set up the round: the courses, whether the player rides alone, and for gate 3 whether minds are on. A Quick Run brings rivals unless the address has `&rivals=0` or the player chooses **Ride alone**, and the game remembers that choice, so put the number in the address: `&rivals=0` for a run alone. Rivals in the web build have minds, for example with `?playtest=P1&run=13&rivals=5`. Add `&relate=0` for the same rivals without them. Do not tell the player which.
 
 ### Consent note
 
