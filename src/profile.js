@@ -40,6 +40,16 @@ export function defaults() {
 export const clearedClean = (range, id) =>
   Object.entries(range[id] ?? {}).some(([variant, r]) => !variant.endsWith('-assisted') && r.clean > 0)
 
+// Whether the player has finished a course, for the tick on its pin (#287): any best on record will do,
+// of whatever format and rules version, alone or against rivals.
+export function courseDone(course, storage = local()) {
+  try {
+    return recordKeys(course).some((record) => bestOf(record, storage) > 0)
+  } catch {
+    return false
+  }
+}
+
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 const points = (v) => (Number.isSafeInteger(v) && v > 0 ? v : 0)
 const grade = (v) => (Number.isInteger(v) && v >= 0 && v <= 100 ? v : null)

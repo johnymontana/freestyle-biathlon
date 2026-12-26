@@ -7,7 +7,7 @@ import { dropFor } from '../src/flight-sites.js'
 import { recordKey } from '../src/formats.js'
 import { lines } from '../src/geo.js'
 import { openGrades } from '../src/practice.js'
-import { PROFILE_KEY, Profile, clearedClean, defaults, records } from '../src/profile.js'
+import { PROFILE_KEY, Profile, clearedClean, courseDone, defaults, records } from '../src/profile.js'
 import { rulesFor } from '../src/rivals/field.js'
 import { landingGrade } from '../src/touchdown.js'
 import { Tour } from '../src/tour-records.js'
@@ -104,6 +104,18 @@ test('a profile from before rivals by default keeps all it held, and riding alon
   assert.ok(clearedClean(profile.data.range, 'logan-pass'))
   assert.ok(clearedClean({ 'many-glacier': { rules3: { clean: 1 } } }, 'many-glacier'))
   assert.deepEqual(openGrades({ 'many-glacier.rules3': 100 }), openGrades({ 'many-glacier.rules1b': 100 }))
+})
+
+test('a course is done once it holds a best of any format and rules version', () => {
+  assert.equal(courseDone(logan, store()), false)
+  for (const key of ['', '.rules1b', '.rules3', '.rules3.zeroed', '.sprint.rules3', '.time.rules1b']) {
+    const storage = store({ ['rush.best.logan-pass' + key]: '100' })
+    assert.ok(courseDone(logan, storage), key)
+    assert.equal(courseDone(wolf, storage), false, key)
+  }
+  // The legacy run-number key, and storage that is missing or blocked.
+  assert.ok(courseDone(wolf, store({ 'rush.best.12': '4100' })))
+  assert.equal(courseDone(logan, null), false)
 })
 
 test('a corrupted or newer profile starts with defaults, warns once and leaves every key untouched', () => {
