@@ -1,0 +1,70 @@
+.gateTips:empty {
+  display: none;
+}
+.gateTips small {
+  color: #c0d5ec;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.gateTips ul {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.gateTips li {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.gateTips li + li {
+  margin-top: 3px;
+}
+
+/* On the line-up card, between the course and the riders. */
+.panel > .gateTips {
+  margin-bottom: 10px;
+  padding: 6px 10px 7px;
+  border-left: 4px solid #57edff;
+  border-radius: 6px;
+  background: #13304a;
+}
+.panel:has(> .gateTips:not(:empty)) {
+  margin-top: calc(-1 * var(--lift, 0px));
+}
+
+/* Over the countdown, under the course's name. */
+#hud > .gateTips {
+  position: absolute;
+  top: max(14%, 118px);
+  left: 50%;
+  width: max-content;
+  max-width: min(92vw, 560px);
+  padding: 7px 14px 8px;
+  transform: translateX(-50%);
+  border: 1px solid #57edff;
+  border-radius: 12px;
+  background: #051932c9;
+  color: white;
+}
+
+/* A low screen: closer lines on the card, and beside the countdown rather than above it. */
+@media (max-height: 640px) {
+  .gateTips li {
+    font-size: 13px;
+    line-height: 1.2;
+  }
+  .gateTips li + li {
+    margin-top: 1px;
+  }
+  .panel > .gateTips {
+    margin-bottom: 4px;
+    padding: 4px 10px;
+  }
+  #hud > .gateTips {
+    top: 112px;
+    left: max(var(--edge), var(--safeX, 0px));
+    max-width: min(38vw, 320px);
+    padding: 5px 10px 6px;
+    transform: none;
+  }
+}

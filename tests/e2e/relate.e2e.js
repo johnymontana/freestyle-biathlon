@@ -11,6 +11,10 @@ import { promisify } from 'node:util'
 import { brotliCompress, constants } from 'node:zlib'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
+import { makeCourse } from '../../src/geo.js'
+import { courseLattice } from '../../src/relate/lattice.js'
+import { cast } from '../../src/rivals/personas.js'
+import { grid } from '../grid.js'
 
 const dist = fileURLToPath(new URL('../../dist/', import.meta.url))
 // Software WebGL so the test runs on CI machines with no GPU.
@@ -540,6 +544,134 @@ for (const [name, goes, minds] of [
       await from.close()
     }
   })
+
+// What the rivals told the player (#455), as the page shows it in `box`, held against the graph's own
+// rows. Each line is "Ice in the Spruce Hollow shortcut at 220 m: Ilse, Noor and 3 others", or with "on
+// the left", "in the middle" or "on the right" for a place on the piste.
+const LINE =
+  /^(Ice|Tree wells?) (?:in the (.+) shortcut|(on the left|in the middle|on the right)) at ([\d.]+) (k?m): (.+)$/
+async function toldRight(page, box) {
+  const lines = await box.locator('li').allTextContents()
+  assert.ok(lines.length >= 1 && lines.length <= 3, `${lines.length} lines`)
+  const rows = await page.evaluate(() => window.__rush.tips())
+  const { course: id } = await state(page)
+  const course = makeCourse(grid, id)
+  const snow = new Map(courseLattice(course).cells.map((c) => [c.key, c]))
+  for (const text of lines) {
+    const parts = text.match(LINE)
+    assert.ok(parts, text)
+    const [, what, shortcut, side, number, unit, who] = parts
+    const fork = course.glades.findIndex((g) => g.type === 'shortcut' && g.name === shortcut)
+    assert.ok(side || fork >= 0, text)
+    const d = Math.round(number * (unit === 'km' ? 1000 : 1))
+    const here = rows.filter((row) => row.station * 10 === d && snow.get(row.spot).line === fork)
+    assert.ok(here.length, `${text}: the graph has ${JSON.stringify(rows)}`)
+    // No rival of a Quick Run lies to the player, so the snow is there too.
+    for (const { spot, kind } of here) {
+      assert.equal(kind, what === 'Ice' ? 'ice' : 'well')
+      assert.ok(kind === 'ice' ? snow.get(spot).ice > 0.3 : snow.get(spot).well > 0.2, text)
+    }
+    const tellers = new Set(rows.flatMap((row) => row.tellers))
+    const named = who.replace(/ and \d+ others$/, '').split(/, | and /)
+    for (const name of named) assert.ok(tellers.has(cast.find((p) => p.short === name)?.id), text)
+  }
+  return lines
+}
+
+test('the line-up card shows what the rivals told the player, and Start stays where it is', async () => {
+  let arrive
+  const gate = new Promise((resolve) => (arrive = () => resolve(null)))
+  const from = await site({ relate: () => gate })
+  const context = await visitor()
+  try {
+    const { page, errors } = await visit(context, from.origin + HEAT + '&prerace')
+    const button = page.locator('#panel > .primary')
+    const place = async () => {
+      const { x, y } = await button.boundingBox()
+      return [Math.round(x), Math.round(y)]
+    }
+    await page.setViewportSize({ width: 1280, height: 720 })
+    await toCard(page)
+    // The card as it is without them: the same height with no line and no heading.
+    const height = () => page.locator('#panel').evaluate((panel) => panel.offsetHeight)
+    const [before, at] = [await height(), await place()]
+    arrive()
+    await fetched(page)
+    await minded(page)
+    const card = page.locator('#panel > .gateTips')
+    await card.locator('li').first().waitFor()
+    const lines = await toldRight(page, card)
+    assert.ok((await height()) > before)
+    assert.deepEqual(await place(), at)
+    assert.ok(await button.evaluate((el) => el === document.activeElement), 'Start keeps the focus')
+    assert.equal(await card.getAttribute('role'), 'status')
+    // Start does not wait, and the countdown repeats the lines without reading them out again.
+    await fromCard(page)
+    const over = page.locator('#hud > .gateTips')
+    assert.deepEqual(await over.locator('li').allTextContents(), lines)
+    assert.equal(await over.getAttribute('role'), null)
+    // They leave with the player.
+    await races(page)
+    await over.waitFor({ state: 'detached' })
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
+// A Circuit heat has shown its line-up before the course loads, so no card holds its countdown.
+test('a Circuit heat shows it over the countdown, and a course with neither ice nor wells nothing', async () => {
+  const from = await site()
+  const context = await visitor()
+  await context.addInitScript(() => {
+    const medals = { 'logan-pass': 'gold', 'bowman-lake': 'gold' }
+    localStorage.setItem('glacier.profile.v1', JSON.stringify({ version: 2, medals }))
+  })
+  try {
+    // The countdown a little at a time, as frames would: the riders' answers come in between.
+    const count = async (page, until) => {
+      for (let i = 0; i < 150 && !(await until()); i++) {
+        assert.equal((await advance(page, 1 / 120)).phase, 'count')
+        await pause(10)
+      }
+    }
+    const { page, errors } = await visit(context, from.origin + '?e2e')
+    await fetched(page)
+    await page.locator('#circuit').click()
+    await page.locator('[data-course="iceberg-lake"]').click()
+    await page.getByRole('button', { name: /^Race / }).click()
+    await page.waitForFunction(
+      () => {
+        const s = window.__rush.state()
+        return s?.phase === 'count' && s.rivals > 0 && s.minds === s.rivals
+      },
+      null,
+      { polling: 100 },
+    )
+    assert.equal(await page.locator('#overlay').isVisible(), false)
+    const over = page.locator('#hud > .gateTips')
+    await count(page, () => over.isVisible())
+    await toldRight(page, over)
+    assert.equal(await over.getAttribute('role'), 'status')
+    await page.close()
+
+    const plain = await visit(context, from.origin + HEAT.replace('run=13', 'run=1'))
+    await fetched(plain.page)
+    await start(plain.page)
+    await minded(plain.page)
+    await count(plain.page, async () => false)
+    // The rivals told the player of other things, which the read leaves out.
+    assert.deepEqual(await plain.page.evaluate(() => window.__rush.tips()), [])
+    const box = plain.page.locator('#hud > .gateTips')
+    assert.equal(await box.textContent(), '')
+    assert.equal(await box.isVisible(), false)
+    assert.deepEqual([...errors, ...plain.errors], [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
 
 // The engine is used once, and leaves nothing behind, while the player looks at the riders. Whoever then
 // presses Start on the card at once gets the countdown at once, and rivals that all have minds or none.
