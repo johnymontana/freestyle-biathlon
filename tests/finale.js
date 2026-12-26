@@ -63,6 +63,7 @@ export function stageFinale(t, { heat, trace, run = heatRun(heat) }, { onSettled
       onSettled(run)
     },
     onResults: () => log.push('results'),
+    onLeave: () => log.push('left'),
   })
   return {
     flow,
@@ -81,6 +82,15 @@ export function stageFinale(t, { heat, trace, run = heatRun(heat) }, { onSettled
     },
     // The bars on the page: one while the flow runs, none after it.
     bars: () => page.children.length,
+    // What the player sees of the bar, or null under the board: its caption and the buttons in it.
+    bar() {
+      const [bar] = page.children
+      if (bar.hidden) return null
+      const shown = (selector) => !bar.querySelector(selector).hidden
+      return { says: bar.querySelector('b').textContent, skip: shown('button'), leave: shown('.leave') }
+    },
+    pressLeave: () => page.children[0].querySelector('.leave').onclick({ stopPropagation() {} }),
+    panelOpen: () => buttons !== null,
     frames(n) {
       for (let i = 0; i < n; i++) flow.frame(1 / 60)
     },

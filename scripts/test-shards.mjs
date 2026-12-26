@@ -82,7 +82,7 @@ export const SECONDS = {
   'rival-policy.test.js': [47, 192],
   'rival-range.test.js': [17, 56],
   'rows.test.js': [6, 7],
-  'run-home.test.js': [42, 48],
+  'run-home.test.js': [56, 64],
   'scenery-geometry.test.js': [14, 63],
   'scenery-integration.test.js': [10, 36],
   'scenery-parity.test.js': [4, 16],
