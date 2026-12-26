@@ -1,5 +1,5 @@
 // What the rivals told the player at the start gate, as lines to read (#455). No DOM and no graph: the
-// rows are paddock.playerTips. A rival may bluff, and nothing here can tell or says so.
+// rows are playerTips of ./paddock.js. A rival may bluff, and nothing here can tell or says so.
 import { along, distance } from '../carto/units.js'
 import { STEP } from '../terrain.js'
 import { GLADE_LANES } from './lattice.js'

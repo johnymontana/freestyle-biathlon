@@ -15,6 +15,7 @@ import {
   linkPaddock,
   openPaddock,
   opening,
+  playerTips,
   publication,
   publish,
   publishTo,
@@ -134,10 +135,7 @@ const expected = {
   },
   playerTips() {
     const told = claims.filter((c) => c.to.includes('you') && ['ice', 'well'].includes(c.kind))
-    return [...Map.groupBy(told, (c) => c.kind + '@' + c.spot).values()].map((group) => {
-      const [{ kind, spot, station, lane }] = group
-      return { kind, spot, station, lane, tellers: group.map((c) => c.id) }
-    })
+    return told.map(({ kind, spot, station, lane, id }) => ({ kind, spot, station, lane, teller: id }))
   },
 }
 
@@ -161,7 +159,7 @@ test('the public reads agree with the published rows, including doubts and the p
     playerBlind: windows,
     playerTips: [{}],
   }
-  assert.deepEqual(expected.playerTips(), [
+  assert.deepEqual(await playerTips(engine, graph), [
     { kind: 'well', spot: spot(6), station: 6, lane: 4, tellers: ['a', 'b'] },
   ])
   for (const [name, inputs] of Object.entries(cases))

@@ -116,7 +116,7 @@ export function installE2E(game) {
     state,
     // Whether the page has downloaded all that a heat needs of Relate.
     fetched: () => game.fetched(),
-    // What the rivals told the player at the start (#455): rows of paddock.playerTips, or null.
+    // What the rivals told the player at the start (#455): playerTips of ./relate/paddock.js, or null.
     tips: () => game.tips(),
     // Steps `seconds` of race time, or until the player finishes. With pilot the policy drives
     // the player; without it the keys and touch the page holds do. Once the player has finished,

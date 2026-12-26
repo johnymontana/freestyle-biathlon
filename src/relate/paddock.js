@@ -186,7 +186,18 @@ async function whole(engine, paddock, statement, params) {
 // slow answer to this read would end it for everybody.
 export const offered = (engine, paddock, { from, to }) => whole(engine, paddock, catalog.offers, { from, to })
 
-// The player's tips, for the line-up card and the results.
-export const playerTips = (engine, paddock) => whole(engine, paddock, catalog.playerTips)
+// The player's tips, for the line-up card and the results: [{ kind, spot, station, lane, tellers }] down
+// the course, one for each patch.
+export async function playerTips(engine, paddock) {
+  const rows = await whole(engine, paddock, catalog.playerTips)
+  if (!rows) return null
+  const patches = []
+  for (const { teller, ...patch } of rows) {
+    const last = patches.at(-1)
+    if (last?.spot === patch.spot && last.kind === patch.kind) last.tellers.push(teller)
+    else patches.push({ ...patch, tellers: [teller] })
+  }
+  return patches
+}
 
 export const closePaddock = (engine, paddock) => closeOnce(engine, paddock)

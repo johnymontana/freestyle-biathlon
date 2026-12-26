@@ -10,7 +10,7 @@ import { startGate } from '../src/relate/gossip.js'
 import { courseLattice } from '../src/relate/lattice.js'
 import { beliefKey, createMind, freeMind, observe } from '../src/relate/mind.js'
 import { openMinds } from '../src/relate/minds.js'
-import { ask, claimKey } from '../src/relate/paddock.js'
+import { claimKey } from '../src/relate/paddock.js'
 import { MOST, tipLines } from '../src/relate/tips.js'
 import { mindedField } from '../src/rivals/minded.js'
 import { startHeat } from '../src/rivals/field.js'
@@ -178,7 +178,7 @@ test('the player hears first and the rivals hear the same', async () => {
     const frames = await gather(field)
     // Open, publish and load each of five riders, link, then five tellers.
     assert.equal(frames, 2 * 5 + 2 + 5)
-    const everyone = (await ask(engine, field.paddock, 'playerTips')).length
+    const everyone = (await field.tips()).length
     assert.ok(everyone > 0)
     while (field.stats.gateMs.length < 100) {
       const before = field.stats.gateMs.length

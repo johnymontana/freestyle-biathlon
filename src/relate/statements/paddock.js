@@ -145,15 +145,14 @@ export const playerBlind = statement(
 )
 
 // What the rivals told the player of the snow (#455): a row for each patch of ice or tree well they
-// named, with who named it. Offers are left out, and so is whether a claim is a bluff.
+// named and each rival who named it. Offers are left out, and so is whether a claim is a bluff.
+// ../paddock.js groups the rows by patch: collect() here doubles the time of a visit's first read.
 export const playerTips = statement(
   'paddock.playerTips',
   `MATCH (:Rider {player: true})<-[:SHARED_WITH]-(c:Claim)-[:ABOUT]->(s:Spot)
    WHERE c.kind IN ['ice', 'well']
-   WITH c, s ORDER BY c.rider
-   RETURN c.kind AS kind, s.key AS spot, s.station AS station, s.lane AS lane,
-          collect(c.rider) AS tellers
-   ORDER BY station, lane, kind`,
+   RETURN c.kind AS kind, s.key AS spot, s.station AS station, s.lane AS lane, c.rider AS teller
+   ORDER BY station, lane, kind, teller`,
   'read',
   2,
 )

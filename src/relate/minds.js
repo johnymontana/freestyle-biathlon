@@ -1011,7 +1011,7 @@ export async function openMinds(
       return gate.paddock
     },
     // Whether the player has heard all that the rivals will tell them at the start, and the rows of it:
-    // paddock.playerTips, readable until the field is closed, or null without a paddock (#455).
+    // playerTips of ./paddock.js, readable until the field is closed, or null without a paddock (#455).
     get told() {
       return gate.told
     },
