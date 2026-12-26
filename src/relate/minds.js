@@ -334,29 +334,37 @@ export async function openMinds(
   if (!engine || !riders.length) return null
   const seeds = riders.map((r, i) => mindSeed(heat.seed ^ switches[i].luck, r.id))
   const feelings = circuitFeelings(event)
-  // One mind at a time, so seeding never stalls a frame for all seven at once.
+  const create = (rider, i) => {
+    const persona = { ...rider.persona, id: rider.id, name: rider.name }
+    const social = feelings.seed(
+      persona,
+      heat.riders.filter((o) => o !== rider),
+    )
+    return createMind(engine, persona, {
+      lattice,
+      map: switches[i].map,
+      // Without routes or a refusal nothing reads the prices on the map.
+      reprices: switches[i].routes || veto,
+      history,
+      lines,
+      rivals: social.rivals,
+      social,
+      seed: seeds[i],
+    })
+  }
+  // The race worker is asked for all of them before anything is awaited, and seeds them while the page
+  // draws the course. On the page they open one at a time, so that seeding never stalls a frame for
+  // all seven at once.
+  const opening = engine.seed ? riders.map(create) : []
   const minds = []
-  const abandon = () => Promise.allSettled(minds.map((m) => freeMind(engine, m))).then(() => null)
+  const abandon = () =>
+    Promise.allSettled(opening.map(async (mind) => freeMind(engine, await mind))).then(() => null)
   try {
+    await Promise.allSettled(opening)
     for (const [i, rider] of riders.entries()) {
-      const persona = { ...rider.persona, id: rider.id, name: rider.name }
-      const social = feelings.seed(
-        persona,
-        heat.riders.filter((o) => o !== rider),
-      )
-      const mind = await createMind(engine, persona, {
-        lattice,
-        map: switches[i].map,
-        // Without routes or a refusal nothing reads the prices on the map.
-        reprices: switches[i].routes || veto,
-        history,
-        lines,
-        rivals: social.rivals,
-        social,
-        seed: seeds[i],
-      })
-      if (mind) minds.push(mind)
+      const mind = await (opening[i] ??= create(rider, i))
       if (!mind || signal?.aborted) return abandon()
+      minds.push(mind)
     }
   } catch (error) {
     await abandon()
@@ -926,6 +934,8 @@ export async function openMinds(
 
   const field = {
     stats,
+    // How many riders have a mind.
+    size: states.length,
     // What steers this field, by the names of MIND.
     steers: Object.freeze({ ...usual, hazards, veto, trunks, entry, history }),
     // A debug view that shows what the riders last saw attaches with true. From its next turn on

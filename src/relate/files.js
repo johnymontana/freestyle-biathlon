@@ -11,6 +11,7 @@ export async function saveOffline(workers = navigator.serviceWorker) {
 export function relateFiles(list, { get = (...args) => fetch(...args), onDone = () => {} } = {}) {
   const left = [...list]
   let job = null
+  let failed = false
   async function run(signal) {
     while (left.length) {
       const response = await get(left[0], { priority: 'low', signal })
@@ -26,28 +27,34 @@ export function relateFiles(list, { get = (...args) => fetch(...args), onDone = 
     job?.stop.abort()
     job = null
   }
+  // Goes on from the first file that is not in yet. Resolves to whether they all are. A failure is
+  // not tried again until the next call.
+  function load() {
+    if (!job) {
+      failed = false
+      const stop = new AbortController()
+      const mine = (job = { stop })
+      mine.in = run(stop.signal)
+        .catch((error) => {
+          if (stop.signal.aborted) return
+          failed = true
+          console.warn('Relate not downloaded', error)
+        })
+        .then(() => {
+          if (job === mine) job = null
+          return !left.length
+        })
+    }
+    return job.in
+  }
   return {
     get done() {
       return !left.length
     },
-    // Goes on from the first file that is not in yet. Resolves to whether they all are. A failure
-    // is not tried again until the next call.
-    load() {
-      if (!job) {
-        const stop = new AbortController()
-        const mine = (job = { stop })
-        mine.in = run(stop.signal)
-          .catch((error) => {
-            if (!stop.signal.aborted) console.warn('Relate not downloaded', error)
-          })
-          .then(() => {
-            if (job === mine) job = null
-            return !left.length
-          })
-      }
-      return job.in
-    },
+    load,
     // Leaves the connection to a scene that loads. The file under way starts again later.
     pause,
+    // After the scene: what failed is left to the next start of a heat.
+    resume: () => failed || load(),
   }
 }

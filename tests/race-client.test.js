@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
-import { connectRace } from '../src/relate/race-client.js'
+import { connectRace, raceClient } from '../src/relate/race-client.js'
 import { ask as askHeat, closeHeatGraph, flush, openHeatGraph } from '../src/relate/heat-graph.js'
 import { openHeatSession } from '../src/relate/heat-session.js'
 import { STORY_READS } from '../src/relate/stories.js'
@@ -82,6 +82,35 @@ test('seed a private graph in one worker request with the original catalog and p
   assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(7)])
   await assert.rejects(openSeeded(engine, [[readMeta]]), /Unknown race statement/)
   await engine.free(db)
+})
+
+test('the worker is asked before it has started, and all it was asked resolves to null if it does not', async () => {
+  for (const starts of [true, false]) {
+    const sent = []
+    let ended = 0
+    const worker = { postMessage: (message) => sent.push(message), terminate: () => ended++ }
+    const engine = raceClient(worker)
+    const seeds = [
+      openSeeded(engine, [[loadFeatures, load(1)]]),
+      openSeeded(engine, [[loadFeatures, load(2)]]),
+    ]
+    assert.deepEqual(
+      sent.map(({ op }) => op),
+      ['ready', 'seed', 'seed'],
+    )
+    // A worker answers in order, each time in a task of its own.
+    const answer = async (i, data) => {
+      worker.onmessage({ data: { id: sent[i].id, took: 0, ...data } })
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    await answer(0, starts ? { result: true } : { error: 'no memory' })
+    assert.equal(await engine.started, starts)
+    assert.equal(engine.failed, !starts)
+    await answer(1, starts ? { result: 7 } : { error: 'no memory' })
+    await answer(2, starts ? { result: 8 } : { error: 'no memory' })
+    assert.deepEqual(await Promise.all(seeds), starts ? [7, 8] : [null, null])
+    assert.equal(ended, starts ? 0 : 1)
+  }
 })
 
 test('an interrupted map seed frees the unpublished cells locally and in the worker', async () => {

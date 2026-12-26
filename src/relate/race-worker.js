@@ -8,6 +8,8 @@ const started = start().then((module) => {
   engine.onFailure(() => self.postMessage({ failed: true }))
   return { engine, dispatch: raceHost(engine) }
 })
+// Every request reports the failure to the page. One before the first request is no error of its own.
+started.catch(() => {})
 self.onmessage = async ({ data }) => {
   const { id } = data
   let host

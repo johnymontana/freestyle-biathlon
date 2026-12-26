@@ -1117,7 +1117,7 @@ async function loadScene(mode, course, drill = null) {
     )
   } finally {
     loading = false
-    relateFetch?.load()
+    relateFetch?.resume()
   }
 }
 
@@ -1399,14 +1399,21 @@ if (relateFetch)
   Promise.all([ready, worldModule]).then(() =>
     (window.requestIdleCallback ?? setTimeout)(() => loading || relateFetch.load(), { timeout: 5000 }),
   )
-// One worker for the race graphs. If the browser cannot start workers, retain
-// the original page engine, but never start it once the race is on (`signal`).
+// One worker for the race graphs, which is asked before it has started. If the browser cannot start
+// workers, retain the original page engine, but never start it once the race is on (`signal`). If this
+// one does not start, the heat goes without Relate and the next has the page engine.
 // A failed engine in mid-heat still falls back to v2.
 let raceWorker
-async function loadRelate(signal) {
-  raceWorker ??= import('./relate/race-client.js').then(({ raceEngine }) => raceEngine()).catch(() => null)
-  return (await raceWorker) ?? (signal.aborted ? null : localEngine())
-}
+const loadRelate = __RELATE__
+  ? async (signal) => {
+      raceWorker ??= import('./relate/race-client.js')
+        .then(({ raceEngine }) => raceEngine())
+        .catch(() => null)
+      const engine = await raceWorker
+      engine?.started.then((ok) => ok || (raceWorker = Promise.resolve(null)))
+      return engine ?? (signal.aborted ? null : localEngine())
+    }
+  : null
 // The Relate of the heat that starts or runs (src/relate/start.js), or null in a run without rivals.
 let relateIn = null
 const relateWorlds = __RELATE__
@@ -1420,12 +1427,12 @@ const relateWorlds = __RELATE__
 // relateWorlds does. `start` is the heat's relateIn, `scene` the signal of its load.
 const openFieldMinds =
   __RELATE__ && relateOn
-    ? async (heat, lines, brains, { engine: opening, signal }, scene) => {
+    ? async (heat, lines, brains, { engine: opening, asked, signal }, scene) => {
         const engine = await opening
         if (!engine) return
         const field = await Promise.all([import('./relate/minds.js'), import('./relate/scheduler.js')])
-          .then(([{ openMinds }, { FRAME_CALL_MS, rateFor }]) =>
-            openMinds(engine, heat, {
+          .then(([{ openMinds }, { FRAME_CALL_MS, rateFor }]) => {
+            const field = openMinds(engine, heat, {
               lines,
               event: circuitHeat ? circuit.event : null,
               world: () => relateWorlds.current,
@@ -1433,8 +1440,10 @@ const openFieldMinds =
               callMs: FRAME_CALL_MS,
               brains,
               signal,
-            }),
-          )
+            })
+            asked()
+            return field
+          })
           .catch((error) => {
             console.warn('Rider minds unavailable', error)
             return null
@@ -1817,9 +1826,11 @@ async function startSki(course, signal) {
         return relateWorlds.open(course, signal)
       })
       .then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
-  // The minds open beside the terrain, one rider after another. Once it is in, the start waits for
-  // them a moment longer and no more.
+  // The minds are asked for before the terrain takes the page, and open beside it. Once it is in, the
+  // start waits for them a moment longer and no more.
   const minds = relateIn && openFieldMinds(run.heat, lines.value, brains, relateIn, signal)
+  await relateIn?.send(minds)
+  signal.throwIfAborted()
   await world.load(race)
   signal.throwIfAborted()
   await relateIn?.land(minds)
@@ -3308,6 +3319,7 @@ if (e2e)
     step: stepRace,
     live: () => [keys, padTurn || touch.turn],
     pilot: () => heatPilot,
+    minds: () => riderMinds,
   })
 
 function tick(ts) {

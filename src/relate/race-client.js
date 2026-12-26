@@ -3,7 +3,10 @@
 // replies, so the decision deadline still includes every round trip.
 const RESPONSE_MS = 30000
 
-export async function connectRace(worker, observe) {
+// The engine in `worker`, at once: what is asked of it before it has started waits there in order, so
+// it can work while the page is busy. `started` resolves to whether it did start. If it did not,
+// every request resolves to null.
+export function raceClient(worker, observe) {
   const pending = new Map()
   const listeners = new Set()
   let id = 0
@@ -83,8 +86,9 @@ export async function connectRace(worker, observe) {
   const call = (handle, statement, params, samples, tx) =>
     ask({ op: 'call', handle, statement: statement.name, params, tx }, samples)
 
-  if (!(await ask({ op: 'ready' }).catch(stop))) return null
+  const started = ask({ op: 'ready' }).catch(stop).then(Boolean)
   return {
+    started,
     get failed() {
       return failed
     },
@@ -132,8 +136,14 @@ export async function connectRace(worker, observe) {
   }
 }
 
+// The same engine once it has started, or null.
+export async function connectRace(worker, observe) {
+  const engine = raceClient(worker, observe)
+  return (await engine.started) ? engine : null
+}
+
 export function raceEngine() {
-  return connectRace(
+  return raceClient(
     new Worker(new URL('./race-worker.js', import.meta.url), { type: 'module' }),
     globalThis.glacierRaceProbe?.sample,
   )

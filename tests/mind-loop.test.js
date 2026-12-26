@@ -172,6 +172,42 @@ test('a rider that believes in ice on its lane ahead rides another lane there', 
   )
 })
 
+test('a race worker is asked for every mind at once, and one it cannot open closes them all', async () => {
+  for (const [name, answer, opens] of [
+    ['all of them', (i) => i + 1, true],
+    ['a worker that stops', (i) => (i < 2 ? i + 1 : null), false],
+    ['a seed that fails', (i) => (i === 1 ? Promise.reject(new Error('no memory')) : i + 1), false],
+  ]) {
+    const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
+    const seeds = []
+    const freed = []
+    const worker = {
+      onFailure: () => () => {},
+      elapsed: () => 0,
+      pageTime: () => 0,
+      spent: () => 0,
+      create: async () => null,
+      call: async () => [],
+      transaction: async () => null,
+      seed: () => new Promise((resolve) => seeds.push(resolve)),
+      free: async (handle) => freed.push(handle),
+    }
+    const opening = openMinds(worker, heat, { lines, lattice })
+    const all = heat.riders.map((_, i) => i + 1)
+    assert.equal(seeds.length, all.length, name)
+    seeds.forEach((resolve, i) => resolve(answer(i)))
+    if (name === 'a seed that fails') await assert.rejects(opening, /no memory/)
+    else {
+      const field = await opening
+      assert.equal(!!field, opens, name)
+      if (field) assert.equal(field.size, all.length)
+      await field?.close()
+    }
+    const open = { 'a worker that stops': [1, 2], 'a seed that fails': all.filter((h) => h !== 2) }
+    assert.deepEqual(freed.toSorted(), open[name] ?? all, name)
+  }
+})
+
 test('a rider that crashes on ice it knew nothing of holds a crashed belief afterwards', async (t) => {
   const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
   const field = await openMinds(engine, heat, { lines, lattice, world: () => world, budgetMs: Infinity })

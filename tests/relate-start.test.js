@@ -1,10 +1,10 @@
 // What Relate may cost a start (ADR 0062): the files it fetches from the title, held back while a
-// scene loads, and the wait for the riders' minds once the course is in. No browser and no engine;
+// scene loads, and the waits for the riders' minds before the course loads and once it is in. No browser and no engine;
 // tests/e2e/relate.e2e.js times both in the built game.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { relateFiles, saveOffline } from '../src/relate/files.js'
-import { START_MS, heatStart } from '../src/relate/start.js'
+import { SEND_MS, START_MS, heatStart } from '../src/relate/start.js'
 
 const turn = () => new Promise((resolve) => setImmediate(resolve))
 const quiet = (t) => t.mock.method(console, 'warn', () => {}).mock
@@ -60,7 +60,7 @@ test('a pause stops the file under way, and the next call goes on from it', asyn
   files.pause()
   assert.equal(s.open.size, 0, 'the connection is free at once')
   // A call straight after the pause does not join the job that was stopped.
-  const second = files.load()
+  const second = files.resume()
   assert.notEqual(second, first)
   assert.equal(await first, false)
   assert.deepEqual(s.asked, ['a.js', 'b.wasm', 'b.wasm'])
@@ -88,6 +88,8 @@ test('a missing or cut file leaves the set open, and only the next call tries ag
   }
   assert.deepEqual(s.asked, ['a.js', 'a.js'])
   assert.equal(warned.callCount(), 2)
+  files.resume()
+  assert.equal(s.asked.length, 2, 'nor after the scene')
   const all = files.load()
   await s.answer('a.js')
   await s.answer('b.wasm')
@@ -111,34 +113,50 @@ test('an installed game asks its service worker to save Relate, and a waiting on
 
 // A start on a clock the test moves.
 function staged(t, { done = true, load = async () => 'engine' } = {}) {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const scene = new AbortController()
   let arrive
-  const files = { done, load: t.mock.fn(() => new Promise((resolve) => (arrive = resolve))) }
+  const files = {
+    done,
+    load: t.mock.fn(() => new Promise((resolve) => (arrive = resolve))),
+    pause: t.mock.fn(() => arrive(false)),
+  }
   const engine = t.mock.fn(load)
-  const start = heatStart({ load: engine, files, signal: scene.signal })
-  let landed = false
+  const start = heatStart({ load: engine, files, signal: scene.signal, now: Date.now })
+  // Whether the last send or landing is over.
+  let over
+  const follow = (wait) => ((over = false), wait.then(() => (over = true)))
   return {
     start,
     scene,
     files,
     engine,
     arrive: (all) => arrive(all),
-    land: (work) => start.land(work).then(() => (landed = true)),
-    // Whether the start has gone on by `ms` after the course came in.
+    send: (work) => follow(start.send(work)),
+    land: (work) => follow(start.land(work)),
+    // Whether the start has gone on once `ms` more have passed.
     async after(ms) {
+      await turn()
       t.mock.timers.tick(ms)
       await turn()
-      return landed
+      return over
     },
   }
 }
+const never = new Promise(() => {})
 
-test('with the files in, the engine starts beside the course and the start waits only for the minds', async (t) => {
+test('the engine is asked before the course loads, and the start then waits only for the minds', async (t) => {
   const s = staged(t)
-  assert.equal(await s.start.engine, 'engine')
   let open
-  s.land(new Promise((resolve) => (open = resolve)))
+  const minds = new Promise((resolve) => (open = resolve))
+  s.send(minds)
+  assert.equal(await s.after(SEND_MS / 2), false)
+  assert.equal(await s.start.engine, 'engine')
+  s.start.asked()
+  assert.equal(await s.after(0), true, 'the course loads while the engine works')
+  // However long the course takes, the wait after it is what is left of the start's own time.
+  await s.after(10_000)
+  s.land(minds)
   assert.equal(await s.after(START_MS / 2), false)
   open()
   assert.equal(await s.after(0), true)
@@ -148,41 +166,47 @@ test('with the files in, the engine starts beside the course and the start waits
   assert.equal(s.files.load.mock.callCount(), 0)
 })
 
-test('a start goes on without minds that take longer than it may wait, and tells them so', async (t) => {
+test('a start goes on without minds that take longer than it may wait in all, and tells them so', async (t) => {
   assert.ok(START_MS <= 1000)
   const s = staged(t)
-  s.land(new Promise(() => {}))
-  assert.equal(await s.after(START_MS - 1), false)
+  s.send(never)
+  assert.equal(await s.after(SEND_MS - 1), false)
+  assert.equal(await s.after(1), true)
+  await s.after(5000)
+  s.land(never)
+  assert.equal(await s.after(START_MS - SEND_MS - 1), false)
   assert.equal(s.start.signal.aborted, false)
   assert.equal(await s.after(1), true)
   assert.equal(s.start.signal.aborted, true)
 })
 
-test('files not in yet are fetched once the course is, and never slow its own load', async (t) => {
+test('files that another visit left in the browser are in time for this heat', async (t) => {
   const s = staged(t, { done: false })
-  await turn()
-  assert.equal(s.files.load.mock.callCount(), 0, 'not beside the course')
-  assert.equal(s.engine.mock.callCount(), 0)
-  s.land(s.start.engine)
+  s.send(s.start.engine)
+  assert.equal(await s.after(SEND_MS / 2), false)
   assert.equal(s.files.load.mock.callCount(), 1)
+  assert.equal(s.engine.mock.callCount(), 0)
   s.arrive(true)
-  assert.equal(await s.start.engine, 'engine')
   assert.equal(await s.after(0), true)
+  assert.equal(await s.start.engine, 'engine')
+  assert.equal(s.files.pause.mock.callCount(), 0)
 })
 
-test('files that come too late leave this heat without an engine, even once they are in', async (t) => {
+test('files that are not leave the heat without Relate and the connection to the course', async (t) => {
   const s = staged(t, { done: false })
-  s.land(s.start.engine)
-  assert.equal(await s.after(START_MS), true)
+  s.send(s.start.engine)
+  assert.equal(await s.after(SEND_MS), true)
+  assert.equal(s.files.pause.mock.callCount(), 1)
+  assert.equal(s.start.signal.aborted, true)
   assert.equal(await s.start.engine, null)
-  s.arrive(true)
-  await turn()
+  s.land(s.start.engine)
+  assert.equal(await s.after(0), true, 'and there is nothing more to wait for')
   assert.equal(s.engine.mock.callCount(), 0, 'no engine starts in a race')
 })
 
 test('files that cannot be had, and an engine that will not start, cost the start nothing', async (t) => {
   const missing = staged(t, { done: false })
-  missing.land(missing.start.engine)
+  missing.send(missing.start.engine)
   missing.arrive(false)
   assert.equal(await missing.after(0), true)
   assert.equal(await missing.start.engine, null)
@@ -190,6 +214,8 @@ test('files that cannot be had, and an engine that will not start, cost the star
   t.mock.timers.reset()
   for (const load of [async () => null, () => Promise.reject(new Error('no memory'))]) {
     const broken = staged(t, { load })
+    broken.send(broken.start.engine)
+    assert.equal(await broken.after(0), true)
     broken.land(broken.start.engine)
     assert.equal(await broken.after(0), true)
     assert.equal(await broken.start.engine, null)
@@ -197,14 +223,24 @@ test('files that cannot be had, and an engine that will not start, cost the star
   }
 })
 
+test('minds that fail end the wait with a warning, and the heat starts', async (t) => {
+  const warned = quiet(t)
+  const s = staged(t)
+  s.land(Promise.reject(new Error('no minds')))
+  assert.equal(await s.after(0), true)
+  assert.equal(warned.callCount(), 1)
+})
+
 test('leaving while the course loads ends the wait', async (t) => {
   const s = staged(t, { done: false })
+  s.send(never)
   s.scene.abort()
+  assert.equal(await s.after(0), true)
   assert.equal(s.start.signal.aborted, true)
   assert.equal(await s.start.engine, null)
   const gone = new AbortController()
   gone.abort()
-  const files = { done: true }
+  const files = { done: false, load: () => assert.fail('no download') }
   const late = heatStart({ load: () => assert.fail('no engine'), files, signal: gone.signal })
   assert.equal(await late.engine, null)
 })
