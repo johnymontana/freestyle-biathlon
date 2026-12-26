@@ -349,8 +349,8 @@ function same(course, label, order) {
 }
 
 // Replay: a moment near the start, where rivals ski beside the player, then seek forward and back
-// to it again. Every skier drawn there must take the same pose. The lowest graphics preset draws
-// only the nearest rivals, so at least one rival is drawn and the others are hidden.
+// to it again. Every skier drawn there must take the same pose, in full or as a stand-in. A rival
+// out of view is hidden, so at least one is drawn.
 async function replayPoses(page) {
   await page.getByRole('button', { name: 'Watch replay' }).click()
   await page.locator('#replay').waitFor({ state: 'visible', timeout: WAIT })
