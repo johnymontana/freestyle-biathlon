@@ -1,9 +1,10 @@
-// Frame budget for rider minds (#63): a ?relate=1 Quick Run with seven minded rivals on Rising
-// Wolf, the page thread slowed through the DevTools protocol, for 60 s of race time. Hold the
-// monitor's median and 95th percentile to the budget. Also report the full cost between draws,
-// including asynchronous writes. Run `pnpm build`, then `pnpm test:browser`. THROTTLE=1, 4 (the
-// default) or 6 slows the page only. Repeat with SLOW_RACE_WORKER=1 to slow the race module
-// in a separate renderer too. Not part of `pnpm test`: it needs a browser and takes minutes.
+// Frame budget for rider minds (#63): a Quick Run with seven rivals on Rising Wolf, on the page every
+// visitor gets (ADR 0062), the page thread slowed through the DevTools protocol, for 60 s of race
+// time. Hold the monitor's median and 95th percentile to the budget. Also report the full cost
+// between draws, including asynchronous writes. Run `pnpm build`, then `pnpm test:browser`.
+// THROTTLE=1, 4 (the default) or 6 slows the page only. Repeat with SLOW_RACE_WORKER=1 to slow the
+// race module in a separate renderer too. Not part of `pnpm test`: it needs a browser and takes
+// minutes.
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
@@ -34,6 +35,8 @@ if (SLOW_RACE_WORKER) args.push('--site-per-process')
 // RACE_SECONDS shortens the run for a local smoke test; the budget is for 60 s.
 const RACE_SECONDS = Number(process.env.RACE_SECONDS ?? 60)
 const WAIT = 1_800_000
+// How long seven minds may take to open once the line-up card is up.
+const MINDS_MS = 60_000
 // The limits, and what the counts they rest on mean. Every sample has to pass every frame check too.
 const LIMITS = marksFor(THROTTLE, SLOW_RACE_WORKER)
 const RUN = 13
@@ -222,7 +225,18 @@ async function raceSample() {
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
   try {
-    await page.goto(origin + `?relate=1&rivals=7&run=${RUN}&perf=1&capture=1`)
+    await page.goto(origin + `?rivals=7&run=${RUN}&perf=1&capture=1`)
+    // The title has fetched what the minds need before anything is slowed or measured, as it has for a
+    // player who takes a few seconds to choose a rider.
+    await page.waitForFunction(
+      () => {
+        const files = document.querySelector('meta[name="relate"]').content.split(' ')
+        const urls = performance.getEntriesByType('resource').map((entry) => entry.name)
+        return files.every((file) => urls.some((url) => url.endsWith(file)))
+      },
+      null,
+      { timeout: WAIT, polling: 500 },
+    )
     const worker = await watchRaceWorker(page, THROTTLE, SLOW_RACE_WORKER)
     const cdp = await context.newCDPSession(page)
     // Measured before the race, with more asked of the browser where it slows too little, and again at the
@@ -243,6 +257,9 @@ async function raceSample() {
     await page.locator('#panel > .riderCard').first().waitFor({ timeout: WAIT })
     await page.keyboard.press('Enter')
     await page.locator('#panel .lineupCard').waitFor({ timeout: WAIT })
+    // Most players read the card for a moment, and the minds open behind it. Whoever starts at once may race
+    // without them (ADR 0062), and this measures a race with them.
+    await page.waitForFunction(() => window.glacierMindStats, null, { timeout: MINDS_MS, polling: 100 })
     if (THROTTLE === 1) await page.evaluate(() => window.glacierSkipDrawing())
     await page.keyboard.press('Enter')
     await page.locator('#overlay').waitFor({ state: 'hidden', timeout: WAIT })
@@ -280,6 +297,8 @@ async function raceSample() {
       probe: window.glacierRaceProbe,
       countdown: window.glacierCountdownFrames,
     }))
+    // In the isolated renderer the graphs outlive a worker that the page gave up. In the game they do not.
+    assert.deepEqual(probe.ended, [], 'the page gave its race worker up')
     if (SLOW_RACE_WORKER && THROTTLE === 6) {
       // Freeze all measurements before asking the worker to inspect its
       // stores. A read can queue behind a trial, so keep drawing until

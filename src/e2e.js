@@ -64,7 +64,9 @@ function poseHashes(world) {
 // game: what main.js lends the hooks. run() is the current run once its world has loaded, else
 // null; world() is the world;
 // step(dt, keys, steer) steps the race one slice as the frame loop would; live() gives the
-// keys and steer the page holds now; pilot() gives the player's policy drive, or null.
+// keys and steer the page holds now; pilot() gives the player's policy drive, or null; minds() is the
+// field of open rider minds, or null; waited() is what the start spent on Relate, in ms;
+// fetched() is whether the page has downloaded what a heat needs of it.
 export function installE2E(game) {
   const counts = (events) => events.reduce((n, e) => ((n[e.kind] = (n[e.kind] ?? 0) + 1), n), {})
   const state = () => {
@@ -98,6 +100,11 @@ export function installE2E(game) {
         : null,
       course: race.course.id,
       rivals: run.rivals.length,
+      minds: game.minds()?.size ?? 0,
+      waited: game.waited(),
+      // The turns those minds took, and the decisions of theirs that riders acted on.
+      turns: game.minds()?.stats.turns ?? 0,
+      intents: heat?.intents?.length ?? 0,
       seed: heat?.seed ?? null,
       settled: run.settled,
       events: heat ? counts(heat.events) : {},
@@ -106,18 +113,22 @@ export function installE2E(game) {
   }
   window.__rush = {
     state,
+    // Whether the page has downloaded all that a heat needs of Relate.
+    fetched: () => game.fetched(),
     // Steps `seconds` of race time, or until the player finishes. With pilot the policy drives
     // the player; without it the keys and touch the page holds do. Once the player has finished,
-    // the rest of the field is run out at once, as the results panel would over many frames;
-    // with settle false it is left to the finish flow.
-    advance(seconds, { pilot = false, settle = true } = {}) {
+    // the rest of the field is run out at once, as the results panel would over many frames, and
+    // waits for the answers of the riders' minds as they do; with settle false it is left to the
+    // finish flow.
+    async advance(seconds, { pilot = false, settle = true } = {}) {
       const run = game.run()
       if (!run?.race) throw new Error('no race to advance')
       const drive = pilot ? game.pilot() : null
       if (pilot && !drive) throw new Error('no pilot: the pilot needs a heat')
       const input = drive ? pilotInput(drive, run.heat) : game.live
       for (let t = 0; t < seconds && run.race.phase !== 'done'; t += SUBSTEP) game.step(SUBSTEP, ...input())
-      if (settle && run.race.phase === 'done') run.finish()
+      while (settle && run.race.phase === 'done' && !run.finish())
+        await new Promise((resolve) => setTimeout(resolve, 4))
       return state()
     },
     poseHashes: () => poseHashes(game.world()),

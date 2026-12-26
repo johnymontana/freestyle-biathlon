@@ -4,8 +4,10 @@ import { execute, now as performanceNow, withDb } from './execute.js'
 
 const boot = __RELATE__ ? () => import('./boot.js') : null
 
-// Opt in with ?relate=1 until the adoption gate.
-export const enabled = __RELATE__ && new URLSearchParams(location.search).get('relate') === '1'
+// On in every web build (ADR 0062) unless the address says ?relate=0 or the browser asks to save
+// data. ?relate=1 turns it on there too.
+const asked = __RELATE__ ? new URLSearchParams(location.search).get('relate') : '0'
+export const enabled = asked === '1' || (asked !== '0' && !navigator.connection?.saveData)
 
 // Statements on race handles end after this many ms. Loading work clears it.
 const raceTimeoutMs = 8

@@ -2,8 +2,14 @@
 // scheduler's frame budget counts. The worker's own time, elapsed(), delays a turn's
 // replies, so the decision deadline still includes every round trip.
 const RESPONSE_MS = 30000
+// A timer this late says that the page was held, as drawing a course does for seconds, and for more
+// than RESPONSE_MS on a slow device. The replies of that time may still wait behind the timer.
+const HELD_MS = 1000
 
-export async function connectRace(worker, observe) {
+// The engine in `worker`, at once: what is asked of it before it has started waits there in order, so
+// it can work while the page is busy. `started` resolves to whether it did start. If it did not,
+// every request resolves to null.
+export function raceClient(worker, observe) {
   const pending = new Map()
   const listeners = new Set()
   let id = 0
@@ -13,18 +19,24 @@ export async function connectRace(worker, observe) {
   let last = 0
   let memory = null
   let watchdog
+  // When the oldest request became the oldest: the worker takes them in turn.
+  let turn = 0
 
   // Avoid installing and cancelling a browser timer for every statement.
   // Map iteration keeps send order, even if two graphs reply out of order.
-  // A new request cannot extend another request's deadline.
+  // A new request cannot extend another request's deadline. One that waits behind others has its
+  // whole time from when they are done, since a slow worker may need seconds for each.
   function watch(delay) {
+    const due = performance.now() + delay
     watchdog = setTimeout(() => {
       watchdog = undefined
       const oldest = pending.values().next().value
       if (!oldest) return
-      const remaining = oldest.deadline - performance.now()
-      if (remaining <= 0) stop()
-      else watch(Math.ceil(remaining))
+      const now = performance.now()
+      const remaining = Math.max(oldest.sent, turn) + RESPONSE_MS - now
+      if (remaining > 0) watch(Math.ceil(remaining))
+      else if (now - due >= HELD_MS) watch(HELD_MS)
+      else stop()
     }, delay)
     watchdog.unref?.()
   }
@@ -50,6 +62,7 @@ export async function connectRace(worker, observe) {
     if (failed) return stop()
     const item = pending.get(id)
     if (!item) return
+    if (item === pending.values().next().value) turn = before
     pending.delete(id)
     total += took
     if (event.data.memory != null) memory = event.data.memory
@@ -67,7 +80,7 @@ export async function connectRace(worker, observe) {
       const before = performance.now()
       if (watchdog === undefined) watch(RESPONSE_MS)
       const name = observe && (message.statement ?? message.steps?.[0]?.[0] ?? message.op)
-      pending.set(++id, { resolve, reject, samples, deadline: before + RESPONSE_MS, name })
+      pending.set(++id, { resolve, reject, samples, sent: before, name })
       try {
         message.id = id
         worker.postMessage(message)
@@ -83,8 +96,9 @@ export async function connectRace(worker, observe) {
   const call = (handle, statement, params, samples, tx) =>
     ask({ op: 'call', handle, statement: statement.name, params, tx }, samples)
 
-  if (!(await ask({ op: 'ready' }).catch(stop))) return null
+  const started = ask({ op: 'ready' }).catch(stop).then(Boolean)
   return {
+    started,
     get failed() {
       return failed
     },
@@ -132,8 +146,14 @@ export async function connectRace(worker, observe) {
   }
 }
 
+// The same engine once it has started, or null.
+export async function connectRace(worker, observe) {
+  const engine = raceClient(worker, observe)
+  return (await engine.started) ? engine : null
+}
+
 export function raceEngine() {
-  return connectRace(
+  return raceClient(
     new Worker(new URL('./race-worker.js', import.meta.url), { type: 'module' }),
     globalThis.glacierRaceProbe?.sample,
   )

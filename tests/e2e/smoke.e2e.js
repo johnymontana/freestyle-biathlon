@@ -269,13 +269,34 @@ const drawn = (page, n = 3) =>
     n,
   )
 
-// Starts the heat by click or tap and waits for the race to exist.
-async function startField(page, { tap = false } = {}) {
+// Starts the heat by click or tap and waits for the race to exist. With `minds` it first lets the title
+// fetch Relate, as it has for a player who takes a moment, and then waits until every rival has its mind:
+// a heat waits for neither. With `card` it goes by the rider select and the line-up card, and the minds
+// open behind that.
+async function startField(page, { tap = false, minds = false, card = false } = {}) {
+  const minded = () =>
+    page.waitForFunction(
+      () => {
+        const { minds, rivals } = window.__rush.state()
+        return minds === rivals
+      },
+      null,
+      { polling: 50, timeout: WAIT },
+    )
+  if (minds) await page.waitForFunction(() => window.__rush?.fetched(), null, { polling: 200, timeout: WAIT })
   const start = page.locator('#start')
   if (tap) await start.tap()
   else await start.click()
+  if (card) {
+    await page.locator('#panel > .primary').click()
+    await page.locator('#panel .lineupCard').waitFor({ timeout: WAIT })
+    await minded()
+    await page.locator('#panel > .primary').click()
+    await page.locator('#overlay').waitFor({ state: 'hidden', timeout: WAIT })
+  }
   await page.locator('#hud').waitFor({ state: 'visible', timeout: WAIT })
   await page.waitForFunction(() => window.__rush?.state()?.phase === 'count', null, { timeout: WAIT })
+  if (minds) await minded()
 }
 
 // Runs the countdown, then `hold` holds tuck from the gun for three seconds of race time.
@@ -334,17 +355,41 @@ async function standings(page, s) {
   )
   const table = page.locator('#standings tbody tr')
   await table.nth(RIVALS).waitFor({ timeout: WAIT })
+  // The field came home between two frames: the panel shows it as final from the next one on.
+  await page.waitForFunction(
+    () => !document.getElementById('standings').textContent.includes('Racing'),
+    null,
+    { timeout: WAIT },
+  )
   assert.equal(await table.count(), RIVALS + 1)
   const shown = await table.allTextContents()
   rows.forEach((r, i) => assert.ok(shown[i].includes(r.name), `row ${i + 1} is ${r.name}: ${shown[i]}`))
   return rows.map((r) => [r.place, r.id, r.time.toFixed(3), r.score])
 }
 
-// Each course's standings from every build and Relate setting: the same seed must give the same.
+// Each course's standings by seed. Without minds the same seed gives the same heat from every build and
+// input, to the last digit, and so does a heat with minds in which no decision (an intent) has taken effect.
+// Decisions change it. Their answers come in real time, so in play two live heats of a seed can differ.
+// Here an answer can only arrive between two slices of advance(), and the heat came out the same in seven
+// runs, three of them on a busy machine, though the number of turns varied. So it runs twice and must repeat,
+// once without the line-up card and once with the minds there while it is up.
 const results = new Map()
-function same(course, label, order) {
-  if (!results.has(course)) results.set(course, { label, order })
-  const first = results.get(course)
+function same(course, label, s, order, minds) {
+  assert.equal(s.minds, minds, `${label}: rivals with a mind`)
+  assert.equal(s.turns > 0, minds > 0, `${label}: ${s.turns} turns of minds`)
+  const times = order.map(([, , time]) => Number(time))
+  assert.deepEqual(
+    times,
+    times.toSorted((a, b) => a - b),
+    `${label}: places by time`,
+  )
+  if (s.intents) {
+    assert.ok(minds, `${label}: ${s.intents} decisions without a mind`)
+    console.log(`${course}, ${label}: ${s.intents} decisions in ${s.turns} turns`)
+  }
+  const heat = course + (s.intents ? ', with decisions' : '')
+  if (!results.has(heat)) results.set(heat, { label, order })
+  const first = results.get(heat)
   assert.deepEqual(order, first.order, `${label} gives the standings ${first.label} gave`)
 }
 
@@ -379,18 +424,21 @@ for (const [course, query] of [
   ['Logan Pass', 'logan-pass'],
   ['Rising Wolf', 'rising-wolf'],
 ]) {
-  for (const [label, url, options] of [
-    ['web build', origin + field(query), {}],
-    ['web build with Relate', origin + field(query, '&relate=1'), {}],
-    ['offline file', offline + field(query), { blockNetwork: true }],
+  for (const [label, url, options, minds] of [
+    ['web build without Relate', origin + field(query, '&relate=0'), {}, 0],
+    ['offline file', offline + field(query), { blockNetwork: true }, 0],
+    ['web build', origin + field(query), {}, RIVALS],
+    ...(course === 'Rising Wolf'
+      ? [['web build, by the line-up card', origin + field(query, '&prerace'), { card: true }, RIVALS]]
+      : []),
   ]) {
     test(`${course}, ${label}: a seeded heat of ${RIVALS} rivals races to the finish`, async () => {
       const { page, errors, close } = await open(url, options)
       try {
-        await startField(page)
+        await startField(page, { minds: minds > 0, card: options.card })
         await scriptedStart(page, (on) => (on ? page.keyboard.down('ArrowUp') : page.keyboard.up('ArrowUp')))
         const s = await pilotToFinish(page)
-        same(course, label, await standings(page, s))
+        same(course, label, s, await standings(page, s), minds)
         await snap(page, `${query}-${label.replaceAll(' ', '-')}`)
         if (course === 'Logan Pass' && label === 'web build') await replayPoses(page)
         assert.deepEqual(errors, [])
@@ -404,22 +452,24 @@ for (const [course, query] of [
   }
 }
 
-// Relate loads only with ?relate=1. Without it no run may fetch a file under assets/relate/, where
-// vite.config.js puts every lazy Relate chunk, course pack and the WebAssembly. Each page is
+// With ?relate=0 nothing of Relate loads (ADR 0062): no run may fetch a file under assets/relate/,
+// where vite.config.js puts every lazy Relate chunk, course pack and the WebAssembly. Each page is
 // followed to its countdown, past the loading screen that opens the course's world, then into the
-// race. The page with the flag shows that the check can see those files.
+// race. The page without the flag shows that the check can see those files.
 const RELATE_FILES = [/\/pack-[\w-]+\.js$/, /\/rising-wolf\.rl-[\w-]+\.gz$/, /\.wasm$/]
 for (const [name, query, wanted] of [
-  ['a run alone', '?run=1&e2e', []],
-  ['a heat on Logan Pass', '?run=1&rivals=3&e2e', []],
-  ['a heat on Rising Wolf', '?run=13&rivals=3&e2e', []],
-  ['a Pursuit', '?run=1&format=pursuit&e2e', []],
-  ['a heat with ?relate=1', '?run=13&rivals=3&relate=1&e2e', RELATE_FILES],
+  ['a run alone with ?relate=0', '?run=1&relate=0&e2e', []],
+  ['a heat on Logan Pass with ?relate=0', '?run=1&rivals=3&relate=0&e2e', []],
+  ['a heat on Rising Wolf with ?relate=0', '?run=13&rivals=3&relate=0&e2e', []],
+  ['a Pursuit with ?relate=0', '?run=1&format=pursuit&relate=0&e2e', []],
+  ['a heat by default', '?run=13&rivals=3&e2e', RELATE_FILES],
 ])
   test(`${name} requests ${wanted.length ? 'its Relate files' : 'no Relate file'}`, async () => {
     const { page, errors, requests, close } = await open(origin + query)
     try {
-      await startField(page)
+      // A heat that starts before the title has fetched the engine goes without it and asks for no
+      // course pack (tests/e2e/relate.e2e.js).
+      await startField(page, { minds: wanted.length > 0 })
       let s
       for (let i = 0; i < 20 && (s = await advance(page, 0.5)).phase === 'count'; i++);
       assert.equal(s.phase, 'ski', 'the countdown ends')
@@ -498,32 +548,36 @@ test('the pre-race flow by touch: ride as a cast rider, who leaves the field', a
   }
 })
 
-test(`Logan Pass on a 375 by 812 phone: tap to start, tuck by touch, race to the finish`, async () => {
-  const { page, errors, close } = await open(origin + field('logan-pass'), { phone: true })
-  try {
-    await startField(page, { tap: true })
-    const cdp = await page.context().newCDPSession(page)
-    const pad = await page.locator('#carve').boundingBox()
-    const x = pad.x + pad.width / 2
-    const y = pad.y + pad.height / 2
-    const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
-    await scriptedStart(page, async (on) => {
-      if (!on) return touch('touchEnd', [])
-      await touch('touchStart', [{ x, y }])
-      await touch('touchMove', [{ x, y: y - pad.height }])
-    })
-    const s = await pilotToFinish(page)
-    // Touch holds the same tuck for the same race time as the keyboard did.
-    same('Logan Pass', 'the phone', await standings(page, s))
-    await snap(page, 'logan-pass-phone')
-    assert.deepEqual(errors, [])
-  } catch (error) {
-    await snap(page, 'failed-logan-pass-phone').catch(() => {})
-    throw error
-  } finally {
-    await close()
-  }
-})
+for (const [label, extra, minds] of [
+  [' without Relate', '&relate=0', 0],
+  ['', '', RIVALS],
+])
+  test(`Logan Pass on a 375 by 812 phone${label}: tap to start, tuck by touch, race to the finish`, async () => {
+    const { page, errors, close } = await open(origin + field('logan-pass', extra), { phone: true })
+    try {
+      await startField(page, { tap: true, minds: minds > 0 })
+      const cdp = await page.context().newCDPSession(page)
+      const pad = await page.locator('#carve').boundingBox()
+      const x = pad.x + pad.width / 2
+      const y = pad.y + pad.height / 2
+      const touch = (type, points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+      await scriptedStart(page, async (on) => {
+        if (!on) return touch('touchEnd', [])
+        await touch('touchStart', [{ x, y }])
+        await touch('touchMove', [{ x, y: y - pad.height }])
+      })
+      const s = await pilotToFinish(page)
+      // Touch holds the same tuck for the same race time as the keyboard did.
+      same('Logan Pass', 'the phone' + label, s, await standings(page, s), minds)
+      await snap(page, 'logan-pass-phone' + label.replaceAll(' ', '-'))
+      assert.deepEqual(errors, [])
+    } catch (error) {
+      await snap(page, 'failed-logan-pass-phone' + label.replaceAll(' ', '-')).catch(() => {})
+      throw error
+    } finally {
+      await close()
+    }
+  })
 
 // The graded range's panel (#319): by default (ADR 0050) Bowman Lake (grade 6) shows the wind
 // arrow and the sight's clicks; Logan Pass under ?range=1, the old range, keeps the old panel, with

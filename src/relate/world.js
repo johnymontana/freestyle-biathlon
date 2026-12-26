@@ -1,7 +1,7 @@
 // The world graph for the course being skied (#44): opened on the loading screen, the last
 // course's freed. The pack module loads on the first open, through `loadPack`: the caller's
-// import of src/relate/pack.js, which main.js compiles out of the offline file. Without ?relate=1
-// an open loads nothing.
+// import of src/relate/pack.js, which main.js compiles out of the offline file. With Relate off
+// (./engine.js) an open loads nothing.
 import { enabled, loadRelate } from './engine.js'
 
 async function release(world) {

@@ -248,6 +248,12 @@ export class Profile {
     const runs = (tour) => (isObject(tour?.completed) ? Object.keys(tour.completed).length : 0)
     if (isObject(saved.tour) && (!current.tour || runs(saved.tour) >= runs(current.tour)))
       write(TOUR, JSON.stringify(saved.tour))
+    // Which career stores held a heat is about the browser the file came from, and versions before
+    // glacier.career.v1 (src/relate/career-slot.js) kept it here. This browser's own word stays.
+    for (const flag of ['history-durable', 'history-memory']) {
+      delete data.onboarding[flag]
+      if (this.data.onboarding[flag]) data.onboarding[flag] = true
+    }
     this.data = data
     if (this.storage) {
       this.memoryOnly = false

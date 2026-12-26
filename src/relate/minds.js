@@ -11,8 +11,8 @@
 // happens in the game when frames are slow or the field is run on after the player finishes; the
 // log keeps that tick, so a replay matches. Each intent taking effect is logged on heat.intents with its tick, for the replay tape (#201) and the
 // comparison harness (#63). If the engine fails, every rider falls back to policy v2 in the heat.
-import { createMind, readTurn, freeMind } from './mind.js'
-import { courseLattice, stationAt } from './lattice.js'
+import { createMind, readTurn, freeMind, seedSteps } from './mind.js'
+import { sharedLattice, stationAt } from './lattice.js'
 import { forkLane, forkStation, laneAt, sense, missingSnow } from './senses.js'
 import { HORIZON, carrying, holdsFor, intentFrom, treeSight } from './think.js'
 import { shove } from '../race.js'
@@ -31,6 +31,7 @@ import { execute, intent, laneOf, live, onlyHolds } from '../rivals/intent.js'
 import { VIEW, perceive as perceiveRace } from '../rivals/perceive.js'
 import { mindSeed } from './seed.js'
 import { startGate } from './gossip.js'
+import { cast } from '../rivals/personas.js'
 import { turnAhead } from './statements/holds.js'
 import { turn as turnRead } from './statements/mind.js'
 
@@ -261,6 +262,27 @@ export function tapedMinds(heat, intents, brains = brainsOf(heat)) {
   return field
 }
 
+// Opens and frees a few minds that nobody races with. A browser compiles the engine a second time, for
+// speed, while it is first used: after this a field opens in about half the time. The worker gets one
+// statement at a time, and none once `idle()` is false: the player has gone on, and what the worker does
+// then slows the page.
+export async function practise(engine, course, lines, idle = () => true) {
+  const lattice = sharedLattice(course)
+  const feelings = circuitFeelings(null)
+  for (const persona of cast.slice(0, 3)) {
+    if (!idle()) return
+    const social = feelings.seed(persona, [])
+    const { map, history } = MIND
+    const options = { lattice, map, reprices: false, history, lines, rivals: social.rivals, social, seed: 1 }
+    const handle = await engine.create()
+    if (!handle) return
+    for (const step of seedSteps(persona, options)) {
+      if (!idle() || !(await engine.writeSteps(handle, [step]))) break
+    }
+    await engine.free(handle)
+  }
+}
+
 // Opens a mind per minded rider, those in `brains`. `lattice` defaults to the course's; `lines` are its baked lines;
 // `world` is a function returning the open world relate ({ handle }) or null; `rate` the turns a
 // second (rateFor in ./scheduler.js). callMs paces a turn's engine calls over frames when the engine
@@ -276,7 +298,7 @@ export async function openMinds(
   heat,
   {
     lines,
-    lattice = courseLattice(heat.course),
+    lattice = sharedLattice(heat.course),
     world = () => null,
     rate = 5,
     map = MIND.map,
@@ -320,6 +342,8 @@ export async function openMinds(
     callMs = Infinity,
     brains = brainsOf(heat),
     clock = meter(engine),
+    // Aborted when the heat goes on without its minds: none opens after that.
+    signal = null,
   } = {},
 ) {
   const riders = heat.riders.filter((r) => brains.has(r.id))
@@ -332,28 +356,36 @@ export async function openMinds(
   if (!engine || !riders.length) return null
   const seeds = riders.map((r, i) => mindSeed(heat.seed ^ switches[i].luck, r.id))
   const feelings = circuitFeelings(event)
-  // One mind at a time, so seeding never stalls a frame for all seven at once.
+  const create = (rider, i) => {
+    const persona = { ...rider.persona, id: rider.id, name: rider.name }
+    const social = feelings.seed(
+      persona,
+      heat.riders.filter((o) => o !== rider),
+    )
+    return createMind(engine, persona, {
+      lattice,
+      map: switches[i].map,
+      // Without routes or a refusal nothing reads the prices on the map.
+      reprices: switches[i].routes || veto,
+      history,
+      lines,
+      rivals: social.rivals,
+      social,
+      seed: seeds[i],
+    })
+  }
+  // The race worker is asked for all of them before anything is awaited, and seeds them while the page
+  // draws the course. On the page they open one at a time, so that seeding never stalls a frame for
+  // all seven at once.
+  const opening = engine.seed ? riders.map(create) : []
   const minds = []
-  const abandon = () => Promise.allSettled(minds.map((m) => freeMind(engine, m))).then(() => null)
+  const abandon = () =>
+    Promise.allSettled(opening.map(async (mind) => freeMind(engine, await mind))).then(() => null)
   try {
+    await Promise.allSettled(opening)
     for (const [i, rider] of riders.entries()) {
-      const persona = { ...rider.persona, id: rider.id, name: rider.name }
-      const social = feelings.seed(
-        persona,
-        heat.riders.filter((o) => o !== rider),
-      )
-      const mind = await createMind(engine, persona, {
-        lattice,
-        map: switches[i].map,
-        // Without routes or a refusal nothing reads the prices on the map.
-        reprices: switches[i].routes || veto,
-        history,
-        lines,
-        rivals: social.rivals,
-        social,
-        seed: seeds[i],
-      })
-      if (!mind) return abandon()
+      const mind = await (opening[i] ??= create(rider, i))
+      if (!mind || signal?.aborted) return abandon()
       minds.push(mind)
     }
   } catch (error) {
@@ -397,15 +429,21 @@ export async function openMinds(
   let crashSeq = 0
   let failed = false
   let closed = false
-  // Failure or the last draw stops new work and wakes pending transactions.
+  // Failure or the end of the heat stops new work and wakes pending transactions.
   // Drop each rider's intent on its next tick so the replay sees the same cut.
   let stopped = false
+  // Once the player has finished, the rest of the field is raced home by race time and not by draws.
+  let home = false
   let waiting = null
-  function stopTurns() {
-    stopped = true
+  // Lets on every turn that waits for a later draw.
+  function wake() {
     waiting?.()
     waiting = null
     for (const state of states) state.resume?.()
+  }
+  function stopTurns() {
+    stopped = true
+    wake()
   }
   const unsubscribe = engine.onFailure(() => {
     failed = true
@@ -464,8 +502,21 @@ export async function openMinds(
     pacing && error.message?.startsWith(statement.name + ': query timed out after ')
   // A call may run now, or returns a promise of the next frame. Null when it may run.
   function pace() {
-    if (!pacing || engine.record || clock.work() - callMark < callMs) return null
+    if (home || !pacing || engine.record || clock.work() - callMark < callMs) return null
     return new Promise((resolve) => (waiting = resolve))
+  }
+  // When the engine last answered, or was asked with nothing else to answer, on the real clock. No turn
+  // reads it: it tells the way home of an engine that has stopped, whoever waits for the answer.
+  let asked = 0
+  let heard = performance.now()
+  async function ask(answer) {
+    if (!asked++) heard = performance.now()
+    try {
+      return await answer()
+    } finally {
+      asked--
+      heard = performance.now()
+    }
   }
   // The engine as a turn reaches it: each call waits for its frame.
   const paced = Object.create(engine, {
@@ -485,7 +536,7 @@ export async function openMinds(
         for (let attempt = 0; !stopped; attempt++) {
           if (attempt) stats.retries++
           try {
-            const rows = await engine.call(handle, statement, params, samples)
+            const rows = await ask(() => engine.call(handle, statement, params, samples))
             if (rows !== null) stats.recorded[statement.name] = (stats.recorded[statement.name] ?? 0) + 1
             return rows
           } catch (error) {
@@ -497,9 +548,10 @@ export async function openMinds(
               // count towards elapsed time. Never run two synchronous
               // reads on the page or advance the writes to do this.
               if (
-                (statement !== turnRead && statement !== turnAhead) ||
-                !running ||
-                (!stats.worker && sent === draw)
+                !home &&
+                ((statement !== turnRead && statement !== turnAhead) ||
+                  !running ||
+                  (!stats.worker && sent === draw))
               )
                 await new Promise((resolve) => (waiting = resolve))
             } else {
@@ -511,6 +563,8 @@ export async function openMinds(
                 stats.exhaustedWrites++
                 throw error
               }
+              // No draw or slot to yield to on the way home.
+              if (home) continue
               stats.deferrals++
               stats.waitingWrites++
               const at = clock.work()
@@ -534,7 +588,8 @@ export async function openMinds(
     transaction: {
       value: async (handle, fn, options) => {
         if (stopped) return null
-        if (pacing && !engine.record && clock.work() - callMark >= (budgetMs ?? FRAME_BUDGET_MS)) return null
+        if (!home && pacing && !engine.record && clock.work() - callMark >= (budgetMs ?? FRAME_BUDGET_MS))
+          return null
         const wait = pace()
         if (wait) await wait
         if (stopped) return null
@@ -675,7 +730,7 @@ export async function openMinds(
       if (engine.record) {
         const samples = (stats.calls['mind.record'] ??= [])
         const message = { mind: mindView(mind), records: batch.map((e) => e.record) }
-        const done = await engine.record(mind.handle, message, samples)
+        const done = await ask(() => engine.record(mind.handle, message, samples))
         if (!done) return failRecord(pending, 'stopped')
         if (done.revisionSeq) mind.revisionSeq = done.revisionSeq
         mind.social?.fresh?.push(...done.fresh)
@@ -809,7 +864,7 @@ export async function openMinds(
     )
     const it = carrying(intentFrom(decision, persona, at, trees, { hazards }), holds, at.clock)
     pending.result = it
-    pending.done = true
+    pending.settle()
     // The snow ahead changes little within a station or two, so a rider looks again only once it
     // has moved SENSE_EVERY stations or changed lane.
     // On a fork the snow cells are indexed by the rider's offset from
@@ -871,6 +926,8 @@ export async function openMinds(
     const before = clock.work()
     state.suspendedMs = 0
     const pending = { due: heat.ticks + LAG, done: false, result: undefined }
+    // Its decision is in, or will never be.
+    pending.decided = new Promise((resolve) => (pending.settle = () => ((pending.done = true), resolve())))
     state.recording = turn(state, pending)
       .catch((error) => {
         pending.error = error
@@ -882,7 +939,7 @@ export async function openMinds(
           stats.errors++
           if (stats.errors === 1 && !closed) console.warn('A rider mind missed part of a turn', pending.error)
         }
-        pending.done = true
+        pending.settle()
         state.recording = null
         if (closed) dropBacklog(state)
         stats.finished++
@@ -914,14 +971,39 @@ export async function openMinds(
 
   const field = {
     stats,
+    // How many riders have a mind.
+    size: states.length,
     // What steers this field, by the names of MIND.
     steers: Object.freeze({ ...usual, hazards, veto, trunks, entry, history }),
     // A debug view that shows what the riders last saw attaches with true. From its next turn on
     // each rider also records the traffic in view and every event it witnessed.
     watch: (on = true) => (watched = on),
-    // Rivals can still race after the player finishes. Keep the graphs
-    // open for the results snapshot, with no more frames to pace calls.
+    // The heat is over. Keep the graphs open for the results snapshot.
     stopTurns,
+    // The player has finished and the caller (finisher in ../rivals/field.js) races the others home
+    // as fast as it likes: it calls frame() at 60 a second of race time and waits for what frame() and
+    // owes() give. From here on nothing depends on the time a turn or a draw takes.
+    home() {
+      if (home) return
+      home = true
+      wake()
+    },
+    // What the heat must wait for before it takes tick `tick`: the decisions due on it. Without a tick,
+    // every turn in flight, records and all. Null for nothing, and once the turns have stopped, so that
+    // an engine that never answers holds up nobody.
+    owes(tick) {
+      if (stopped) return null
+      if (tick === undefined) return field.busy ? field.settle() : null
+      const late = states.filter(({ pending: p }) => p && !p.done && p.due <= tick)
+      return late.length ? Promise.all(late.map((s) => s.pending.decided)) : null
+    },
+    // Since when the engine has owed the answer it is at, if it owes one (performance.now()).
+    get heard() {
+      return heard
+    },
+    get closed() {
+      return closed
+    },
     get failed() {
       return failed
     },
@@ -930,6 +1012,9 @@ export async function openMinds(
     },
     // Once a frame. A frame is skipped when Relate has spent the
     // budget since the last one: the last turn, the world and anything else on the engine.
+    // On the way home a rider whose turn has come may still be writing down its last. That it would be
+    // passed over must not depend on how fast the engine is: the frame then starts no turn and returns
+    // the promise to wait for before it is called again.
     frame({ paused = false, replay = false } = {}) {
       const now = clock.frame()
       const spent = now - mark
@@ -946,18 +1031,23 @@ export async function openMinds(
         waiting = null
         return go()
       }
-      if (pacing && states.some((s) => s.recording && !s.resume)) return
+      if (!home && pacing && states.some((s) => s.recording && !s.resume)) return
       const counting = heat.riders.find((r) => r.race.phase === 'count')
+      let writing = null
       const i = plan.pick({
         clock: heat.clock,
-        spent,
-        busy: (k) => pacing && !states[k].resume && engine.hasPending?.(),
+        spent: home ? 0 : spent,
+        busy: (k) => !home && pacing && !states[k].resume && engine.hasPending?.(),
         count: counting ? counting.race.count : null,
-        due: (k) =>
-          !!states[k].resume ||
-          (states[k].rider.race.phase === 'ski' && !states[k].pending && !states[k].recording),
+        due(k) {
+          const { resume, rider, pending, recording } = states[k]
+          if (resume) return true
+          if (writing || rider.race.phase !== 'ski' || pending) return false
+          if (recording && home) writing = recording
+          return !recording
+        },
       })
-      if (i === null) return
+      if (i === null) return writing
       const state = states[i]
       if (state.resume) state.resume()
       else start(state)

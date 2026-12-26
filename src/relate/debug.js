@@ -1,4 +1,4 @@
-// Developer tools, imported only for ?relate=1 and one of the explicit debug flags.
+// Developer tools, imported only for one of the explicit debug flags, ?minds=debug and ?graphs=debug.
 // Keep their handles scoped to a single heat. No free text reaches a race store.
 import { stationAt } from './lattice.js'
 import { meter } from './scheduler.js'

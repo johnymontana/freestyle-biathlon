@@ -1,4 +1,4 @@
-// The heat event graph of one heat in the game (#64, #65, #66), loaded lazily with ?relate=1 so
+// The heat event graph of one heat in the game (#64, #65, #66), loaded lazily so
 // neither the graph nor its statements reach the offline file. It opens with the heat, takes new
 // events once a frame, answers the storyteller's reads, and at the results reads the result rows
 // once and frees the graph.

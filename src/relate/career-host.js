@@ -121,9 +121,16 @@ const refuse = (message) => {
 }
 
 // start() resolves to { RelateDb, isWasmTrap }, the engine; locks is navigator.locks;
-// openDurable(engine) opens opfs://career; idb is { load(), save(dump) } or null. `steps` are the
-// migrations, which tests replace.
-export function careerHost({ start, locks, openDurable, idb, steps = migrations }) {
+// openDurable(engine) opens opfs://career and dropDurable() removes its files; idb is { load(),
+// save(dump), clear() } or null. `steps` are the migrations, which tests replace.
+export function careerHost({
+  start,
+  locks,
+  openDurable,
+  dropDurable = async () => {},
+  idb,
+  steps = migrations,
+}) {
   let engine = null
   let db = null
   let opened = null
@@ -338,6 +345,29 @@ export function careerHost({ start, locks, openDurable, idb, steps = migrations 
       await save()
       return { ...guard(() => execute(db, readCounts).rows[0]), saved }
     },
+    // Deletes the whole career (ADR 0062). The store starts again empty at this code's schema, and
+    // the copies another visit may have left go too: the dump in IndexedDB and, when this visit
+    // could not open it, the durable store. `left` says that one of those would not go.
+    async clear() {
+      if (!db) refuse('No career is open')
+      if (tx) refuse('The career is busy')
+      // A reset empties the files, where deleted rows would stay in the store's log.
+      readOnly = guard(() => (db.reset(), migrate(db, steps)))
+      let left = false
+      const drop = async (copy) => {
+        try {
+          await copy()
+          return true
+        } catch (error) {
+          console.warn('Career copy not deleted', error)
+          left = true
+          return false
+        }
+      }
+      if (idb && (await drop(idb.clear))) saved = true
+      if (status === 'memory') await drop(dropDurable)
+      return { left, readOnly, saved }
+    },
     stats: () => ({ ...stats, status, readOnly, saved }),
     close() {
       if (tx && db) rollback(db)
@@ -351,8 +381,8 @@ export function careerHost({ start, locks, openDurable, idb, steps = migrations 
 }
 
 // Answers the page's messages on `port`: { id, op: 'open' | 'begin' | 'commit' | 'rollback' |
-// 'stats' | 'export', tx }, { id, op: 'import', text } or { id, name, params, tx }. Replies { id, rows }, { id, result } or
-// { id, error, dead }.
+// 'stats' | 'export' | 'clear', tx }, { id, op: 'import', text } or { id, name, params, tx }. Replies
+// { id, rows }, { id, result } or { id, error, dead }.
 export function serve(host, port) {
   // One message at a time, so a commit's IndexedDB save finishes before the next call.
   let queue = Promise.resolve()
@@ -364,6 +394,7 @@ export function serve(host, port) {
     stats: () => host.stats(),
     export: () => host.exportFile(),
     import: (_, text) => host.importFile(text),
+    clear: () => host.clear(),
   }
   const answer = async ({ id, op, name, params, tx, text }) => {
     try {
