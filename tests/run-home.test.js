@@ -135,6 +135,35 @@ test('an answer slower than a second ends the minds, whether the heat is watched
     assert.deepEqual((await slowAnswer(ANSWER_MS - 200, watched))[1], await expected())
 })
 
+test('a page that was held reads the answers that came meanwhile before it gives the engine up', async () => {
+  const r = await raceToLine(rising, eager)
+  // Answers that are in, but that the page can only read once it has run its timers.
+  let held = false
+  let read = false
+  r.link.read = () => {
+    if (read) return null
+    const until = held ? 0 : performance.now() + ANSWER_MS + 50
+    held = true
+    while (performance.now() < until);
+    return answers().then(() => (read = true))
+  }
+  while (!r.run.finish()) await drawn()
+  assert.ok(held)
+  assert.deepEqual(ended(r), await expected())
+  await r.field.close()
+})
+
+test('the page gets its turns while the field races home on answers that come at once', async () => {
+  const r = await raceToLine(rising, eager)
+  r.run.finish()
+  let turns = 0
+  for (; !r.run.settled; turns++) await drawn()
+  // It works for 8 ms at most, and the way home takes many times that.
+  assert.ok(turns >= 5, turns + ' turns')
+  assert.deepEqual(ended(r), await expected())
+  await r.field.close()
+})
+
 test('the time that Relate takes on the page costs no rider a turn on the way home', async () => {
   const r = await raceToLine(rising, eager)
   const { skipped } = r.field.stats

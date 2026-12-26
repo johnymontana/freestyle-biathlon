@@ -203,6 +203,8 @@ async function races(page) {
 test('a heat gives every rival a mind with nothing about Relate in the address', async () => {
   const from = await site()
   const context = await visitor()
+  await context.addInitScript(raceLine, false)
+  const drawn = (page) => page.evaluate(() => window.__race.drawn.splice(0))
   try {
     const { page, errors } = await visit(context, from.origin + HEAT)
     await fetched(page)
@@ -210,6 +212,9 @@ test('a heat gives every rival a mind with nothing about Relate in the address',
     assert.deepEqual(page.workers(), [])
     await start(page)
     await minded(page)
+    // An engine that has opened no field yet would slow the drawing down.
+    const first = await drawn(page)
+    assert.ok(first.length >= RIVALS && first.every(Boolean), first.join())
     assert.equal((await races(page)).minds, RIVALS)
     assert.deepEqual(errors, [])
     // The page and its worker read what the title fetched, so nothing is sent twice.
@@ -222,6 +227,8 @@ test('a heat gives every rival a mind with nothing about Relate in the address',
     const { waited } = await start(page)
     assert.ok(waited > 0)
     await minded(page)
+    const second = await drawn(page)
+    assert.ok(second.filter((it) => !it).length >= RIVALS, second.join())
     assert.equal((await races(page)).minds, RIVALS)
     assert.deepEqual(errors, [])
     await page.close()
@@ -401,6 +408,8 @@ const raceLine = (held) => {
     open: new Map(),
     created: 0,
     freed: 0,
+    // Whether the course was drawn when each heat's graph was asked for.
+    drawn: [],
     ended: false,
     held,
     release() {
@@ -429,6 +438,7 @@ const raceLine = (held) => {
     }
     postMessage(message, ...rest) {
       if (this.race) ops.set(message.id, message.op)
+      if (this.race && message.op === 'seed') race.drawn.push(!document.getElementById('hud').hidden)
       if (this.race && message.op === 'free' && race.open.delete(JSON.stringify(message.handle))) race.freed++
       super.postMessage(message, ...rest)
     }

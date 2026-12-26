@@ -27,13 +27,14 @@ export async function track(id, { worker = true } = {}) {
   return { course, engine, lines, world: await courseWorld(engine, course) }
 }
 
-// The engine with answers that come `ms()` later in real time (never, for Infinity), and die(),
-// which ends it as a trap does: what is under way and what follows resolves to null.
+// The engine with answers that come `ms()` later in real time (never, for Infinity) and that the page
+// reads once read() has resolved, and die(), which ends it as a trap does: what is under way and what
+// follows resolves to null.
 function remote(engine) {
   const listeners = new Set()
   const waits = new Set()
   let dead = false
-  const self = { ms: () => 0 }
+  const self = { ms: () => 0, read: () => null }
   const answer = (name) =>
     engine[name] &&
     (async (...args) => {
@@ -45,6 +46,7 @@ function remote(engine) {
           waits.add(resolve)
           if (ms < Infinity) setTimeout(resolve, ms)
         })
+      await self.read()
       return dead ? null : result
     })
   return Object.assign(self, {

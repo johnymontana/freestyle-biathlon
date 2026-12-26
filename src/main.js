@@ -2304,14 +2304,14 @@ $('pause').onclick = pause
 $('navmap').onclick = openMap
 // Stores what the player's own run set and returns the best before it.
 function keepRun() {
-  // A test's piloted run (?e2e) reads the best but never sets one.
+  // A test's piloted run (?e2e) reads the best and sets one only with ?best.
   const record = recordKey({
     course: race.course,
     format: eventFormat,
     rules: eventRules,
     assisted: !!race.assisted,
   })
-  const prev = personalBest(record, e2e ? 0 : race.score)
+  const prev = personalBest(record, e2e && !e2e.best ? 0 : race.score)
   // The range records (#326): best clean stages and clean runs per course and rules version, an
   // assisted run apart. A test's piloted run keeps none.
   if (!e2e && race.rangeLog && rangeStats) {
