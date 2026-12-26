@@ -7,11 +7,13 @@ import { spawn } from 'node:child_process'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const port = 4179
 const origin = `http://127.0.0.1:${port}/`
 const offline = new URL('../../Glacier-Rush.html', import.meta.url).href
+const vite = fileURLToPath(new URL('../../node_modules/vite/bin/vite.js', import.meta.url))
 // Software WebGL so the test runs on CI machines with no GPU.
 const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 // The older settings key, which src/controls.js migrates to glacier.controls.v2.
@@ -28,8 +30,8 @@ let server, browser
 
 before(async () => {
   server = spawn(
-    'pnpm',
-    ['exec', 'vite', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
+    process.execPath,
+    [vite, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
     {
       stdio: 'ignore',
     },
