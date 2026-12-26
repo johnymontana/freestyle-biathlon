@@ -906,9 +906,11 @@ test('each way of knowing knows what the last did, never reads the trees, and re
       },
     }
   }
+  // The first seed whose heat shows every way of knowing add something to the one before it.
+  const seed = 1
   const options = { ...learner.mind, trunks }
   const { heat } = await runMindHeat(own, entries(), {
-    seed: 4,
+    seed,
     rules: '2',
     engine,
     world,
@@ -916,7 +918,7 @@ test('each way of knowing knows what the last did, never reads the trees, and re
     lattice,
     ...options,
   })
-  const { heat: plainly } = await mindHeat(learner.mind)
+  const { heat: plainly } = await mindHeat({ ...learner.mind, seed })
   assert.deepEqual(plainly.events, heat.events)
   assert.deepEqual(plainly.intents, heat.intents)
 
@@ -930,16 +932,15 @@ test('each way of knowing knows what the last did, never reads the trees, and re
   for (const teach of TEACH)
     for (const [i, knows] of KNOWS.slice(1).entries()) subset(`${KNOWS[i]} ${teach}`, `${knows} ${teach}`)
   for (const knows of KNOWS) subset(knows + ' falls', knows + ' strikes')
-  // And each adds something in this heat, but for down: here nobody came upon a rider lying at a tree
-  // whose fall it had not seen.
-  const sizes = KNOWS.filter((k) => k !== 'down').map((knows) => strikes(knows + ' strikes').size)
+  // And each adds something in this heat.
+  const sizes = KNOWS.map((knows) => strikes(knows + ' strikes').size)
   assert.ok(
     sizes.every((n, i) => n > (sizes[i - 1] ?? 0)),
     sizes.join(),
   )
   assert.ok(strikes('heard falls').size < strikes('heard strikes').size)
 
-  const again = new Heat(course, entries(), { seed: 4, rules: '2' })
+  const again = new Heat(course, entries(), { seed, rules: '2' })
   tapedMinds(again, JSON.parse(JSON.stringify(heat.intents)))
   while (!again.done) again.update(dt, new Set(), 0)
   assert.ok(kindsOf(heat).has('avoid'))

@@ -12,8 +12,8 @@
       "gems": 0,
       "passes": 2,
       "treeHits": 0,
-      "score": 26280,
-      "time": 104.58333333332868
+      "score": 26275,
+      "time": 104.68333333332868
     },
     "rider-12": {
       "gates": 15,
@@ -25,8 +25,8 @@
       "gems": 1,
       "passes": 2,
       "treeHits": 0,
-      "score": 32719,
-      "time": 101.34999999999553
+      "score": 32686,
+      "time": 102.06666666666216
     },
     "rider-10": {
       "gates": 14,
@@ -45,14 +45,14 @@
       "gates": 14,
       "hits": 4,
       "bulls": 1,
-      "tricks": 16,
+      "tricks": 15,
       "stomps": 6,
       "woods": 1,
       "gems": 0,
       "passes": 3,
       "treeHits": 1,
-      "score": 33371,
-      "time": 99.74999999999562
+      "score": 30952,
+      "time": 101.83333333332884
     },
     "rider-02": {
       "gates": 15,
@@ -77,21 +77,21 @@
       "gems": 0,
       "passes": 1,
       "treeHits": 0,
-      "score": 24078,
-      "time": 102.13333333332882
+      "score": 23993,
+      "time": 104.03333333332871
     },
     "rider-08": {
       "gates": 15,
       "hits": 6,
       "bulls": 0,
-      "tricks": 9,
-      "stomps": 4,
+      "tricks": 5,
+      "stomps": 2,
       "woods": 3,
       "gems": 0,
-      "passes": 1,
+      "passes": 0,
       "treeHits": 0,
-      "score": 26206,
-      "time": 113.73333333332816
+      "score": 20793,
+      "time": 115.13333333332808
     },
     "rider-03": {
       "gates": 11,
@@ -110,16 +110,16 @@
   "events": {
     "go": 8,
     "bump": 76,
-    "boost": 202,
-    "pass": 19,
+    "boost": 206,
+    "pass": 18,
     "miss": 58,
     "score": 111,
-    "jump": 50,
-    "trick": 85,
+    "jump": 48,
+    "trick": 80,
     "overtake": 40,
-    "lock": 38,
+    "lock": 36,
     "land": 42,
-    "shove": 14,
+    "shove": 15,
     "knockdown": 1,
     "fall": 1,
     "fork": 13,
@@ -129,7 +129,7 @@
     "shot": 80,
     "exit": 14,
     "sweep": 2,
-    "rush": 8,
+    "rush": 6,
     "finish": 8
   },
   "passes": [

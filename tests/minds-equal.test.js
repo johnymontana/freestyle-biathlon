@@ -212,9 +212,10 @@ const replay = (job, intents) => {
 // (c323f62): the digest of that commit's default heat. A change that is meant to alter how the race, the
 // snow or the old parts of the mind play out moves these as it moves the golden heats. Take them again from
 // the failure's message only after making sure that the arm itself did not drift.
+// These are c323f62's own heats on the lines baked for ADR 0061: its code raced with today's src/assets/lines.
 const PRESENT_THEN = [
-  [{ course: 'rising-wolf', rules: '2', seed: 3 }, '1dfe6ade6a7f28b2'],
-  [{ course: 'garden-wall', rules: '3', seed: 1, fps: '30' }, '9377803b8d271383'],
+  [{ course: 'rising-wolf', rules: '2', seed: 3 }, '7cfcc4902a5293f0'],
+  [{ course: 'garden-wall', rules: '3', seed: 1, fps: '30' }, '26428c855a8c94de'],
 ]
 const digest = ({ events, finish, intents }) =>
   createHash('sha256')
