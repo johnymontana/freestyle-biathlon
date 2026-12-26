@@ -96,6 +96,71 @@ test('a missing or cut file leaves the set open, and only the next call tries ag
   assert.equal(await all, true)
 })
 
+// A browser that kept the files of an earlier visit, all but `gone`, and what the page asked of it.
+function returning(gone = []) {
+  const looked = []
+  const read = []
+  const get = async (url, { cache, mode }) => {
+    if (cache !== 'only-if-cached') return (read.push(url), { ok: true, blob: async () => {} })
+    assert.equal(mode, 'same-origin', 'the only mode in which a browser answers this')
+    looked.push(url)
+    if (gone.includes(url)) throw new TypeError('Failed to fetch')
+    return { ok: true, body: { cancel: async () => {} }, blob: () => assert.fail('nothing is read back') }
+  }
+  return { get, looked, read }
+}
+const LIST = ['a.js', 'b.js', 'c.wasm']
+const shelf = (entries = {}) => ({
+  entries,
+  getItem: (key) => entries[key] ?? null,
+  setItem: (key, value) => (entries[key] = value),
+})
+
+test('a second visit only asks whether the files are there, and fetches what is gone', async (t) => {
+  const store = shelf()
+  const first = returning()
+  assert.equal(await relateFiles(LIST, { get: first.get, store }).load(), true)
+  assert.deepEqual([first.looked, first.read], [[], LIST], 'a first visit fetches without asking')
+
+  const onDone = t.mock.fn()
+  const second = returning()
+  const files = relateFiles(LIST, { get: second.get, store, onDone })
+  assert.equal(files.done, false)
+  assert.equal(await files.load(), true)
+  assert.deepEqual([second.looked, second.read], [LIST, []])
+  assert.equal(onDone.mock.callCount(), 1)
+
+  const cleared = returning(['b.js', 'c.wasm'])
+  assert.equal(await relateFiles(LIST, { get: cleared.get, store }).load(), true)
+  assert.deepEqual([cleared.looked, cleared.read], [LIST, ['b.js', 'c.wasm']])
+
+  // Another release has other names, and a browser may refuse storage.
+  const refuse = () => {
+    throw new Error('denied')
+  }
+  for (const [list, kept] of [
+    [['a.js', 'd.wasm'], store],
+    [LIST, { getItem: refuse, setItem: refuse }],
+    [LIST, null],
+  ]) {
+    const other = returning()
+    assert.equal(await relateFiles(list, { get: other.get, store: kept }).load(), true)
+    assert.deepEqual([other.looked, other.read], [[], list])
+  }
+})
+
+test('a scene that starts while a second visit asks for its files lets the start ask again', async () => {
+  const store = shelf()
+  await relateFiles(LIST, { get: returning().get, store }).load()
+  const again = returning()
+  const files = relateFiles(LIST, { get: again.get, store })
+  const title = files.load()
+  files.pause()
+  assert.equal(await files.load(), true)
+  assert.equal(await title, true, 'both see the same files')
+  assert.deepEqual(again.read, [])
+})
+
 test('a page with no list, as on the dev server, has nothing to wait for', () => {
   assert.equal(relateFiles([]).done, true)
 })
@@ -160,6 +225,7 @@ test('the engine is asked before the course loads, and the start then waits only
   assert.equal(await s.after(START_MS / 2), false)
   open()
   assert.equal(await s.after(0), true)
+  assert.equal(s.start.waited, SEND_MS / 2 + START_MS / 2, 'and counts both waits, not the course')
   // The minds are open: the time that passes later closes nothing.
   await s.after(START_MS * 2)
   assert.equal(s.start.signal.aborted, false)
@@ -178,6 +244,7 @@ test('a start goes on without minds that take longer than it may wait in all, an
   assert.equal(s.start.signal.aborted, false)
   assert.equal(await s.after(1), true)
   assert.equal(s.start.signal.aborted, true)
+  assert.equal(s.start.waited, START_MS)
 })
 
 test('files that another visit left in the browser are in time for this heat', async (t) => {

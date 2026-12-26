@@ -8,6 +8,7 @@ export const SEND_MS = 400
 // One start of a heat with rivals. `load(signal)` resolves to the race engine or null. `files`
 // (./files.js) are the downloads it reads. `signal` is the scene's: aborting it ends every wait.
 export function heatStart({ load, files, signal, ms = START_MS, now = () => performance.now() }) {
+  const from = now()
   const own = new AbortController()
   const end = () => own.abort()
   const over = new Promise((resolve) => own.signal.addEventListener('abort', () => resolve(null)))
@@ -19,9 +20,10 @@ export function heatStart({ load, files, signal, ms = START_MS, now = () => perf
   let asked
   const sent = new Promise((resolve) => (asked = resolve))
   let left = ms
+  let waited = 0
   // Waits for `work` as long as the start may, and at most `most` ms. Resolves to whether it is over.
   async function wait(work, most = left) {
-    const from = now()
+    const began = now()
     let timer
     const late = new Promise((resolve) => (timer = setTimeout(resolve, Math.max(0, most), false)))
     const done = Promise.resolve(work).then(
@@ -30,10 +32,15 @@ export function heatStart({ load, files, signal, ms = START_MS, now = () => perf
     )
     const came = await Promise.race([done, over, late])
     clearTimeout(timer)
-    left -= now() - from
+    left -= now() - began
     return !!came
   }
   return {
+    // The time this start has spent on Relate, in ms: from here until the course could load, with what the
+    // page itself did for Relate then, and once it was in.
+    get waited() {
+      return waited
+    },
     // Aborted once the start goes on without Relate. What opens later is closed, not attached.
     signal: own.signal,
     // The engine for this heat, or null when it is to go without one.
@@ -48,10 +55,13 @@ export function heatStart({ load, files, signal, ms = START_MS, now = () => perf
         end()
         files.pause()
       } else await wait(Promise.race([sent, work]), SEND_MS - (ms - left))
+      waited = now() - from
     },
     // The course is in: waits for `work` for what is left of the time.
     async land(work) {
+      const landed = now()
       if (!(await wait(work))) end()
+      waited += now() - landed
     },
   }
 }

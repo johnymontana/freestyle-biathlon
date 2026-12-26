@@ -146,21 +146,22 @@ async function visit(context, url) {
   return { page, errors, requests }
 }
 
-// Waits until the title has fetched all that a heat needs of Relate.
+// Waits until this browser has had all that a heat needs of Relate, which the page notes for its next
+// visit (src/relate/files.js).
 const fetched = (page) =>
   page.waitForFunction(
-    () => {
-      const files = document.querySelector('meta[name="relate"]').content.split(' ')
-      const urls = performance.getEntriesByType('resource').map((entry) => entry.name)
-      return files.every((file) => urls.some((url) => url.endsWith(file)))
-    },
+    () => localStorage.getItem('glacier.relate.v1') === document.querySelector('meta[name="relate"]').content,
     null,
     { polling: 200 },
   )
 
-// Clicks Start and resolves to the milliseconds until the countdown, by the page's own clock.
-const start = (page) =>
-  page.evaluate(
+// What a start may spend on Relate, by the page's own count (src/relate/start.js). Every start in this
+// file is held to it by itself.
+const LIMIT_MS = 1000
+// Clicks Start and waits for the countdown. Resolves to the milliseconds until then, by the page's own
+// clock, and to those of them that went to Relate.
+async function start(page) {
+  const ms = await page.evaluate(
     () =>
       new Promise((resolve) => {
         const from = performance.now()
@@ -170,6 +171,10 @@ const start = (page) =>
         look()
       }),
   )
+  const { waited } = await state(page)
+  assert.ok(waited <= LIMIT_MS, `the start waits ${waited.toFixed(0)} ms for Relate`)
+  return { ms, waited }
+}
 const state = (page) => page.evaluate(() => window.__rush.state())
 const advance = (page, seconds) => page.evaluate((s) => window.__rush.advance(s), seconds)
 
@@ -197,8 +202,16 @@ test('a heat gives every rival a mind with nothing about Relate in the address',
     assert.equal((await races(page)).minds, RIVALS)
     assert.deepEqual(errors, [])
     // The page and its worker read what the title fetched, so nothing is sent twice.
-    const engine = from.asked.filter((path) => path.endsWith('.wasm'))
-    assert.equal(engine.length, 1, from.asked.join('\n'))
+    const engine = () => from.asked.filter((path) => path.endsWith('.wasm')).length
+    assert.equal(engine(), 1, from.asked.join('\n'))
+    await page.close()
+
+    // Whoever comes back and starts at once has them too, with nothing sent again.
+    const back = await visit(context, from.origin + HEAT)
+    await start(back.page)
+    assert.equal((await races(back.page)).minds, RIVALS)
+    assert.equal(engine(), 1)
+    assert.deepEqual(back.errors, [])
   } finally {
     await context.close()
     await from.close()
@@ -280,46 +293,81 @@ test('a browser that asks to save data fetches nothing of Relate', async () => {
   }
 })
 
-// A start may wait a second for Relate and no more. The same start with ?relate=0 is the measure, and
-// the two take turns. A busy machine only adds time, so each side counts its fastest start, and a pair
-// that is too far apart gets two more rounds to show that it was the machine.
-const LIMIT_MS = 1000
+// start() holds each of these to its limit. How long whole starts take, with and without Relate, is only
+// printed: drawing the course takes most of it and varies by a second or more on a busy machine.
 for (const [name, options] of [
   ['400 KB/s', { rate: 400_000 }],
   ['Relate files that never answer', { fault: 'silent' }],
 ])
-  test(`with ${name} a heat starts within a second of one without Relate`, async (t) => {
+  test(`with ${name} a heat starts within a second, without Relate`, async (t) => {
     const slow = () => from.slow(options.rate ?? Infinity)
     // The line is slow from the moment the title asks for Relate.
     const from = await site({ relate: () => (slow(), options.fault ?? null) })
-    const fastest = { with: Infinity, without: Infinity }
     try {
-      const wait = () => fastest.with - fastest.without
-      for (let round = 0; round < 3 && !(wait() <= LIMIT_MS); round++)
-        for (const side of round % 2 ? ['without', 'with'] : ['with', 'without']) {
-          const context = await visitor()
-          const { page, errors } = await visit(
-            context,
-            from.origin + HEAT + (side === 'without' ? '&relate=0' : ''),
-          )
-          slow()
-          // Now the title is idle and, with Relate on, its download is under way.
-          await pause(2000)
-          const ms = await start(page)
-          t.diagnostic(`${side} Relate: ${ms.toFixed(0)} ms`)
-          fastest[side] = Math.min(fastest[side], ms)
-          if (round === 0) {
-            assert.equal((await races(page)).minds, 0, 'its rivals race without minds')
-            assert.deepEqual(errors, [])
-          }
-          await context.close()
-          from.slow(Infinity)
-        }
-      assert.ok(wait() <= LIMIT_MS, `the start waits ${wait().toFixed(0)} ms`)
+      for (const side of ['with', 'without']) {
+        const context = await visitor()
+        const { page, errors } = await visit(
+          context,
+          from.origin + HEAT + (side === 'without' ? '&relate=0' : ''),
+        )
+        slow()
+        // Now the title is idle and, with Relate on, its download is under way.
+        await pause(2000)
+        const { ms, waited } = await start(page)
+        t.diagnostic(`${side} Relate: ${ms.toFixed(0)} ms, ${waited.toFixed(0)} of them for Relate`)
+        assert.equal(waited > 0, side === 'with')
+        assert.equal((await races(page)).minds, 0, 'its rivals race without minds')
+        assert.deepEqual(errors, [])
+        await context.close()
+        from.slow(Infinity)
+      }
     } finally {
       await from.close()
     }
   })
+
+// A start does not wait for a download, so on a slow line the first heat of a visit has nothing of Relate.
+// What it leaves out is the minds and the results story. Its result and its place in the career stay.
+test('a heat that starts before its files are in goes without Relate, and the next one has it', async () => {
+  const from = await site({ relate: () => (from.slow(400_000), null) })
+  const context = await visitor()
+  const pack = (requests) => requests.filter((path) => /\/rising-wolf\.rl-[\w-]+\.gz$/.test(path))
+  try {
+    const { page, errors, requests } = await visit(context, from.origin + HEAT)
+    await start(page)
+    from.slow(Infinity)
+    assert.equal((await races(page)).minds, 0)
+    assert.deepEqual(pack(requests), [], 'a heat without the engine asks for no course pack')
+    // The download goes on beside the race.
+    await fetched(page)
+    let s
+    for (let i = 0; i < 200 && s?.phase !== 'done'; i++)
+      s = await page.evaluate(() => window.__rush.advance(2, { pilot: true }))
+    assert.equal(s.phase, 'done')
+    assert.equal(s.minds, 0, 'minds never join a heat that has begun')
+    await page.locator('#standings').waitFor({ state: 'visible' })
+    assert.equal(await page.locator('#heatStory').textContent(), '')
+
+    await page.getByRole('button', { name: 'Main menu' }).click()
+    await start(page)
+    assert.equal((await state(page)).minds, RIVALS)
+    assert.equal((await races(page)).minds, RIVALS)
+    assert.equal(pack(requests).length, 1)
+
+    // The heat without minds is in the career.
+    await page.reload()
+    await page.locator('#settings').click()
+    await page.locator('[data-page="install"]').click()
+    await page.locator('#deleteCareer').click()
+    const question = page.locator('#setup p', { hasText: 'Delete the career history' })
+    await question.waitFor({ state: 'visible' })
+    assert.match(await question.textContent(), /\(1 heat and 4 riders\)/)
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
 
 const engineOnly = (fault) => (path) => (path.endsWith('.wasm') ? fault : null)
 for (const [name, relate] of [

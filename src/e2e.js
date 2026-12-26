@@ -65,7 +65,7 @@ function poseHashes(world) {
 // null; world() is the world;
 // step(dt, keys, steer) steps the race one slice as the frame loop would; live() gives the
 // keys and steer the page holds now; pilot() gives the player's policy drive, or null; minds() is the
-// field of open rider minds, or null.
+// field of open rider minds, or null; waited() is what the start spent on Relate, in ms.
 export function installE2E(game) {
   const counts = (events) => events.reduce((n, e) => ((n[e.kind] = (n[e.kind] ?? 0) + 1), n), {})
   const state = () => {
@@ -100,6 +100,7 @@ export function installE2E(game) {
       course: race.course.id,
       rivals: run.rivals.length,
       minds: game.minds()?.size ?? 0,
+      waited: game.waited(),
       // The turns those minds took, and the decisions of theirs that riders acted on.
       turns: game.minds()?.stats.turns ?? 0,
       intents: heat?.intents?.length ?? 0,

@@ -1402,6 +1402,7 @@ const relateFetch =
   __RELATE__ && relateOn
     ? relateFiles(document.querySelector('meta[name="relate"]')?.content.split(' ') ?? [], {
         onDone: () => saveOffline().catch(() => {}),
+        store: localStore(),
       })
     : null
 if (relateFetch)
@@ -3337,6 +3338,7 @@ if (e2e)
     live: () => [keys, padTurn || touch.turn],
     pilot: () => heatPilot,
     minds: () => riderMinds,
+    waited: () => relateIn?.waited ?? 0,
   })
 
 function tick(ts) {
