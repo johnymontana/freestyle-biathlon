@@ -393,11 +393,13 @@ test('a heat that starts before its files are in goes without Relate, and the ne
 })
 
 // Stands between the page and the race worker: `window.__race` says what the page opened there and has
-// not freed, and with `held` no answer comes through until release().
+// not freed, by the request that opened it, and with `held` no answer comes through until release(). A
+// heat's graphs are seeded as a whole. Those made with `create` are the practice minds'.
 const raceLine = (held) => {
   const waiting = []
   const race = (window.__race = {
     open: new Map(),
+    created: 0,
     freed: 0,
     ended: false,
     held,
@@ -416,7 +418,9 @@ const raceLine = (held) => {
       super.onmessage = (event) => {
         const answer = () => {
           const { id, result } = event.data
-          if (ops.get(id) === 'seed' && result != null) race.open.set(JSON.stringify(result), true)
+          const op = ops.get(id)
+          if ((op === 'seed' || op === 'create') && result != null) race.open.set(JSON.stringify(result), op)
+          if (op === 'create') race.created++
           hear(event)
         }
         if (this.race && race.held) waiting.push(answer)
@@ -557,6 +561,40 @@ test('Start pressed on the card at once waits for no mind', async () => {
     assert.ok(minds === 0 || minds === RIVALS, `${minds} minds`)
     await pause(3000)
     assert.equal((await advance(page, 5)).minds, minds)
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
+test('a player who goes on in the middle of the practice ends it and has it freed', async () => {
+  const from = await site()
+  const context = await visitor()
+  await context.addInitScript(raceLine, false)
+  try {
+    const { page, errors } = await visit(context, from.origin + HEAT + '&prerace')
+    await fetched(page)
+    await page.locator('#start').click()
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const look = () => {
+            if (!window.__race.open.size) return setTimeout(look, 1)
+            document.querySelector('#panel > .primary').click()
+            resolve()
+          }
+          look()
+        }),
+    )
+    await page.locator('#panel .lineupCard').waitFor()
+    await minded(page)
+    const race = () => page.evaluate(() => ({ ...window.__race, open: [...window.__race.open.values()] }))
+    const { created, freed, open } = await race()
+    assert.deepEqual([created, freed], [1, 1])
+    assert.ok(open.length >= RIVALS && !open.includes('create'), open.join())
+    await fromCard(page)
+    assert.equal((await races(page)).minds, RIVALS)
     assert.deepEqual(errors, [])
   } finally {
     await context.close()
