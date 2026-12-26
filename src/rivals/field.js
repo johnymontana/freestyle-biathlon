@@ -19,10 +19,11 @@ export const FINISH_LIMIT = 120
 // Within laneSpan, as rules 2's lanes are, so no rider runs into a range on the slow edge.
 const OFFSETS = [-7.5, -5, -2.5, 2.5, 5, 7.5, -laneSpan]
 
-// ?rivals=N, clamped to 0..7. Absent, empty or not a number gives 0.
+// ?rivals=N as a count, at most 7: 0 asks to ride alone. Null when the address asks for no count, so
+// the player's own choice stands; an empty value or one that is no whole number asks for none.
 export function rivalCount(search) {
-  const n = Number.parseInt(new URLSearchParams(search).get('rivals') ?? '', 10)
-  return Number.isFinite(n) ? Math.max(0, Math.min(MAX_RIVALS, n)) : 0
+  const value = new URLSearchParams(search).get('rivals') ?? ''
+  return /^\d+$/.test(value) ? Math.min(MAX_RIVALS, Number(value)) : null
 }
 
 // The rules a run races (ADR 0036, ADR 0050): the graded range by default, version 1b for a run

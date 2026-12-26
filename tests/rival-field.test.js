@@ -34,15 +34,12 @@ const logan = makeCourse(grid, 'logan-pass')
 const baked = (id) => JSON.parse(readFileSync(new URL(`../src/assets/lines/${id}.json`, import.meta.url)))
 const dt = 1 / 90
 
-test('rivalCount reads ?rivals=N beside ?run and clamps it to 0..7', () => {
-  assert.equal(rivalCount(''), 0)
-  assert.equal(rivalCount('?run=13'), 0)
+test('rivalCount reads ?rivals=N beside ?run, at most 7, and tells none from no count', () => {
   assert.equal(rivalCount('?run=13&rivals=3'), 3)
-  assert.equal(rivalCount('?rivals=0'), 0)
-  assert.equal(rivalCount('?rivals=-2'), 0)
   assert.equal(rivalCount('?rivals=40'), MAX_RIVALS)
-  assert.equal(rivalCount('?rivals=two'), 0)
-  assert.equal(rivalCount('?rivals='), 0)
+  assert.equal(rivalCount('?rivals=0'), 0, 'alone')
+  for (const search of ['', '?run=13', '?rivals', '?rivals=', '?rivals=two', '?rivals=-2', '?rivals=3x'])
+    assert.equal(rivalCount(search), null, `"${search}" asks for no count`)
 })
 
 test('heatSeed draws from crypto.getRandomValues', () => {

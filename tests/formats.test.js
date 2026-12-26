@@ -28,7 +28,7 @@ import {
   challengeHtml,
   challengePar,
 } from '../src/formats.js'
-import { PURSUIT_GAPS, PURSUIT_HANDICAP, eventHeat, stageBand } from '../src/circuit.js'
+import { PURSUIT_GAPS, PURSUIT_HANDICAP, eventHeat, fieldSize, stageBand } from '../src/circuit.js'
 import { results } from '../src/rivals/standings.js'
 import { gameDefaults } from '../src/controls.js'
 import { entriesFromPersonas } from '../scripts/relate/heat-runner.mjs'
@@ -298,12 +298,31 @@ test('a Time Challenge races the best ghost, else par, and medals and saves once
 })
 
 test('rivals per run, and records kept apart by format', () => {
-  assert.equal(rivalsFor({ format: 'race', rivals: 0, size: 6 }), 0, 'a Race stays alone')
-  assert.equal(rivalsFor({ format: 'race', rivals: 3, size: 6 }), 3)
-  assert.equal(rivalsFor({ format: 'showoff', rivals: 0, size: 6 }), 5)
-  assert.equal(rivalsFor({ format: 'time', rivals: 3, size: 6 }), 0)
-  assert.equal(rivalsFor({ format: 'sprint', tour: true, size: 6 }), 0)
-  assert.equal(rivalsFor({ format: 'pursuit', lineup: { rivals: [1, 2, 3] }, size: 6 }), 3)
+  // A Race brings the field of the setting, as every format with rivals does (ADR 0063).
+  for (const { id, solo } of FORMATS) {
+    for (const setting of ['2', '4', '6'])
+      assert.equal(
+        rivalsFor({ format: id, size: fieldSize(setting) }),
+        solo ? 0 : Number(setting) - 1,
+        `${id} at ${setting}`,
+      )
+    assert.equal(rivalsFor({ format: id, size: fieldSize('auto', false) }), solo ? 0 : 5, id)
+    assert.equal(rivalsFor({ format: id, size: fieldSize('auto', true) }), solo ? 0 : 3, `${id} on a phone`)
+    // The address wins over the setting, up to riding alone, which is for a Race only.
+    assert.equal(rivalsFor({ format: id, rivals: 3, size: 6 }), solo ? 0 : 3)
+    assert.equal(
+      rivalsFor({ format: id, alone: true, size: 6 }),
+      solo || id === 'race' ? 0 : 5,
+      `${id} alone`,
+    )
+    assert.equal(rivalsFor({ format: id, rivals: 0, alone: true, size: 6 }), solo || id === 'race' ? 0 : 5)
+    // The tour has none, and a circuit heat its line-up, whatever was chosen for Quick Run.
+    assert.equal(rivalsFor({ format: id, tour: true, rivals: 3, size: 6 }), 0)
+    if (solo) continue
+    const lineup = { rivals: [1, 2, 3, 4] }
+    for (const alone of [true, false])
+      assert.equal(rivalsFor({ format: id, lineup, alone, rivals: 2, size: 6 }), 4)
+  }
   const logan = { id: 'logan-pass', run: 1 }
   // Rules 1 keys are today's: the course itself for a Race, legacy run key included.
   assert.equal(recordKey({ course: logan }), logan)

@@ -135,7 +135,15 @@ import { livePlaces } from './hud/field.js'
 import { RaceCamera } from './race-camera.js'
 import { finale } from './finish/finale.js'
 import { PlaceTrace } from './finish/awards.js'
-import { lineupHold, personaOf, riderSelect, savedRider, saveRider } from './prerace/prerace.js'
+import {
+  lineupHold,
+  personaOf,
+  riderSelect,
+  savedAlone,
+  savedRider,
+  saveAlone,
+  saveRider,
+} from './prerace/prerace.js'
 import { e2eOptions, installE2E, pilotPersona } from './e2e.js'
 import { Circuit, difficultyOf, eventHeat, fieldSize } from './circuit.js'
 import {
@@ -251,8 +259,11 @@ let finish = null,
 // kit), and the line-up card that holds the countdown.
 let rider = personaOf(savedRider()),
   hold = null
-// The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
-// run.race.
+// The rivals of a Quick Run Race (ADR 0063): the count the address asks for, or null, and whether the
+// player rides alone, by the address first and else by their last choice.
+const askedRivals = rivalCount(location.search)
+let alone = askedRivals === null ? savedAlone() : askedRivals === 0
+// The run being skied: solo, or a heat against rivals. race is run.race.
 let run = null
 // The practice range (#325): its setup { grade, stage, pulse, weather } while practising, else
 // null. Its module and the range cards load lazily.
@@ -707,6 +718,15 @@ $('how').onclick = () => {
         : 'W / S change lift, A / D turn, arrows pitch and bank. Use M to choose a run, Shift for cruise, T (pad X) for autopilot and C to change views. Settle inside a start ring to ski. Practise first in Flight school, in the tour menu.',
     ],
     [
+      'users',
+      'Race rivals or ride alone',
+      'Quick Run puts rivals beside you, and the first across the line wins. ' +
+        (touch
+          ? 'Tap ‹ or › beside Boost to shove, and Jump to get up after a fall.'
+          : 'Press , or . to shove, and Space to get up after a fall.') +
+        ' For the course to yourself, choose Ride alone when you pick your rider.',
+    ],
+    [
       'mountain-snow',
       'Carve through gates',
       touch
@@ -1018,14 +1038,31 @@ function quickRun() {
   circuitHeat = null
   return loadScene('ski')
 }
+// The event format (#193) of a Quick Run, from ?format= or the settings.
+const quickFormat = () => formatFromSearch(location.search) ?? options.format
+// The rivals a Quick Run in a format races.
+const quickRivals = (format, extra) =>
+  rivalsFor({ format, rivals: askedRivals, size: fieldSize(options.field, mobile()), ...extra })
 // Quick Run from the title or menu opens the rider select first (#185); a test's ?e2e run goes
 // straight to the start unless it asks for ?prerace.
 function chooseRider() {
   if (e2e && !e2e.prerace) return quickRun()
+  const format = quickFormat()
   riderSelect({
     panel,
     el: $('panel'),
     chosen: rider?.id ?? null,
+    company:
+      format === 'race'
+        ? {
+            rivals: quickRivals(format),
+            alone,
+            onChoose(value) {
+              alone = value
+              saveAlone(alone)
+            },
+          }
+        : null,
     onRide(id) {
       rider = personaOf(id)
       saveRider(rider?.id)
@@ -1576,6 +1613,12 @@ function fieldDone(r) {
       console.warn('Career capture failed', error)
     }
 }
+// The player's bests alone and against rivals on the course of a Race, for its line-up card.
+function raceBests() {
+  if (eventFormat !== 'race') return null
+  const best = (rules) => personalBest(recordKey({ course: race.course, rules, assisted: !!race.assisted }))
+  return { alone: best(soloRules(eventRules)), rivals: best(eventRules) }
+}
 // The course and line-up card before a Quick Run heat with rivals (#185): the countdown waits for
 // Start. A Circuit heat has shown its own line-up, and the tour and a Time Challenge have none.
 function holdLineup() {
@@ -1587,6 +1630,7 @@ function holdLineup() {
     par: run.par,
     event: formatOf(eventFormat).name,
     time,
+    bests: raceBests(),
     onStart() {
       hold = null
       hideMenu()
@@ -1674,20 +1718,11 @@ async function startSki(course, signal) {
   signal.throwIfAborted()
   // The heli-ski tour runs alone until the career milestone. A circuit heat races its line-up.
   const lineup = !tour.active && circuitHeat?.course === course.id ? circuitHeat : null
-  // The event format (#193): a circuit heat's own, else Quick Run's from ?format= or the settings.
-  // A Race keeps Quick Run as it was, alone unless ?rivals=N; the other formats bring a field.
-  const format =
-    tour.active || drill ? 'race' : (lineup?.format ?? formatFromSearch(location.search) ?? options.format)
+  // The event format (#193): a circuit heat's own, else Quick Run's.
+  const format = tour.active || drill ? 'race' : (lineup?.format ?? quickFormat())
   const solo = format === 'time' && !drill
-  const field = drill
-    ? null
-    : rivalsFor({
-        format,
-        lineup,
-        tour: tour.active,
-        rivals: rivalCount(location.search),
-        size: fieldSize(options.field, mobile()),
-      })
+  // Every format but a Time Challenge brings a field, and a Race only until the player rides alone.
+  const field = drill ? null : quickRivals(format, { lineup, tour: tour.active, alone })
   eventFormat = format
   // The graded range by default (ADR 0050): a heat with rivals races rules 3, a run alone 1b, and
   // ?rules=1 keeps a heat on 1b. ?range=1 keeps the old range: 2 in a heat, 1 alone.

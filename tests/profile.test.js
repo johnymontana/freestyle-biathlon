@@ -4,8 +4,11 @@ import test from 'node:test'
 import { personalBest } from '../src/course-identity.js'
 import { flightRecords } from '../src/flight-records.js'
 import { dropFor } from '../src/flight-sites.js'
+import { recordKey } from '../src/formats.js'
 import { lines } from '../src/geo.js'
-import { PROFILE_KEY, Profile, defaults, records } from '../src/profile.js'
+import { openGrades } from '../src/practice.js'
+import { PROFILE_KEY, Profile, clearedClean, defaults, records } from '../src/profile.js'
+import { rulesFor } from '../src/rivals/field.js'
 import { landingGrade } from '../src/touchdown.js'
 import { Tour } from '../src/tour-records.js'
 import { store } from './storage.js'
@@ -65,6 +68,42 @@ test('best times, legacy keys and tour state read the same with the profile pres
   // A best an older build writes later is what the profile reads.
   storage.setItem('rush.best.logan-pass', '9900')
   assert.equal(new Profile({ storage }).records().bests['logan-pass'], 9900)
+})
+
+test('a profile from before rivals by default keeps all it held, and riding alone still beats it (ADR 0063)', () => {
+  const { storage, landing } = today()
+  // What a player who only rode alone had: a graded best, a clean run, a medal and a card seen.
+  storage.setItem('rush.best.logan-pass.rules1b', '7200')
+  const saved = {
+    ...defaults(),
+    unlocks: ['rider-03'],
+    medals: { 'logan-pass': 'silver' },
+    onboarding: { range1: true },
+    range: { 'logan-pass': { rules1b: { prone: 12.5, standing: 15, clean: 1 } } },
+  }
+  storage.setItem(PROFILE_KEY, JSON.stringify(saved))
+  const before = storage.snapshot()
+  const profile = new Profile({ storage })
+  assert.equal(profile.memoryOnly, false)
+  assert.deepEqual(profile.data, saved)
+  assert.deepEqual(storage.snapshot(), before)
+  // The two kinds of Race keep records of their own.
+  const against = recordKey({ course: logan, rules: rulesFor('', 5) })
+  const alone = recordKey({ course: logan, rules: rulesFor('?rivals=0', 0) })
+  assert.equal(personalBest(against, 9000, storage), 0, 'a first race against rivals has no best yet')
+  assert.equal(personalBest(alone, 7000, storage), 7200, 'the old best is the one shown and to beat')
+  assert.equal(personalBest(alone, 0, storage), 7200, 'a lower score leaves it')
+  personalBest(alone, 7500, storage)
+  const { bests, landings, tour } = profile.records()
+  assert.equal(bests['logan-pass.rules1b'], 7500)
+  assert.equal(bests['logan-pass.rules3'], 9000)
+  assert.equal(bests['logan-pass'], 9350, 'the best of the old range')
+  assert.equal(landings[dropFor('logan-pass').id], landing)
+  assert.deepEqual(tour, JSON.parse(before['rush.tour']))
+  // The rifle on the course card and the grades to practise count a run against rivals too.
+  assert.ok(clearedClean(profile.data.range, 'logan-pass'))
+  assert.ok(clearedClean({ 'many-glacier': { rules3: { clean: 1 } } }, 'many-glacier'))
+  assert.deepEqual(openGrades({ 'many-glacier.rules3': 100 }), openGrades({ 'many-glacier.rules1b': 100 }))
 })
 
 test('a corrupted or newer profile starts with defaults, warns once and leaves every key untouched', () => {

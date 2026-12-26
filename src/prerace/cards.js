@@ -93,6 +93,33 @@ export function riderCard(p, { selected = false, portrait = null, locked = false
   )
 }
 
+// Who a Race is against: a field of n rivals, or nobody. Two buttons, the chosen one pressed.
+export function companyChoice(n, alone) {
+  const choice = (value, label) =>
+    '<button type="button" class="watch" data-alone="' +
+    value +
+    '" aria-pressed="' +
+    (value === alone) +
+    '">' +
+    label +
+    '</button>'
+  return (
+    '<div class="company" role="group" aria-label="Rivals">' +
+    choice(false, 'Race ' + n + (n === 1 ? ' rival' : ' rivals')) +
+    choice(true, 'Ride alone') +
+    '</div>'
+  )
+}
+
+// What the line-up card says when the player has a best alone on the course and none against rivals
+// yet, so nobody thinks it lost: the two are separate records. bests: { alone, rivals }, in points.
+export const bestNote = ({ alone, rivals }) =>
+  alone && !rivals
+    ? '<p class="bestNote">Your best alone here, ' +
+      alone.toLocaleString('en-US') +
+      ', is safe. Races against rivals keep a best of their own. To beat this one, choose <b>Ride alone</b> when you start a Quick Run.</p>'
+    : ''
+
 // The rider select's cards: the player's own kit, then the cast. chosen: a persona id, or null.
 // seams(p): { portrait, locked, stance } for a persona, or nothing.
 export function riderCards(cast, chosen, seams = () => ({})) {
