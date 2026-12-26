@@ -164,6 +164,11 @@
 .panel:has(> .courseCard) {
   width: min(94vw - 2 * var(--safeX, 0px), 760px);
 }
+/* Start stays in view when the card is taller than the screen. */
+.panel:has(> .courseCard) > .primary {
+  position: sticky;
+  bottom: 0;
+}
 .courseCard {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -235,6 +240,26 @@
   line-height: 1.4;
 }
 
+/* Five facts in a row on a phone held upright, or two rows on the narrowest. */
+@media (max-width: 480px) {
+  .courseCard {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .courseCard h3 {
+    flex-basis: 100%;
+  }
+  .courseCard div {
+    flex: 1 0 auto;
+    padding: 6px 5px;
+  }
+  .courseCard b {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+}
+
 /* Landscape phones (#126): smaller cards and the actions in view. */
 @media (max-height: 580px) and (orientation: landscape) {
   .panel:has(> .riderCard) {
@@ -242,6 +267,10 @@
     padding: 12px 18px 14px;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
     gap: 6px;
+  }
+  .panel:has(> .courseCard) {
+    max-height: 96dvh;
+    padding: 12px 24px 16px;
   }
   .panel:has(> .riderCard) h2,
   .panel:has(> .courseCard) h2 {
@@ -267,7 +296,7 @@
     max-height: 30dvh;
   }
   .bestNote {
-    margin-top: 6px;
+    margin: 6px 0 10px;
     font-size: 12px;
   }
 }

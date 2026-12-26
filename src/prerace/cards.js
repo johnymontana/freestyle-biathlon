@@ -117,7 +117,7 @@ export const bestNote = ({ alone, rivals }) =>
   alone && !rivals
     ? '<p class="bestNote">Your best alone here, ' +
       alone.toLocaleString('en-US') +
-      ', is safe. Races against rivals keep a best of their own. To beat this one, choose <b>Ride alone</b> when you start a Quick Run.</p>'
+      ', is safe. Races with rivals keep their own. To beat this one, choose <b>Ride alone</b> in Quick Run.</p>'
     : ''
 
 // The rider select's cards: the player's own kit, then the cast. chosen: a persona id, or null.
