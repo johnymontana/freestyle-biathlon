@@ -57,8 +57,8 @@ after(() => browser?.close())
 // Serves dist/ on a port of its own, as the deployed site does: hashed files are cached for good.
 // relate(path) says what happens to a file under assets/relate/: null for nothing, 'silent' for no
 // answer at all, 'drop' for a cut connection, 'missing' for a 404, 'cut' for a connection that ends
-// halfway through the file, and 'short' for an answer that ends well with half of it. slow(rate) sets
-// what all answers together may send, in bytes a second.
+// halfway through the file, and 'short' for an answer that ends well with half of it. The server waits if
+// it says so later. slow(rate) sets what all answers together may send, in bytes a second.
 async function site({ relate = () => null } = {}) {
   const asked = []
   let rate = Infinity
@@ -77,8 +77,8 @@ async function site({ relate = () => null } = {}) {
   const server = createServer(async (req, res) => {
     let path = decodeURIComponent(new URL(req.url, 'http://site').pathname).slice(1)
     if (path === '') path = 'index.html'
-    const fault = path.startsWith('assets/relate/') ? relate(path) : null
     if (path.startsWith('assets/relate/')) asked.push(path)
+    const fault = path.startsWith('assets/relate/') ? await relate(path) : null
     if (fault === 'silent') return
     if (fault === 'drop') return req.socket.destroy()
     const file = fault === 'missing' ? null : await load(path)
@@ -137,23 +137,22 @@ async function visit(context, url) {
       errors.push(message.text())
   })
   const requests = []
+  const relate = (request) => new URL(request.url()).pathname.slice(1)
   page.on('request', (request) => {
-    const path = new URL(request.url()).pathname.slice(1)
-    if (path.startsWith('assets/relate/')) requests.push(path)
+    if (relate(request).startsWith('assets/relate/')) requests.push(relate(request))
+  })
+  // Those that the page gave up.
+  const stopped = []
+  page.on('requestfailed', (request) => {
+    if (relate(request).startsWith('assets/relate/')) stopped.push(relate(request))
   })
   await page.goto(url)
   await page.locator('#start').waitFor({ state: 'visible' })
-  return { page, errors, requests }
+  return { page, errors, requests, stopped }
 }
 
-// Waits until this browser has had all that a heat needs of Relate, which the page notes for its next
-// visit (src/relate/files.js).
-const fetched = (page) =>
-  page.waitForFunction(
-    () => localStorage.getItem('glacier.relate.v1') === document.querySelector('meta[name="relate"]').content,
-    null,
-    { polling: 200 },
-  )
+// Waits until the page has fetched all that a heat needs of Relate.
+const fetched = (page) => page.waitForFunction(() => window.__rush.fetched(), null, { polling: 100 })
 
 // What a start may spend on Relate, by the page's own count (src/relate/start.js). Every start in this
 // file is held to it by itself.
@@ -247,9 +246,9 @@ test('the race worker has its engine before the player has picked a rider or an 
       return { page, errors }
     }
     for (const [query, button] of [
-      ['?run=13&rivals=3', '#start'],
-      ['?run=13&format=pursuit', '#start'],
-      ['?run=13', '#circuit'],
+      ['?run=13&rivals=3&e2e&prerace', '#start'],
+      ['?run=13&format=pursuit&e2e&prerace', '#start'],
+      ['?run=13&e2e&prerace', '#circuit'],
     ]) {
       const { page, errors } = await title(query)
       await page.locator('#tour').click()
@@ -262,7 +261,7 @@ test('the race worker has its engine before the player has picked a rider or an 
       await page.close()
     }
     for (const [query, button] of [
-      ['?run=13&format=time', '#start'],
+      ['?run=13&format=time&e2e&prerace', '#start'],
       ['?run=13&rivals=3&relate=0', '#start'],
       ['?run=13&relate=0', '#circuit'],
     ]) {
@@ -306,7 +305,7 @@ for (const [name, options] of [
     try {
       for (const side of ['with', 'without']) {
         const context = await visitor()
-        const { page, errors } = await visit(
+        const { page, errors, stopped } = await visit(
           context,
           from.origin + HEAT + (side === 'without' ? '&relate=0' : ''),
         )
@@ -316,6 +315,11 @@ for (const [name, options] of [
         const { ms, waited } = await start(page)
         t.diagnostic(`${side} Relate: ${ms.toFixed(0)} ms, ${waited.toFixed(0)} of them for Relate`)
         assert.equal(waited > 0, side === 'with')
+        // The course has the line to itself: the page gave up the title's download as the scene began,
+        // and the start's own once it had waited for it.
+        const times = Object.values(Object.groupBy(stopped, (path) => path)).map((paths) => paths.length)
+        if (side === 'with' && options.fault) assert.deepEqual([...new Set(times)], [2])
+        else assert.equal(stopped.length > 0, side === 'with')
         assert.equal((await races(page)).minds, 0, 'its rivals race without minds')
         assert.deepEqual(errors, [])
         await context.close()
@@ -368,6 +372,149 @@ test('a heat that starts before its files are in goes without Relate, and the ne
     await from.close()
   }
 })
+
+// Stands between the page and the race worker: `window.__race` says what the page opened there and has
+// not freed, and with `held` no answer comes through until release().
+const raceLine = (held) => {
+  const waiting = []
+  const race = (window.__race = {
+    open: new Map(),
+    freed: 0,
+    ended: false,
+    held,
+    release() {
+      race.held = false
+      for (const answer of waiting.splice(0)) answer()
+    },
+  })
+  const ops = new Map()
+  window.Worker = class extends Worker {
+    constructor(url, options) {
+      super(url, options)
+      this.race = String(url).includes('race-worker')
+    }
+    set onmessage(hear) {
+      super.onmessage = (event) => {
+        const answer = () => {
+          const { id, result } = event.data
+          if (ops.get(id) === 'seed' && result != null) race.open.set(JSON.stringify(result), true)
+          hear(event)
+        }
+        if (this.race && race.held) waiting.push(answer)
+        else answer()
+      }
+    }
+    postMessage(message, ...rest) {
+      if (this.race) ops.set(message.id, message.op)
+      if (this.race && message.op === 'free' && race.open.delete(JSON.stringify(message.handle))) race.freed++
+      super.postMessage(message, ...rest)
+    }
+    terminate() {
+      if (this.race) race.ended = true
+      super.terminate()
+    }
+  }
+}
+
+test('an engine that never answers holds up no start, and minds that open late are freed', async () => {
+  const from = await site()
+  const context = await visitor()
+  await context.addInitScript(raceLine, true)
+  try {
+    const { page, errors } = await visit(context, from.origin + HEAT)
+    await fetched(page)
+    const { waited } = await start(page)
+    assert.ok(waited > 0)
+    // The page ends a worker after 30 seconds of silence. The start did not wait for that.
+    assert.equal(await page.evaluate(() => window.__race.ended), false)
+    assert.equal((await races(page)).minds, 0)
+    // Now the answers come. The heat has begun, so its minds are closed again.
+    await page.evaluate(() => window.__race.release())
+    await page.waitForFunction((n) => window.__race.freed >= n, RIVALS, { polling: 100, timeout: 30_000 })
+    assert.equal((await advance(page, 5)).minds, 0)
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
+test('a browser that cannot start the race worker races without minds, with no engine on the page', async () => {
+  const from = await site()
+  const context = await visitor()
+  await context.addInitScript(() => {
+    window.Worker = class extends Worker {
+      constructor(url, options) {
+        if (String(url).includes('race-worker')) throw new Error('no workers')
+        super(url, options)
+      }
+    }
+    // The page also compiles the small decoder of the models. The engine is 17 MB.
+    for (const name of ['instantiate', 'instantiateStreaming', 'compile', 'compileStreaming']) {
+      const real = WebAssembly[name]
+      WebAssembly[name] = (source, ...rest) => {
+        Promise.resolve(source).then((from) => {
+          if (from?.url?.includes('/relate/') || from?.byteLength > 1e6) window.engineOnPage = true
+        })
+        return real.call(WebAssembly, source, ...rest)
+      }
+    }
+  })
+  try {
+    const { page, errors } = await visit(context, from.origin + HEAT)
+    await fetched(page)
+    await start(page)
+    assert.equal((await races(page)).minds, 0)
+    assert.equal(await page.evaluate(() => window.engineOnPage), undefined)
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
+// A Quick Run's line-up card (#185) holds the countdown until the player presses Start. The course does
+// not wait for Relate then: files and minds may come in behind the card.
+async function toCard(page) {
+  await page.locator('#start').click()
+  await page.locator('#panel > .riderCard').first().waitFor()
+  await page.keyboard.press('Enter')
+  await page.locator('#panel .lineupCard').waitFor()
+}
+// Presses Start on the card. Resolves once the countdown has the screen.
+async function fromCard(page) {
+  await page.keyboard.press('Enter')
+  await page.locator('#overlay').waitFor({ state: 'hidden' })
+  const { waited } = await state(page)
+  assert.ok(waited <= LIMIT_MS, `the countdown waits ${waited.toFixed(0)} ms for Relate`)
+}
+for (const [name, late] of [
+  ['while the line-up card is up, its heat has minds', false],
+  ['only after Start is pressed on the card, its heat goes without', true],
+])
+  test(`when the files come in ${name}`, async () => {
+    let arrive
+    const gate = new Promise((resolve) => (arrive = () => resolve(null)))
+    const from = await site({ relate: () => gate })
+    const context = await visitor()
+    try {
+      const { page, errors } = await visit(context, from.origin + HEAT + '&prerace')
+      await toCard(page)
+      assert.equal((await state(page)).minds, 0)
+      if (late) await fromCard(page)
+      arrive()
+      if (late) await fetched(page)
+      else {
+        await page.waitForFunction((n) => window.__rush.state().minds === n, RIVALS, { polling: 100 })
+        await fromCard(page)
+      }
+      assert.equal((await races(page)).minds, late ? 0 : RIVALS)
+      assert.deepEqual(errors, [])
+    } finally {
+      await context.close()
+      await from.close()
+    }
+  })
 
 const engineOnly = (fault) => (path) => (path.endsWith('.wasm') ? fault : null)
 for (const [name, relate] of [

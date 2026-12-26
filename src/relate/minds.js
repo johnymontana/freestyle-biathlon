@@ -12,7 +12,7 @@
 // log keeps that tick, so a replay matches. Each intent taking effect is logged on heat.intents with its tick, for the replay tape (#201) and the
 // comparison harness (#63). If the engine fails, every rider falls back to policy v2 in the heat.
 import { createMind, readTurn, freeMind } from './mind.js'
-import { courseLattice, stationAt } from './lattice.js'
+import { sharedLattice, stationAt } from './lattice.js'
 import { forkLane, forkStation, laneAt, sense, missingSnow } from './senses.js'
 import { HORIZON, carrying, holdsFor, intentFrom, treeSight } from './think.js'
 import { shove } from '../race.js'
@@ -276,7 +276,7 @@ export async function openMinds(
   heat,
   {
     lines,
-    lattice = courseLattice(heat.course),
+    lattice = sharedLattice(heat.course),
     world = () => null,
     rate = 5,
     map = MIND.map,

@@ -65,7 +65,8 @@ function poseHashes(world) {
 // null; world() is the world;
 // step(dt, keys, steer) steps the race one slice as the frame loop would; live() gives the
 // keys and steer the page holds now; pilot() gives the player's policy drive, or null; minds() is the
-// field of open rider minds, or null; waited() is what the start spent on Relate, in ms.
+// field of open rider minds, or null; waited() is what the start spent on Relate, in ms;
+// fetched() is whether the page has downloaded what a heat needs of it.
 export function installE2E(game) {
   const counts = (events) => events.reduce((n, e) => ((n[e.kind] = (n[e.kind] ?? 0) + 1), n), {})
   const state = () => {
@@ -112,6 +113,8 @@ export function installE2E(game) {
   }
   window.__rush = {
     state,
+    // Whether the page has downloaded all that a heat needs of Relate.
+    fetched: () => game.fetched(),
     // Steps `seconds` of race time, or until the player finishes. With pilot the policy drives
     // the player; without it the keys and touch the page holds do. Once the player has finished,
     // the rest of the field is run out at once, as the results panel would over many frames, and

@@ -109,7 +109,7 @@ import { knockNotice } from './hud/knock.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
-import { enabled as relateOn, loadRelate as localEngine } from './relate/engine.js'
+import { enabled as relateOn } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { relateFiles, saveOffline } from './relate/files.js'
 import { heatStart } from './relate/start.js'
@@ -1402,30 +1402,21 @@ const relateFetch =
   __RELATE__ && relateOn
     ? relateFiles(document.querySelector('meta[name="relate"]')?.content.split(' ') ?? [], {
         onDone: () => saveOffline().catch(() => {}),
-        store: localStore(),
       })
     : null
 if (relateFetch)
   Promise.all([ready, worldModule]).then(() =>
     (window.requestIdleCallback ?? setTimeout)(() => loading || relateFetch.load(), { timeout: 5000 }),
   )
-// One worker for the race graphs, which is asked before it has started. If the browser cannot start
-// workers, retain the original page engine, but never start it once the race is on (`signal`). If this
-// one does not start, the heat goes without Relate and the next has the page engine.
-// A failed engine in mid-heat still falls back to v2.
+// One worker for the race graphs, which is asked before it has started. A browser that cannot run it
+// races without minds: compiled on the page, the engine would freeze a slow phone for a second or more.
+// A failed engine in mid-heat falls back to v2.
 let raceWorker
 const startWorker = __RELATE__
   ? () =>
       (raceWorker ??= import('./relate/race-client.js')
-        .then(({ raceEngine }) => {
-          const engine = raceEngine()
-          engine.started.then((ok) => ok || (raceWorker = Promise.resolve(null)))
-          return engine
-        })
-        .catch(() => null))
-  : null
-const loadRelate = __RELATE__
-  ? async (signal) => (await startWorker()) ?? (signal.aborted ? null : localEngine())
+        .then(({ raceEngine }) => raceEngine())
+        .catch((error) => (console.warn('Relate unavailable', error), null)))
   : null
 // Has the race worker compile the engine while the player looks at the riders or the Circuit, which
 // takes a slow phone longer than a start may wait. Nothing of it runs on the page.
@@ -1596,8 +1587,9 @@ function fieldDone(r) {
 }
 // The course and line-up card before a Quick Run heat with rivals (#185): the countdown waits for
 // Start. A Circuit heat has shown its own line-up, and the tour and a Time Challenge have none.
+const carded = () => run?.heat && run.rivals.length && !circuitHeat && !tour.active && (!e2e || e2e.prerace)
 function holdLineup() {
-  if (!run?.heat || !run.rivals.length || circuitHeat || tour.active || (e2e && !e2e.prerace)) return
+  if (!carded()) return
   hold = lineupHold({
     panel,
     heat: run.heat,
@@ -1605,7 +1597,10 @@ function holdLineup() {
     par: run.par,
     event: formatOf(eventFormat).name,
     time,
-    onStart() {
+    async onStart() {
+      const mine = hold
+      if (relateIn) await relateIn.go()
+      if (hold !== mine) return
       hold = null
       hideMenu()
       resetInput()
@@ -1825,7 +1820,9 @@ async function startSki(course, signal) {
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   // Without rivals nothing reads a graph, so nothing of Relate starts.
   relateIn =
-    __RELATE__ && run.heat && thinking ? heatStart({ load: loadRelate, files: relateFetch, signal }) : null
+    __RELATE__ && run.heat && thinking
+      ? heatStart({ load: startWorker, files: relateFetch, signal, card: carded() })
+      : null
   relate = null
   // Stories read places from the order riders reach each mark, so only formats ranked by finish
   // order with riders on the road together tell them: a Race and a Pursuit.
@@ -1845,13 +1842,13 @@ async function startSki(course, signal) {
       })
       .then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
   // The minds are asked for before the terrain takes the page, and open beside it. Once it is in, the
-  // start waits for them a moment longer and no more.
+  // start waits for them a moment longer and no more. Before a line-up card they open behind that.
   const minds = relateIn && openFieldMinds(run.heat, lines.value, brains, relateIn, signal)
   await relateIn?.send(minds)
   signal.throwIfAborted()
   await world.load(race)
   signal.throwIfAborted()
-  await relateIn?.land(minds)
+  await relateIn?.land()
   signal.throwIfAborted()
   // Practice shoots in the forecast it was given (#325).
   if (drill) chooseWeather(practice.weather ?? 0)
@@ -3339,6 +3336,7 @@ if (e2e)
     pilot: () => heatPilot,
     minds: () => riderMinds,
     waited: () => relateIn?.waited ?? 0,
+    fetched: () => !!relateFetch?.done,
   })
 
 function tick(ts) {

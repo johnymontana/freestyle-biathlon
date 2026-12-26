@@ -271,20 +271,20 @@ const drawn = (page, n = 3) =>
 
 // Starts the heat by click or tap and waits for the race to exist. With `fetched` it first lets the
 // title fetch Relate, as it has for a player who takes a moment: a heat does not wait for a download.
-async function startField(page, { tap = false, fetched = false } = {}) {
+// With `card` it goes by the rider select and the line-up card, behind which the minds open.
+async function startField(page, { tap = false, fetched = false, card = false } = {}) {
   if (fetched)
-    await page.waitForFunction(
-      () => {
-        const files = document.querySelector('meta[name="relate"]').content.split(' ')
-        const urls = performance.getEntriesByType('resource').map((entry) => entry.name)
-        return files.every((file) => urls.some((url) => url.endsWith(file)))
-      },
-      null,
-      { polling: 200, timeout: WAIT },
-    )
+    await page.waitForFunction(() => window.__rush.fetched(), null, { polling: 200, timeout: WAIT })
   const start = page.locator('#start')
   if (tap) await start.tap()
   else await start.click()
+  if (card) {
+    await page.locator('#panel > .primary').click()
+    await page.locator('#panel .lineupCard').waitFor({ timeout: WAIT })
+    await page.waitForFunction((n) => window.__rush.state().minds === n, RIVALS, { timeout: WAIT })
+    await page.locator('#panel > .primary').click()
+    await page.locator('#overlay').waitFor({ state: 'hidden', timeout: WAIT })
+  }
   await page.locator('#hud').waitFor({ state: 'visible', timeout: WAIT })
   await page.waitForFunction(() => window.__rush?.state()?.phase === 'count', null, { timeout: WAIT })
 }
@@ -361,7 +361,8 @@ async function standings(page, s) {
 // input, to the last digit, and so does a heat with minds in which no decision (an intent) has taken effect.
 // Decisions change it. Their answers come in real time, so in play two live heats of a seed can differ.
 // Here an answer can only arrive between two slices of advance(), and the heat came out the same in seven
-// runs, three of them on a busy machine, though the number of turns varied. So it runs twice and must repeat.
+// runs, three of them on a busy machine, though the number of turns varied. So it runs twice and must repeat,
+// also with the minds asked for before the course loads the first time and behind the line-up card the second.
 const results = new Map()
 function same(course, label, s, order, minds) {
   assert.equal(s.minds, minds, `${label}: rivals with a mind`)
@@ -417,12 +418,14 @@ for (const [course, query] of [
     ['web build without Relate', origin + field(query, '&relate=0'), {}, 0],
     ['offline file', offline + field(query), { blockNetwork: true }, 0],
     ['web build', origin + field(query), {}, RIVALS],
-    ...(course === 'Rising Wolf' ? [['web build again', origin + field(query), {}, RIVALS]] : []),
+    ...(course === 'Rising Wolf'
+      ? [['web build, minds behind the card', origin + field(query, '&prerace'), { card: true }, RIVALS]]
+      : []),
   ]) {
     test(`${course}, ${label}: a seeded heat of ${RIVALS} rivals races to the finish`, async () => {
       const { page, errors, close } = await open(url, options)
       try {
-        await startField(page, { fetched: minds > 0 })
+        await startField(page, { fetched: minds > 0, card: options.card })
         await scriptedStart(page, (on) => (on ? page.keyboard.down('ArrowUp') : page.keyboard.up('ArrowUp')))
         const s = await pilotToFinish(page)
         same(course, label, s, await standings(page, s), minds)
