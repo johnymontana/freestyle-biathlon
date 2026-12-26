@@ -311,3 +311,82 @@ test('a finale closed while a skip waits for the field leaves the next heat clea
   assert.deepEqual(second.log, ['settled', 'results'])
   assert.deepEqual(first.log, [], 'the closed one calls nothing')
 })
+
+// A field that comes home a rider every `every` frames, as slow devices bring it.
+function slowField(every) {
+  const { heat, trace } = raced()
+  const out = heat.riders.filter((r) => r.finishedAt === null)
+  const home = heat.riders.length - out.length
+  let frames = 0
+  const run = {
+    heat,
+    settled: false,
+    finish() {
+      if (++frames % every === 0) out.shift().finishedAt = heat.clock + frames
+      return (run.settled = !out.length)
+    },
+    results: () => [],
+  }
+  return { heat, trace, run, home }
+}
+
+test('a wait for the field shows how many are home and offers the menu, and nothing before a second', (t) => {
+  for (const [from, start] of [
+    ['the run-out', (s) => s.flow.key('Escape')],
+    ['the board', (s) => (s.flow.key('Enter'), s.press('Continue'))],
+  ]) {
+    const field = slowField(90)
+    const s = staged(t, field)
+    assert.equal(s.flow.hurried, false, 'the run-out is drawn')
+    start(s)
+    assert.equal(s.flow.hurried, true, 'the race home is not')
+    s.frames(55)
+    if (from === 'the board') assert.ok(s.panelOpen() && s.bar() === null, 'the board stays for a short wait')
+    else
+      assert.deepEqual([s.bar().skip, /finish/i.test(s.bar().says)], [false, true], 'Skip has done its work')
+    s.flow.key('KeyP')
+    s.flow.pad((code) => code === 'KeyP')
+    assert.deepEqual(s.log, [])
+    s.frames(10)
+    const n = (home) => home + ' of ' + field.heat.riders.length + ' riders home'
+    assert.deepEqual(s.bar(), { says: n(field.home), skip: false, leave: true }, from)
+    assert.equal(s.panelOpen(), false)
+    s.frames(60)
+    assert.equal(s.bar().says, n(field.home + 1))
+    // What a player presses to hurry it does not leave.
+    for (const code of ['Escape', 'Enter', 'Space']) s.flow.key(code)
+    s.flow.pad((code) => code === 'Space' || code === 'ShiftLeft')
+    assert.deepEqual(s.log, [])
+    s.finish()
+    assert.deepEqual(s.log, ['settled', 'results'], from)
+    assert.equal(s.flow.hurried, false)
+  }
+})
+
+test('a player may leave a wait for the field with the button, P or Start', (t) => {
+  for (const leave of [
+    (s) => s.pressLeave(),
+    (s) => assert.ok(s.flow.key('KeyP')),
+    (s) => assert.ok(s.flow.pad((code) => code === 'KeyP')),
+  ]) {
+    const s = staged(t, slowField(1000))
+    s.flow.key('Escape')
+    s.frames(61)
+    leave(s)
+    assert.deepEqual(s.log, ['left'])
+  }
+})
+
+test('the podium holds for its time however long it was waited for', (t) => {
+  const s = staged(t, slowField(400))
+  s.flow.key('Enter')
+  s.press('Continue')
+  while (!s.run.settled) s.frames(1)
+  assert.equal(s.flow.stage, 'podium')
+  assert.deepEqual([s.bar().skip, s.bar().leave], [true, false], 'the bar is the podium\u2019s again')
+  assert.match(s.bar().says, /^1st /)
+  s.frames(60 * PODIUM_HOLD - 2)
+  assert.deepEqual(s.log, ['settled'])
+  s.frames(3)
+  assert.deepEqual(s.log, ['settled', 'results'])
+})

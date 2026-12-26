@@ -1630,6 +1630,10 @@ function startFinale() {
       if (tape?.duration > 0) show('watchReplay')
       results()
     },
+    onLeave() {
+      keepRun()
+      menu()
+    },
   })
 }
 // The heat's finishing table in the results panel, refreshed as the rest of the field finishes.
@@ -2289,11 +2293,8 @@ function openMap() {
 }
 $('pause').onclick = pause
 $('navmap').onclick = openMap
-function results() {
-  clearImpact()
-  paused = true
-  resetInput()
-  sound.mix('results')
+// Stores what the player's own run set and returns the best before it.
+function keepRun() {
   // A test's piloted run (?e2e) reads the best but never sets one.
   const record = recordKey({
     course: race.course,
@@ -2313,6 +2314,14 @@ function results() {
     })
     profile.save()
   }
+  return prev
+}
+function results() {
+  clearImpact()
+  paused = true
+  resetInput()
+  sound.mix('results')
+  const prev = keepRun()
   sound.speak(race.score > prev ? 'best' : 'finish')
   resultsPanel(prev)
   if (__RELATE__ && run?.heat) career?.afterHeat()
@@ -3397,7 +3406,8 @@ function tick(ts) {
     const impact = impactFeel.frame(dt)
     const flash = (impact.flash * 0.35).toFixed(3)
     if (impactFlash.style.opacity !== flash) impactFlash.style.opacity = flash
-    if ((graphics.due(ts) || changed) && impact.draw) {
+    // The finish draws nothing while it races the field home (#454).
+    if ((graphics.due(ts) || changed) && impact.draw && !finish?.hurried) {
       if (phases) world.renderer.info.reset()
       // Reduce motion holds the graded range's rings still and moves the view by the hold (#318).
       world.sightHold =

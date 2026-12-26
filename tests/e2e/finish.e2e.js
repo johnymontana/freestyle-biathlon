@@ -1,0 +1,253 @@
+// The way home in the built game (#454, #440): the riders' minds go on once the player has finished, a
+// skip that has to wait says how far the field is and lets the player leave, and the career's delete
+// button does what the player answers. Run after `pnpm build`.
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { after, before, test } from 'node:test'
+import { chromium } from 'playwright'
+
+const port = 4189
+const origin = `http://127.0.0.1:${port}/`
+const vite = fileURLToPath(new URL('../../node_modules/vite/bin/vite.js', import.meta.url))
+const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
+const WAIT = 180_000
+const shots = new URL('../../test-results/e2e/', import.meta.url)
+mkdirSync(shots, { recursive: true })
+const shot = (page, name) => page.screenshot({ path: fileURLToPath(new URL(name, shots)) })
+const DESKTOP = { width: 1280, height: 800 }
+const PHONE = { width: 390, height: 844 }
+
+let server, browser
+before(async () => {
+  server = spawn(
+    process.execPath,
+    [vite, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
+    { stdio: 'ignore' },
+  )
+  for (let i = 0; i < 100; i++) {
+    try {
+      if ((await fetch(origin)).ok) break
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 100))
+  }
+  browser = await chromium.launch({ args })
+})
+after(async () => {
+  await browser?.close()
+  server?.kill()
+})
+
+async function visit(query, viewport = DESKTOP) {
+  const context = await browser.newContext({ viewport })
+  context.setDefaultTimeout(WAIT)
+  await context.addInitScript(() => {
+    localStorage.setItem('glacier.controls.v2', JSON.stringify({ version: 2, quality: 0, adaptive: false }))
+    // The draws so far.
+    window.draws = 0
+    const { drawElements } = WebGL2RenderingContext.prototype
+    WebGL2RenderingContext.prototype.drawElements = function (...args) {
+      window.draws++
+      return drawElements.apply(this, args)
+    }
+    // The race worker: what it was asked, and answers that come `answerMs` later.
+    window.asked = []
+    window.answerMs = 0
+    window.Worker = new Proxy(Worker, {
+      construct(Worker, args) {
+        const worker = new Worker(...args)
+        if (!/race-worker/.test(args[0])) return worker
+        return {
+          postMessage: (message) => (window.asked.push(message.op), worker.postMessage(message)),
+          terminate: () => worker.terminate(),
+          set onmessage(hear) {
+            worker.onmessage = ({ data }) =>
+              window.answerMs ? setTimeout(hear, window.answerMs, { data }) : hear({ data })
+          },
+        }
+      },
+    })
+  })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
+  await page.goto(origin + query)
+  await page.locator('#start').waitFor({ state: 'visible' })
+  return { page, errors, close: () => context.close() }
+}
+
+const state = (page) => page.evaluate(() => window.__rush.state())
+
+// A heat of seven rivals with minds, raced to the moment the player crosses the line.
+async function atTheLine(viewport) {
+  const visited = await visit('?run=13&rivals=7&e2e&finale&seed=40062', viewport)
+  const { page } = visited
+  await page.waitForFunction(
+    () => {
+      const urls = performance.getEntriesByType('resource').map((entry) => entry.name)
+      const files = document.querySelector('meta[name="relate"]').content.split(' ')
+      return files.every((file) => urls.some((url) => url.endsWith(file)))
+    },
+    null,
+    { polling: 200 },
+  )
+  // A start waits a second for the minds and no longer, so the worker gets them open beforehand.
+  await page.evaluate(() => document.getElementById('start').click())
+  await page.waitForFunction(() => window.__rush.state()?.phase === 'count')
+  assert.equal((await state(page)).minds, 7)
+  await page.evaluate(() => window.__rush.advance(400, { pilot: true, settle: false }))
+  await page.locator('.finale').waitFor({ state: 'visible' })
+  const line = await state(page)
+  assert.equal(line.phase, 'done')
+  assert.equal(line.settled, false, 'rivals are still on the course')
+  return { ...visited, line }
+}
+
+test('the riders keep their minds after the player has finished, and a skip waits for them', async () => {
+  const { page, errors, line, close } = await atTheLine()
+  try {
+    await page.keyboard.press('Escape')
+    await page.locator('#standings').waitFor({ state: 'visible' })
+    const home = await state(page)
+    assert.equal(home.settled, true)
+    // Seven riders take five turns a second each until they are home.
+    assert.ok(home.turns - line.turns > 100, `${home.turns - line.turns} turns after the line`)
+    assert.equal(await page.locator('.finale').count(), 0)
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
+for (const [name, viewport] of Object.entries({ desktop: DESKTOP, phone: PHONE }))
+  test(`a long wait after a skip shows who is home and lets the player leave, ${name}`, async () => {
+    const { page, errors, close } = await atTheLine(viewport)
+    try {
+      const bar = page.locator('.finale')
+      const [skip, leave] = [bar.getByRole('button', { name: 'Skip' }), bar.locator('.leave')]
+      assert.deepEqual([await skip.isVisible(), await leave.isVisible()], [true, false])
+      await page.evaluate(() => (window.answerMs = 150))
+      await skip.click()
+      await leave.waitFor({ state: 'visible' })
+      assert.equal(await skip.isVisible(), false)
+      const status = bar.getByRole('status')
+      assert.match(await status.textContent(), /^[1-7] of 8 riders home$/)
+      // Nothing is drawn meanwhile: that would take most of a slow device's time.
+      const draws = () => page.evaluate(() => window.draws)
+      const before = await draws()
+      assert.ok(before > 0)
+      await page.waitForTimeout(500)
+      assert.equal(await draws(), before)
+      // A player who presses on does not leave by it.
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Enter')
+      assert.equal(await leave.isVisible(), true)
+      await shot(page, `run-home-${name}.png`)
+      await leave.click()
+      await page.locator('#start').waitFor({ state: 'visible' })
+      assert.equal(await bar.count(), 0)
+      assert.equal(await state(page), null)
+      const freed = () => window.asked.filter((op) => op === 'free').length >= 7
+      await page.waitForFunction(freed, null, { polling: 100 })
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
+  })
+
+// A career of one heat, as Back up career writes it.
+const BACKUP = {
+  format: 'glacier-rush-career',
+  schema: 2,
+  engine: 'test',
+  nodes: [
+    { id: 1, label: 'Meta', props: { schema: 2, engine: 'test' } },
+    { id: 2, label: 'Rider', props: { id: 'player', name: 'You', kind: 'player' } },
+    {
+      id: 3,
+      label: 'Heat',
+      props: { n: 1, run: 13, course: 'rising-wolf', at: 1_700_000_000_000, seed: 7 },
+    },
+  ],
+  rels: [{ a: 2, b: 3, type: 'RODE', props: { pos: 1, time: 91.5, score: 2000 } }],
+}
+
+for (const [name, viewport] of Object.entries({ desktop: DESKTOP, phone: PHONE }))
+  test(`the question about the career's deletion takes Escape for no and never stays open, ${name}`, async () => {
+    const { page, errors, close } = await visit('', viewport)
+    const says = (text) =>
+      page.waitForFunction((t) => document.getElementById('careerStatus').textContent.startsWith(t), text)
+    const erase = page.locator('#deleteCareer')
+    const dialog = page.locator('#setup')
+    const question = dialog.locator('p', { hasText: 'Delete the career history' })
+    const settings = async () => {
+      await page.locator('#settings').click()
+      await page.locator('[data-page="install"]').click()
+      await erase.waitFor({ state: 'visible' })
+    }
+    const focused = () => page.evaluate(() => document.activeElement.id)
+    try {
+      await settings()
+      // The first press of a visit opens the career, which takes a moment.
+      const working = page.evaluate(() => {
+        document.getElementById('deleteCareer').click()
+        return document.getElementById('careerStatus').textContent
+      })
+      assert.equal(await working, 'Opening career history…')
+      await says('There is no career history to delete.')
+      assert.equal(await question.isVisible(), false)
+      await shot(page, `no-history-${name}.png`)
+
+      await page.locator('#careerFile').setInputFiles({
+        name: 'glacier-rush-career.json',
+        mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify(BACKUP)),
+      })
+      await page.locator('#careerYes').click()
+      await says('Career restored: 1 heat and 1 rider.')
+
+      await erase.click()
+      await question.waitFor({ state: 'visible' })
+      assert.equal(await focused(), 'careerNo')
+      await shot(page, `delete-history-${name}.png`)
+      await page.keyboard.press('Escape')
+      await says('Career kept.')
+      assert.deepEqual([await question.isVisible(), await dialog.isVisible()], [false, true])
+      assert.equal(await focused(), 'deleteCareer')
+      await page.keyboard.press('Escape')
+      await dialog.waitFor({ state: 'hidden' })
+
+      await settings()
+      await erase.click()
+      await question.waitFor({ state: 'visible' })
+      await page.locator('#setupClose').click()
+      await settings()
+      assert.equal(await question.isVisible(), false, 'the question went with the panel')
+
+      // The page goes as soon as the player has answered. Whether the deletion was done by then or not,
+      // the browser is not blamed for it.
+      await erase.click()
+      await question.waitFor({ state: 'visible' })
+      await page.evaluate(() => {
+        document.getElementById('careerYes').click()
+        location.reload()
+      })
+      await page.waitForFunction(() => document.getElementById('careerStatus')?.textContent === '')
+      await page.locator('#start').waitFor({ state: 'visible' })
+      await settings()
+      await erase.click()
+      await page.waitForFunction(() => !document.getElementById('deleteCareer').disabled)
+      assert.doesNotMatch(await page.evaluate(() => document.body.innerText), /cleared by the browser/)
+      if (await question.isVisible()) {
+        await page.locator('#careerYes').click()
+        await says('Career history deleted.')
+        await erase.click()
+      }
+      await says('There is no career history to delete.')
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
+  })
