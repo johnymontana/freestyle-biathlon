@@ -11,7 +11,7 @@ import { figureAssets, skierCopy } from './scene-assets.js'
 import { locate, track } from './world.js'
 
 export { benchOptions } from './frame-trial-heat.js'
-// Rivals further than this from the camera rider are hidden, as the markers in #53 are.
+// Rivals further than this from the camera rider are hidden, as HIDE_BEYOND in src/rivals/view.js.
 const FAR = 400
 
 // One full-detail skier per rival, each with its own bones and materials. World.dispose

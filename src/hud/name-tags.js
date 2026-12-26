@@ -106,8 +106,9 @@ export function nameTag(rider) {
   }
 }
 
-// Tags for a field of riders, each a child of its marker group. update() is given the camera,
-// each rider's state (or null) and place, and whether the player is in the range sight.
+// Tags for a field of riders, each a child of the group that stands at its rider. update() is
+// given the camera, each rider's state (or null) and place, and whether the player is in the
+// range sight.
 export function nameTags(riders, groups) {
   const tags = riders.map((rider, i) => {
     const tag = nameTag(rider)

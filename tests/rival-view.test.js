@@ -2,12 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
-import { Group, PerspectiveCamera, Vector3 } from 'three'
+import { Box3, Group, PerspectiveCamera, Vector3 } from 'three'
 import { natureLoader } from '../src/nature.js'
 import { levels, skier } from '../src/rider.js'
 import { makeCourse } from '../src/geo.js'
 import { grid } from './grid.js'
-import { POSED_WITHIN, SHADOW_WITHIN, rivalViews } from '../src/rivals/view.js'
+import { HIDE_BEYOND, POSED_WITHIN, SHADOW_WITHIN, rivalViews } from '../src/rivals/view.js'
+import { SLOTS } from '../src/tailoring.js'
 import { rivals, startHeat } from '../src/rivals/field.js'
 import { rival } from '../src/rivals/policy.js'
 
@@ -43,6 +44,15 @@ const flat = (g, r) => {
   return null
 }
 
+// How each rival is drawn: 0 as a full skier, 1 or 2 as a stand-in, null when it is not.
+const drawn = (views) => views.views.map((v) => (v.view.root.visible ? v.level : null))
+// The meshes of a rival that the renderer would draw.
+const seen = (v) => {
+  const out = []
+  if (v.view.root.visible) v.view.root.traverse((m) => m.isMesh && m.visible && out.push(m))
+  return out
+}
+
 function camera(at) {
   const c = new PerspectiveCamera(60, 1.5, 0.1, 2000)
   c.position.set(0, 2, -at)
@@ -59,8 +69,8 @@ test('each rival is a clone of the rig with one skeleton, shared geometry and it
   const parent = new Group()
   const views = rivalViews(parent, null, source, rivals(h), flat)
   views.update(h.player.race, camera(h.player.race.d), { posed: 7, shadows: true }, views.live)
-  // A rival at full detail keeps the full skier's meshes, with its parts folded in (#165), and
-  // drops the lower levels (#171).
+  // A rival at full detail draws the full skier's meshes, with its parts folded in (#165), and
+  // hides the lower levels (#171).
   const names = []
   source.traverse(
     (m) => m.isSkinnedMesh && !levels.includes(m.name) && !m.name.includes('-') && names.push(m.name),
@@ -71,25 +81,25 @@ test('each rival is a clone of the rig with one skeleton, shared geometry and it
   const positions = new Map()
   for (const { view } of views.views) {
     assert.deepEqual(
-      view.meshes.map((m) => m.name),
+      view.meshes(0).map((m) => m.name),
       names,
     )
-    assert.ok(view.meshes.every((m) => m.skeleton === view.skeleton))
+    for (const level of [0, 1, 2]) assert.ok(view.meshes(level).every((m) => m.skeleton === view.skeleton))
     // A mesh without parts keeps the model's geometry; one with parts shares its vertices
     // with every rider and indexes the parts its rider wears.
-    for (const m of view.meshes) {
+    for (const m of [0, 1, 2].flatMap(view.meshes)) {
       if (!positions.has(m.name)) positions.set(m.name, m.geometry.attributes.position)
       assert.equal(m.geometry.attributes.position, positions.get(m.name), m.name)
     }
-    assert.ok(view.meshes.some((m) => geometries.has(m.geometry)))
-    const shell = view.meshes.filter((m) => m.material.name === 'Shell')
+    assert.ok(view.meshes(0).some((m) => geometries.has(m.geometry)))
+    const shell = view.meshes(0).filter((m) => m.material.name === 'Shell')
     assert.ok(shell.length > 0)
     for (const m of shell) jackets.add(m.material)
-    assert.ok(view.meshes.some((m) => m.material.name === 'Canvas'))
+    assert.ok(view.meshes(0).some((m) => m.material.name === 'Canvas'))
   }
   // Each rival wears its persona's palette (#164).
   for (const { rider, view } of views.views)
-    for (const m of view.meshes) {
+    for (const m of view.meshes(0)) {
       const livery = m.material.userData.livery
       if (!livery) continue
       assert.equal(livery.painted.value, 1, m.name)
@@ -123,7 +133,7 @@ test('a rival is posed exactly as the player rig would be in the same race state
   }
 })
 
-test('the nearest riders in sight up to the profile cap are skiers; the rest are markers', async () => {
+test('the nearest riders in sight up to the profile cap are full skiers; the rest are stand-ins', async () => {
   const source = await rig()
   const h = heat(7, 0)
   const field = rivals(h)
@@ -138,39 +148,137 @@ test('the nearest riders in sight up to the profile cap are skiers; the rest are
   const viewer = { d: 100, lateral: 30 }
   const shown = (limits) => {
     views.update(viewer, camera(100), limits, views.live)
-    return views.views.map((v) => v.view.root.visible)
+    return drawn(views)
   }
-  assert.deepEqual(shown({ posed: 3, shadows: true }), [true, true, true, false, false, false, false])
-  assert.deepEqual(shown({ posed: 7, shadows: true }), [true, true, true, true, true, false, false])
+  assert.deepEqual(shown({ posed: 3, shadows: true }), [0, 0, 0, 1, 2, 2, null])
+  assert.deepEqual(shown({ posed: 7, shadows: true }), [0, 0, 0, 0, 0, 2, null])
   assert.ok(ahead[4] <= POSED_WITHIN && ahead[5] > POSED_WITHIN)
-  // Shadows within SHADOW_WITHIN only, and never where the profile turns them off.
-  const casts = () => views.views.map((v) => v.view.meshes[0].castShadow)
+  // Shadows within SHADOW_WITHIN only, and never where the profile turns them off or from a
+  // stand-in.
+  const casts = () => views.views.map((v) => seen(v).some((m) => m.castShadow))
   shown({ posed: 7, shadows: true })
   assert.deepEqual(
     casts().slice(0, 5),
     ahead.slice(0, 5).map((a) => Math.hypot(a, 2) <= SHADOW_WITHIN),
   )
+  shown({ posed: 1, shadows: true })
+  assert.deepEqual(casts().slice(0, 3), [true, false, false])
   shown({ posed: 2, shadows: false })
-  assert.ok(
-    casts()
-      .slice(0, 2)
-      .every((c) => !c),
-  )
-  // In replay a tape without rivals hides them all.
-  assert.ok(shown({ posed: 7, shadows: true }).some(Boolean))
+  assert.ok(casts().every((c) => !c))
+  // Past the last distance nothing is drawn, and in replay a tape without rivals hides them all.
+  field[5].race.d = 100 + HIDE_BEYOND + 1
+  assert.equal(shown({ posed: 7, shadows: true })[5], null)
   views.update(viewer, camera(100), { posed: 7, shadows: true }, [])
-  assert.ok(views.views.every((v) => !v.view.root.visible))
+  assert.deepEqual(drawn(views), Array(7).fill(null))
 })
 
-test("dispose removes every rival and frees only the rivals' own materials", async () => {
+test("a stand-in is one mesh with skis, poles and a rifle, in the rider's colours and outline", async () => {
+  const source = await rig()
+  const field = rivals(heat(5, 12))
+  const parent = new Group()
+  const views = rivalViews(parent, null, source, field, flat)
+  const bones = (m) => {
+    const { skinIndex, skinWeight } = m.geometry.attributes
+    const worn = new Set(m.geometry.index.array)
+    const names = new Set()
+    for (const v of worn) if (skinWeight.getX(v) > 0.5) names.add(m.skeleton.bones[skinIndex.getX(v)].name)
+    return names
+  }
+  for (const [back, level] of [
+    [8, 1],
+    [100, 2],
+  ])
+    for (const [i, { race }] of field.entries()) {
+      views.update({ d: 0, x: 0, line: null }, camera(race.d - back), { posed: 0, shadows: true }, [
+        ...field.map((r, k) => (k === i ? { ...r.race, x: 0, lateral: 60 } : null)),
+      ])
+      const v = views.views[i]
+      const meshes = seen(v)
+      assert.equal(meshes.length, 1, `${v.rider.id} is one draw`)
+      const [m] = meshes
+      assert.equal(m.name, levels[level])
+      assert.equal(m.castShadow, false)
+      const { palette, painted } = m.material.userData.livery
+      assert.equal(painted.value, 1)
+      SLOTS.forEach((slot, k) =>
+        assert.equal('#' + palette.value[k].getHexString(), v.rider.persona.palette[slot], slot),
+      )
+      // Every slot of the livery has faces on it, the skis among them, and the skis' feet, the
+      // poles' grips and the rifle are in the mesh.
+      const colour = m.geometry.attributes.color
+      const slots = new Set([...m.geometry.index.array].map((n) => Math.round(colour.getW(n) * 8)))
+      SLOTS.forEach((slot, k) => assert.ok(slots.has(k), slot))
+      const held = bones(m)
+      for (const name of ['BootL', 'BootR', 'GripL', 'GripR', 'Rifle']) assert.ok(held.has(name), name)
+    }
+  views.dispose()
+})
+
+test('a rider changes between full skier and stand-in without a jump in place, size or pose', async () => {
+  const source = await rig()
+  const field = rivals(heat(3, 12))
+  const views = rivalViews(new Group(), null, source, field, flat)
+  // The box around what is drawn, in metres, posed as the vertex shader poses it.
+  const box = (v) => {
+    const out = new Box3()
+    const p = new Vector3()
+    v.view.root.updateMatrixWorld(true)
+    v.view.skeleton.update()
+    for (const m of seen(v))
+      for (const n of new Set(m.geometry.index.array))
+        out.expandByPoint(m.getVertexPosition(n, p).applyMatrix4(m.matrixWorld))
+    return out
+  }
+  // At the start, carving, in the air and at the range.
+  const { race } = field[0]
+  const states = [
+    { phase: 'count', count: 1, speed: 0 },
+    { phase: 'ski', elapsed: 20, turn: 0.7, tuck: 1, speed: 24, air: null, down: null },
+    {
+      phase: 'ski',
+      elapsed: 20,
+      turn: -0.4,
+      tuck: 0,
+      speed: 20,
+      air: null,
+      down: { cause: 'balance', t: 1, recovery: 3 },
+    },
+    { phase: 'range', clock: 10, clockStart: 16, speed: 0, turn: 0, tuck: 0, air: null, down: null },
+  ].map((s) =>
+    Object.assign(Object.create(race), { d: 40, x: 0, line: null, contact: null, impact: null }, s),
+  )
+  for (const state of states) {
+    const at = (posed) => {
+      views.update({ d: 0, x: 0, line: null }, camera(30), { posed, shadows: true }, [state])
+      const v = views.views[0]
+      return { level: v.level, box: box(v), bones: v.view.skeleton.bones.map((b) => b.matrixWorld.clone()) }
+    }
+    const full = at(1)
+    const standIn = at(0)
+    assert.deepEqual([full.level, standIn.level], [0, 1])
+    // The same bones in the same places, so skis, hands and head cannot move.
+    full.bones.forEach((m, i) => assert.deepEqual(m.elements, standIn.bones[i].elements))
+    // The coarser mesh fills the same space, to the 4 cm its outline may differ by.
+    for (const side of ['min', 'max'])
+      assert.ok(
+        full.box[side].distanceTo(standIn.box[side]) < 0.04,
+        `${state.phase} ${side} ${full.box[side].distanceTo(standIn.box[side])}`,
+      )
+  }
+  views.dispose()
+})
+
+test("dispose removes every rival and frees only the rivals' own materials and bones", async () => {
   const source = await rig()
   const h = heat(3, 0)
   const parent = new Group()
   const views = rivalViews(parent, null, source, rivals(h), flat)
   const freed = new Set()
   const geometries = []
+  let bones = 0
+  for (const { view } of views.views) view.skeleton.dispose = () => bones++
   for (const { view } of views.views)
-    for (const m of view.meshes) {
+    for (const m of [0, 1, 2].flatMap(view.meshes)) {
       m.material.addEventListener('dispose', () => freed.add(m.material))
       m.geometry.addEventListener('dispose', () => geometries.push(m.geometry))
     }
@@ -180,7 +288,10 @@ test("dispose removes every rival and frees only the rivals' own materials", asy
   views.dispose()
   assert.equal(parent.children.length, 0)
   assert.deepEqual(freed, owned)
-  assert.ok(views.views.every(({ view }) => view.meshes.every((m) => freed.has(m.material))))
+  assert.ok(
+    views.views.every(({ view }) => [0, 1, 2].flatMap(view.meshes).every((m) => freed.has(m.material))),
+  )
+  assert.equal(bones, 3, "each rider's bone texture is freed")
   assert.ok([...freed].every((m) => !sourceMaterials.has(m)))
   assert.equal(geometries.length, 0)
 })
@@ -191,7 +302,7 @@ test('rivals share the textile tiles and leave the source materials unpatched', 
   const tiles = (views) => {
     const maps = new Set()
     for (const { view } of views.views)
-      for (const m of view.meshes) if (m.material.bumpMap) maps.add(m.material.bumpMap)
+      for (const m of view.meshes(0)) if (m.material.bumpMap) maps.add(m.material.bumpMap)
     return maps
   }
   const first = tiles(field())
@@ -201,7 +312,7 @@ test('rivals share the textile tiles and leave the source materials unpatched', 
   source.traverse((m) => m.isMesh && assert.equal(m.material.userData.livery, undefined, m.name))
 })
 
-test('a rider near the cap or the 150 m limit does not flicker between skier and marker', async () => {
+test('a rider near the cap or the 150 m limit does not flicker between full skier and stand-in', async () => {
   const source = await rig()
   const h = heat(2, 0)
   const [a, b] = rivals(h)
@@ -213,14 +324,14 @@ test('a rider near the cap or the 150 m limit does not flicker between skier and
   b.race.d = 51
   const shown = () => {
     views.update(viewer, camera(0), { posed: 1, shadows: true }, views.live)
-    return views.views.map((v) => v.view.root.visible)
+    return views.views.map((v) => v.level === 0)
   }
   assert.deepEqual(shown(), [true, false])
   a.race.d = 52
   assert.deepEqual(shown(), [true, false])
   a.race.d = 51 + 13
   assert.deepEqual(shown(), [false, true])
-  // Around POSED_WITHIN a skier stays a skier for a few metres past it.
+  // Around POSED_WITHIN a full skier stays one for a few metres past it.
   b.race.d = 500
   a.race.d = POSED_WITHIN - 2
   assert.deepEqual(shown(), [true, false])
@@ -228,6 +339,76 @@ test('a rider near the cap or the 150 m limit does not flicker between skier and
   assert.deepEqual(shown(), [true, false])
   a.race.d = POSED_WITHIN + 20
   assert.deepEqual(shown(), [false, false])
+  // A stand-in does not change level frame by frame around the switch to the lowest level.
+  const level = (d) => {
+    a.race.d = d
+    views.update(viewer, camera(0), { posed: 0, shadows: true }, views.live)
+    return views.views[0].level
+  }
+  assert.deepEqual([60, 71, 73, 71, 67, 64, 71].map(level), [1, 1, 2, 2, 2, 1, 1])
+})
+
+test('a rider just ahead takes the full skier from riders further down the course', async () => {
+  // Reynolds Creek, seed 10, 7.3 s after the start (#451): three full skiers at 10 to 13 m kept a
+  // rider at 9 m, and then one at 6 m, from being one while the slack was 12 m whatever the distance.
+  const field = rivals(heat(5, 0))
+  const views = rivalViews(new Group(), null, await rig(), field, flat)
+  const viewer = { d: 4.6, lateral: 30 }
+  const shown = (...d) => {
+    field.forEach(({ race }, i) => Object.assign(race, { d: d[i], x: 0 }))
+    views.update(viewer, camera(0), { posed: 3, shadows: true }, views.live)
+    return views.views.map((v) => v.level === 0)
+  }
+  assert.deepEqual(shown(-9, 13, 10.5, 12, -6), [false, true, true, true, false])
+  assert.deepEqual(shown(9.1, 13, 10.5, 12, -6), [true, false, true, true, false])
+  assert.deepEqual(shown(9.1, 13, 10.5, 12, 6.3), [true, false, true, false, true])
+})
+
+test('no rider in view changes between full skier and stand-in twice within half a second', async () => {
+  const [a, b] = rivals(heat(2, 0))
+  const views = rivalViews(new Group(), null, await rig(), [a, b], flat)
+  Object.assign(a.race, { d: 10, x: 0 })
+  Object.assign(b.race, { d: 30, x: 0 })
+  const viewer = { d: 0, x: 0, lateral: 0 }
+  const shown = (t, reset = false) => {
+    views.update(viewer, camera(-6), { posed: 1, shadows: true }, views.live, reset, { t })
+    return views.views.map((v) => v.level === 0)
+  }
+  assert.deepEqual(shown(1), [true, false])
+  // The nearer rider slips onto the viewer, where it is not drawn, and out again.
+  a.race.d = 3
+  assert.deepEqual(shown(1.1), [false, true])
+  a.race.d = 5
+  for (const t of [1.2, 1.4, 1.59]) assert.deepEqual(shown(t), [false, true], `at ${t} s`)
+  assert.deepEqual(shown(1.61), [true, false])
+  // A seek chooses afresh, and a clock that ran back holds nothing.
+  b.race.d = 1
+  b.race.x = 2
+  assert.deepEqual(shown(1.7, true), [false, true])
+  a.race.d = b.race.d = 20
+  a.race.x = 0
+  Object.assign(a.race, { d: 5 })
+  assert.deepEqual(shown(0.4), [true, false])
+})
+
+test('a full skier at the edge of the view does not lose its place frame by frame', async () => {
+  const [a, b] = rivals(heat(2, 0))
+  const views = rivalViews(new Group(), null, await rig(), [a, b], flat)
+  Object.assign(b.race, { d: 60, x: 0 })
+  a.race.d = 10
+  const shown = (x) => {
+    a.race.x = x
+    views.update({ d: 0, lateral: 30 }, camera(0), { posed: 1, shadows: true }, views.live)
+    return views.views.map((v) => v.level)
+  }
+  // The half width of the view 10 m ahead, and a skier's reach beyond it.
+  const edge = 10 * Math.tan(Math.PI / 6) * 1.5
+  let x = edge
+  while (shown(x)[0] === 0) x += 0.05
+  assert.deepEqual(shown(x), [null, 0])
+  assert.deepEqual(shown(x - 0.1), [null, 0], 'it comes back only once well inside')
+  assert.deepEqual(shown(edge), [0, 1])
+  assert.deepEqual(shown(x - 0.1), [0, 1])
 })
 
 test('the named pass rival keeps a posed slot and a tag at contact, only in the highlight', async () => {
@@ -237,19 +418,20 @@ test('the named pass rival keeps a posed slot and a tag at contact, only in the 
   const states = field.map(({ race }, i) => ({ ...race, x: 0, line: null, d: [85, 90, 101][i] }))
   const visible = (pair) => {
     views.update(viewer, camera(80), { posed: 2, shadows: false }, states, false, { pair })
-    return views.views.map((v) => v.view.root.visible)
+    return drawn(views)
   }
-  assert.deepEqual(visible(), [true, true, false])
-  assert.deepEqual(visible(field[2].id), [true, false, true])
-  assert.equal(views.markers.views[2].g.visible, true)
-  assert.equal(views.markers.views[2].mesh.visible, false)
-  assert.deepEqual(visible(), [true, true, false])
+  // At contact the rider is on the viewer's own place, so without the highlight it is not drawn.
+  assert.deepEqual(visible(), [0, 0, null])
+  assert.deepEqual(visible(field[2].id), [0, 1, 0])
+  assert.equal(views.views[2].post.visible, true)
+  assert.deepEqual(visible(), [0, 0, null])
+  assert.equal(views.views[2].post.visible, false)
   states[2].far = true
-  assert.deepEqual(visible(field[2].id), [true, true, false])
+  assert.deepEqual(visible(field[2].id), [0, 0, 1])
   views.dispose()
 })
 
-test('in replay rivals come from the tape: a far one is a marker, a missing one hidden, and a seek starts afresh', async () => {
+test('in replay rivals come from the tape: a far one is a stand-in, a missing one hidden, and a seek starts afresh', async () => {
   const source = await rig()
   const h = heat(3, 0)
   const field = rivals(h)
@@ -266,22 +448,22 @@ test('in replay rivals come from the tape: a far one is a marker, a missing one 
   // A replayed viewer has no lateral getter; one rival sits right on it.
   const viewer = { d: 100, x: 0, line: null }
   views.update(viewer, camera(100), { posed: 7, shadows: true }, states)
-  const [skier, far, missing] = views.views.map((v) => v.view.root.visible)
-  const marked = views.markers.views.map((m) => m.g.visible)
-  assert.deepEqual([skier, far, missing], [true, false, false])
-  assert.deepEqual(marked, [true, true, false])
-  assert.equal(views.markers.views[1].mesh.visible, true, 'a far rival is a capsule')
+  assert.deepEqual(drawn(views), [0, 1, null])
+  assert.deepEqual(
+    views.views.map((v) => v.post.visible),
+    [true, true, false],
+  )
   views.update(viewer, camera(100), { posed: 7, shadows: true }, [
     { ...states[0], d: 101, x: 0.5, line: null },
   ])
-  assert.equal(views.markers.views[0].g.visible, false, 'a rival on the replayed viewer is hidden')
-  // Just past the posing range: a skier from the previous frame holds on, unless the frame is a seek.
+  assert.deepEqual(drawn(views), [null, null, null], 'a rival on the replayed viewer is hidden')
+  // Just past the posing range: a full skier from the previous frame holds on, unless the frame is a seek.
   const edge = [{ ...states[0], d: 100 + POSED_WITHIN + 5 }]
   views.update(viewer, camera(100), { posed: 7, shadows: true }, [
     { ...states[0], d: 100 + POSED_WITHIN - 5 },
   ])
   views.update(viewer, camera(100), { posed: 7, shadows: true }, edge)
-  assert.equal(views.views[0].view.root.visible, true)
+  assert.equal(views.views[0].level, 0)
   views.update(viewer, camera(100), { posed: 7, shadows: true }, edge, true)
-  assert.equal(views.views[0].view.root.visible, false)
+  assert.equal(views.views[0].level, 2)
 })
