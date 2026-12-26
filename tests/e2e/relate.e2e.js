@@ -602,6 +602,47 @@ test('a player who goes on in the middle of the practice ends it and has it free
   }
 })
 
+// Ride alone on the rider select (ADR 0063) needs no engine, and a player who changes their mind back has
+// the practice from its start.
+test('a player who chooses to ride alone in the middle of the practice ends it, and may take it up again', async () => {
+  const from = await site()
+  const context = await visitor()
+  await context.addInitScript(raceLine, false)
+  try {
+    const { page, errors } = await visit(context, from.origin + '?run=13&e2e&prerace')
+    await fetched(page)
+    await page.locator('#start').click()
+    await page.evaluate(
+      () =>
+        new Promise((resolve) => {
+          const look = () => {
+            if (!window.__race.open.size) return setTimeout(look, 1)
+            document.querySelector('.company [data-alone="true"]').click()
+            resolve()
+          }
+          look()
+        }),
+    )
+    const freed = (n) => page.waitForFunction((n) => window.__race.freed === n, n, { polling: 50 })
+    const race = () => page.evaluate(() => [window.__race.created, window.__race.freed])
+    await freed(1)
+    await pause(1000)
+    assert.deepEqual(await race(), [1, 1])
+    await page.locator('.company [data-alone="false"]').click()
+    await freed(4)
+    await page.locator('.company [data-alone="true"]').click()
+    await page.locator('#panel > .primary').click()
+    await page.waitForFunction(() => window.__rush.state()?.phase === 'count')
+    const s = await races(page)
+    assert.deepEqual([s.rivals, s.minds, s.waited], [0, 0, 0])
+    assert.deepEqual(await race(), [4, 4])
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
 const engineOnly = (fault) => (path) => (path.endsWith('.wasm') ? fault : null)
 for (const [name, relate] of [
   ['blocked', () => 'drop'],

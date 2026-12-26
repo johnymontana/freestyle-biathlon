@@ -1053,7 +1053,8 @@ function quickRun() {
 // straight to the start unless it asks for ?prerace.
 function chooseRider() {
   if (e2e && !e2e.prerace) return quickRun()
-  if (quickRivals()) warmRelate()
+  const warm = () => quickRivals() && warmRelate(quickRivals)
+  warm()
   riderSelect({
     panel,
     el: $('panel'),
@@ -1066,7 +1067,7 @@ function chooseRider() {
             onChoose(value) {
               alone = value
               saveAlone(alone)
-              if (!alone) warmRelate()
+              warm()
             },
           }
         : null,
@@ -1454,19 +1455,21 @@ const startWorker = __RELATE__
         .catch((error) => (console.warn('Relate unavailable', error), null)))
   : null
 // Has the race worker compile the engine and use it once while the player looks at the riders or the
-// Circuit. The first heat's minds then open in about half the time (ADR 0062).
+// Circuit. The first heat's minds then open in about half the time (ADR 0062). It stops while the player
+// has chosen to ride alone (`wanted`), and goes on from the start if they take the rivals back.
 let mindsOpened = false
 let practised = false
-async function warmRelate() {
+async function warmRelate(wanted = () => true) {
   if (!__RELATE__ || !(await relateFetch?.load())) return
   const engine = await startWorker()
-  const idle = () => !loading && !run
+  const idle = () => !loading && !run && wanted()
   if (!engine || practised || mindsOpened || !atlas || !idle()) return
   practised = true
   const course = atlas.selected
   try {
     const [{ practise }, lines] = await Promise.all([import('./relate/minds.js'), loadLines(course)])
     await practise(engine, course, lines, idle)
+    practised = idle()
   } catch (error) {
     console.warn('Relate not warmed up', error)
   }
