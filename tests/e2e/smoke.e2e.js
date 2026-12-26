@@ -269,24 +269,34 @@ const drawn = (page, n = 3) =>
     n,
   )
 
-// Starts the heat by click or tap and waits for the race to exist. With `fetched` it first lets the
-// title fetch Relate, as it has for a player who takes a moment: a heat does not wait for a download.
-// With `card` it goes by the rider select and the line-up card, behind which the minds open.
-async function startField(page, { tap = false, fetched = false, card = false } = {}) {
-  if (fetched)
-    await page.waitForFunction(() => window.__rush.fetched(), null, { polling: 200, timeout: WAIT })
+// Starts the heat by click or tap and waits for the race to exist. With `minds` it first lets the title
+// fetch Relate, as it has for a player who takes a moment, and then waits until every rival has its mind:
+// a heat waits for neither. With `card` it goes by the rider select and the line-up card, and the minds
+// open behind that.
+async function startField(page, { tap = false, minds = false, card = false } = {}) {
+  const minded = () =>
+    page.waitForFunction(
+      () => {
+        const { minds, rivals } = window.__rush.state()
+        return minds === rivals
+      },
+      null,
+      { polling: 50, timeout: WAIT },
+    )
+  if (minds) await page.waitForFunction(() => window.__rush?.fetched(), null, { polling: 200, timeout: WAIT })
   const start = page.locator('#start')
   if (tap) await start.tap()
   else await start.click()
   if (card) {
     await page.locator('#panel > .primary').click()
     await page.locator('#panel .lineupCard').waitFor({ timeout: WAIT })
-    await page.waitForFunction((n) => window.__rush.state().minds === n, RIVALS, { timeout: WAIT })
+    await minded()
     await page.locator('#panel > .primary').click()
     await page.locator('#overlay').waitFor({ state: 'hidden', timeout: WAIT })
   }
   await page.locator('#hud').waitFor({ state: 'visible', timeout: WAIT })
   await page.waitForFunction(() => window.__rush?.state()?.phase === 'count', null, { timeout: WAIT })
+  if (minds) await minded()
 }
 
 // Runs the countdown, then `hold` holds tuck from the gun for three seconds of race time.
@@ -362,7 +372,7 @@ async function standings(page, s) {
 // Decisions change it. Their answers come in real time, so in play two live heats of a seed can differ.
 // Here an answer can only arrive between two slices of advance(), and the heat came out the same in seven
 // runs, three of them on a busy machine, though the number of turns varied. So it runs twice and must repeat,
-// also with the minds asked for before the course loads the first time and behind the line-up card the second.
+// once without the line-up card and once with the minds there while it is up.
 const results = new Map()
 function same(course, label, s, order, minds) {
   assert.equal(s.minds, minds, `${label}: rivals with a mind`)
@@ -419,13 +429,13 @@ for (const [course, query] of [
     ['offline file', offline + field(query), { blockNetwork: true }, 0],
     ['web build', origin + field(query), {}, RIVALS],
     ...(course === 'Rising Wolf'
-      ? [['web build, minds behind the card', origin + field(query, '&prerace'), { card: true }, RIVALS]]
+      ? [['web build, by the line-up card', origin + field(query, '&prerace'), { card: true }, RIVALS]]
       : []),
   ]) {
     test(`${course}, ${label}: a seeded heat of ${RIVALS} rivals races to the finish`, async () => {
       const { page, errors, close } = await open(url, options)
       try {
-        await startField(page, { fetched: minds > 0, card: options.card })
+        await startField(page, { minds: minds > 0, card: options.card })
         await scriptedStart(page, (on) => (on ? page.keyboard.down('ArrowUp') : page.keyboard.up('ArrowUp')))
         const s = await pilotToFinish(page)
         same(course, label, s, await standings(page, s), minds)
@@ -459,7 +469,7 @@ for (const [name, query, wanted] of [
     try {
       // A heat that starts before the title has fetched the engine goes without it and asks for no
       // course pack (tests/e2e/relate.e2e.js).
-      await startField(page, { fetched: wanted.length > 0 })
+      await startField(page, { minds: wanted.length > 0 })
       let s
       for (let i = 0; i < 20 && (s = await advance(page, 0.5)).phase === 'count'; i++);
       assert.equal(s.phase, 'ski', 'the countdown ends')
@@ -545,7 +555,7 @@ for (const [label, extra, minds] of [
   test(`Logan Pass on a 375 by 812 phone${label}: tap to start, tuck by touch, race to the finish`, async () => {
     const { page, errors, close } = await open(origin + field('logan-pass', extra), { phone: true })
     try {
-      await startField(page, { tap: true, fetched: minds > 0 })
+      await startField(page, { tap: true, minds: minds > 0 })
       const cdp = await page.context().newCDPSession(page)
       const pad = await page.locator('#carve').boundingBox()
       const x = pad.x + pad.width / 2

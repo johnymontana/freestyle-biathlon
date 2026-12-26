@@ -14,8 +14,8 @@ import { pathToFileURL } from 'node:url'
 // plain. Replace them when they can be measured. The runner of
 // timing/shortcut was slow, so its time is that of the log divided by 0.72. minds-equal was timed
 // alone on a machine with four cores, all of which it uses, and its coverage time is an estimate too.
-// compare-arms, compare-control, learn, record-abort, run-home and timing/record were timed alone on such machines,
-// with coverage estimated in the same way.
+// compare-arms, compare-control, learn, mind-join, record-abort, run-home and timing/record were timed alone on
+// such machines, with coverage estimated in the same way.
 // compare-baseline, mind-record, mind-trees and split-field are from CI runs 51802744017 and 51836327859, each
 // time divided by how slow its runner was with the other files here. Their coverage is an estimate too.
 // compare-failure, compare-heats, experiment-plan, first-block, graph-view, learning-mark, marks, marks-real,
@@ -62,6 +62,7 @@ export const SECONDS = {
   'measure-plan.test.js': [36, 37],
   'mind-history.test.js': [7, 8],
   'mind-holds.test.js': [12, 14],
+  'mind-join.test.js': [15, 17],
   'mind-loop.test.js': [57, 74],
   'mind-record.test.js': [56, 65],
   'mind-trees.test.js': [110, 127],

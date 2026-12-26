@@ -35,6 +35,8 @@ if (SLOW_RACE_WORKER) args.push('--site-per-process')
 // RACE_SECONDS shortens the run for a local smoke test; the budget is for 60 s.
 const RACE_SECONDS = Number(process.env.RACE_SECONDS ?? 60)
 const WAIT = 1_800_000
+// How long seven minds may take to open once the line-up card is up.
+const MINDS_MS = 60_000
 // The limits, and what the counts they rest on mean. Every sample has to pass every frame check too.
 const LIMITS = marksFor(THROTTLE, SLOW_RACE_WORKER)
 const RUN = 13
@@ -255,6 +257,9 @@ async function raceSample() {
     await page.locator('#panel > .riderCard').first().waitFor({ timeout: WAIT })
     await page.keyboard.press('Enter')
     await page.locator('#panel .lineupCard').waitFor({ timeout: WAIT })
+    // Most players read the card for a moment, and the minds open behind it. Whoever starts at once may race
+    // without them (ADR 0062), and this measures a race with them.
+    await page.waitForFunction(() => window.glacierMindStats, null, { timeout: MINDS_MS, polling: 100 })
     if (THROTTLE === 1) await page.evaluate(() => window.glacierSkipDrawing())
     await page.keyboard.press('Enter')
     await page.locator('#overlay').waitFor({ state: 'hidden', timeout: WAIT })

@@ -1431,8 +1431,8 @@ const relateWorlds = __RELATE__
       () => relateIn.engine,
     )
   : null
-// Opens a mind for each rival of a heat (#59). Best effort: if they are not open when the start
-// can wait no longer, or if they fail, the rivals race as policy v2. Compiles away with Relate, as
+// Opens a mind for each rival of a heat (#59). Best effort: if they are not open when the first rider
+// leaves the start, or if they fail, the rivals race as policy v2. Compiles away with Relate, as
 // relateWorlds does. `start` is the heat's relateIn, `scene` the signal of its load.
 const openFieldMinds =
   __RELATE__ && relateOn
@@ -1587,9 +1587,8 @@ function fieldDone(r) {
 }
 // The course and line-up card before a Quick Run heat with rivals (#185): the countdown waits for
 // Start. A Circuit heat has shown its own line-up, and the tour and a Time Challenge have none.
-const carded = () => run?.heat && run.rivals.length && !circuitHeat && !tour.active && (!e2e || e2e.prerace)
 function holdLineup() {
-  if (!carded()) return
+  if (!run?.heat || !run.rivals.length || circuitHeat || tour.active || (e2e && !e2e.prerace)) return
   hold = lineupHold({
     panel,
     heat: run.heat,
@@ -1597,10 +1596,7 @@ function holdLineup() {
     par: run.par,
     event: formatOf(eventFormat).name,
     time,
-    async onStart() {
-      const mine = hold
-      if (relateIn) await relateIn.go()
-      if (hold !== mine) return
+    onStart() {
       hold = null
       hideMenu()
       resetInput()
@@ -1820,9 +1816,7 @@ async function startSki(course, signal) {
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   // Without rivals nothing reads a graph, so nothing of Relate starts.
   relateIn =
-    __RELATE__ && run.heat && thinking
-      ? heatStart({ load: startWorker, files: relateFetch, signal, card: carded() })
-      : null
+    __RELATE__ && run.heat && thinking ? heatStart({ load: startWorker, files: relateFetch, signal }) : null
   relate = null
   // Stories read places from the order riders reach each mark, so only formats ranked by finish
   // order with riders on the road together tell them: a Race and a Pursuit.
@@ -1841,15 +1835,14 @@ async function startSki(course, signal) {
         return relateWorlds.open(course, signal)
       })
       .then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
-  // The minds are asked for before the terrain takes the page, and open beside it. Once it is in, the
-  // start waits for them a moment longer and no more. Before a line-up card they open behind that.
+  // The minds are asked for before the terrain takes the page, and open beside it, behind the line-up
+  // card and during the countdown (stepRace).
   const minds = relateIn && openFieldMinds(run.heat, lines.value, brains, relateIn, signal)
   await relateIn?.send(minds)
   signal.throwIfAborted()
   await world.load(race)
   signal.throwIfAborted()
-  await relateIn?.land()
-  signal.throwIfAborted()
+  relateIn?.drawn()
   // Practice shoots in the forecast it was given (#325).
   if (drill) chooseWeather(practice.weather ?? 0)
   // Exclude the field's loading work from the first countdown draw.
@@ -3266,6 +3259,8 @@ function stepRace(dt, input, steer) {
       if (cue.kind === 'wind') notify(cue.rising ? 'Wind rising' : 'Wind easing')
     }
   }
+  // Minds that are not open as the first rider leaves the start stay out of this heat (ADR 0062).
+  if (relateIn && run.heat.riders.some((r) => r.race.phase !== 'count')) relateIn.end()
   // Sample the position we are about to draw. Starting a worker read
   // before the loop spends up to eleven of its twelve ticks before a
   // reply can run, even if the worker answers immediately.
