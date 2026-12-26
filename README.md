@@ -96,7 +96,7 @@ The [maps](docs/gameplay.md#map-keys-units-and-colours) use real park data in me
 
 ## Race rivals
 
-Twelve AI riders in four crews race the same course in lanes beside you, each with their own colours, signature trick and habits. They race every **Quick Run** unless you choose **Ride alone**. Set how many under **Game settings → Play → Field size**, or with `?rivals=N` (up to 7). Choose another event under **Quick Run event** there, or play the **Circuit**.
+Twelve AI riders in four crews race the same course in lanes beside you, each with their own colours, signature trick and habits. They race every **Quick Run** except a Time Challenge, unless you choose **Ride alone**. Set how many under **Game settings → Play → Field size**, or with `?rivals=N` (up to 7). Choose another event under **Quick Run event** there, or play the **Circuit**.
 
 - **[Pick a rider](docs/gameplay.md#racing-rivals).** Ride in your own kit or one rider's colours, then check the line-up card before the countdown.
 - **[Race by the full rules](docs/gameplay.md#racing-rivals).** Riders bump, draft, shove and fall. Each missed target sends you round the penalty loop. The HUD shows your place and the gaps, the mini-map shows the field and the announcer calls the race by name.
