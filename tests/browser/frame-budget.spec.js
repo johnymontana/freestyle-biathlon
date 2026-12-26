@@ -292,6 +292,8 @@ async function raceSample() {
       probe: window.glacierRaceProbe,
       countdown: window.glacierCountdownFrames,
     }))
+    // In the isolated renderer the graphs outlive a worker that the page gave up. In the game they do not.
+    assert.deepEqual(probe.ended, [], 'the page gave its race worker up')
     if (SLOW_RACE_WORKER && THROTTLE === 6) {
       // Freeze all measurements before asking the worker to inspect its
       // stores. A read can queue behind a trial, so keep drawing until
