@@ -110,8 +110,8 @@ test('an engine that stops answering holds the field for a second, then it races
 })
 
 // The heat raced on from the line with one answer that takes `ms`, to the end. watched: the field comes
-// home in real time, so the answer has a head start on the step that needs it. Resolves to the turns
-// that the minds took after the line.
+// home in real time, so the answer has a head start on the step that needs it. Resolves to the heat and
+// the turns that the minds took after the line.
 async function slowAnswer(ms, watched) {
   const r = await raceToLine(rising, eager)
   const before = r.field.stats.turns
@@ -124,14 +124,15 @@ async function slowAnswer(ms, watched) {
   while (!r.run.finish()) await drawn()
   const turns = r.field.stats.turns - before
   await r.field.close()
-  return turns
+  return [turns, ended(r)]
 }
 test('an answer slower than a second ends the minds, whether the heat is watched or skipped', async () => {
-  for (const watched of [false, true]) {
-    // A decision is due 0.13 s after it is asked for, at the earliest.
-    assert.ok((await slowAnswer(ANSWER_MS + 60, watched)) < 20, 'too slow, watched: ' + watched)
-    assert.ok((await slowAnswer(ANSWER_MS - 200, watched)) > 50, 'in time, watched: ' + watched)
-  }
+  // A decision is due 0.13 s after it is asked for, at the earliest.
+  const [turns, skipped] = await slowAnswer(ANSWER_MS + 60, false)
+  assert.ok(turns < 20, turns + ' turns')
+  assert.deepEqual((await slowAnswer(ANSWER_MS + 60, true))[1], skipped)
+  for (const watched of [false, true])
+    assert.deepEqual((await slowAnswer(ANSWER_MS - 200, watched))[1], await expected())
 })
 
 test('the time that Relate takes on the page costs no rider a turn on the way home', async () => {
