@@ -459,14 +459,15 @@ test('on a quick device a plain race gives every rival a mind and the player the
 
 test('no rival has it in for the player at Relaxed, nor without minds', async () => {
   for (const { difficulty, query, minds } of [
-    { difficulty: 'relaxed', query: '&relate=1', minds: true },
-    { query: '&device=slow' },
+    { difficulty: 'relaxed', query: '&device=quick', minds: true },
+    { query: '&device=slow', minds: false },
     { query: '&relate=0' },
   ]) {
     const from = await site()
     const context = await visitor({ drawn: false, difficulty })
     try {
       const { page, errors } = await visit(context, from.origin + HEAT + '&prerace' + query)
+      if (minds !== undefined) assert.equal(await known(page), minds)
       await toCard(page)
       if (minds) {
         await minded(page)

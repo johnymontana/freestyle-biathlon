@@ -102,7 +102,9 @@ export async function open(course, { seed, rivals = 5, difficulty = 'normal', gr
   const policy = mindedField(brains, { graded: true })
   const heat = startHeat(course, rivals, { seed, rules: '3', policy, difficulty, lines })
   const { engine, world } = on
-  const field = await openMinds(engine, heat, { lines, brains, world: () => world, difficulty: grudge })
+  // No turn is skipped for the time the last one took, so that a seed always gives the same heat.
+  const options = { lines, brains, world: () => world, difficulty: grudge, budgetMs: Infinity }
+  const field = await openMinds(engine, heat, options)
   for (let k = 0; !field.settled; k++) {
     if (k > 200) throw new Error('the riders never finish talking')
     field.gather()
@@ -147,7 +149,7 @@ async function raced(course, options, on, track) {
     const drive =
       options.player === 'shover' ? shover(options.level, held) : player(options.level ?? 'average')
     const each = () => {
-      for (const { race: r } of heat.riders) track.push(r.d, r.lateral, r.speed, r.score)
+      track.push([heat.clock, ...heat.riders.flatMap(({ race: r }) => [r.d, r.lateral, r.speed, r.score])])
     }
     await ride({ heat, field }, { drive, seed: options.seed, each })
     const of = (kind) => heat.events.filter((e) => e.kind === kind)
@@ -174,24 +176,20 @@ async function raced(course, options, on, track) {
   }
 }
 
-// Both heats of a seed, and the tick on which they part: null when they never do.
+// Both heats of a seed, and the heat clock at which they part: null when they never do.
 export async function pair(course, options, on) {
   const [a, b] = [[], []]
   const resented = await raced(course, options, on, a)
   const without = await raced(course, { ...options, grudge: null }, on, b)
-  const riders = options.rivals + 1
-  let at = a.length === b.length ? -1 : Math.min(a.length, b.length)
-  for (let i = 0; i < Math.min(a.length, b.length); i++)
-    if (a[i] !== b[i]) {
-      at = i
-      break
-    }
+  const ticks = Math.max(a.length, b.length)
+  let at = 0
+  while (at < ticks && a[at]?.every((x, i) => x === b[at]?.[i])) at++
   return {
     course: course.id,
     seed: options.seed,
     with: resented,
     without,
-    parts: at < 0 ? null : round((Math.floor(at / (4 * riders)) + 1) * DT),
+    parts: at < ticks ? round((a[at] ?? b[at])[0]) : null,
   }
 }
 
