@@ -21,7 +21,7 @@ import { cast, resents } from '../src/rivals/personas.js'
 import { rows } from '../scripts/relate/engine.mjs'
 import { heatSetup, linesFor } from '../scripts/relate/heat-runner.mjs'
 import { courseWorld, mindEngine, runMindHeat } from '../scripts/relate/minds-runner.mjs'
-import { open, pair, ride, shover } from '../scripts/relate/grudge.mjs'
+import { open, pair, ride, shover, summary } from '../scripts/relate/grudge.mjs'
 import { grid } from './grid.js'
 
 const THREE = ['rider-06', 'rider-07', 'rider-12']
@@ -231,6 +231,31 @@ test('the game gives the minds the player’s own difficulty', () => {
     for (const p of [...lineup.rivals, ...loaded.rivals])
       assert.equal(resents(p, lineup.difficulty), sour && THREE.includes(p.id))
   }
+})
+
+test('grudge.mjs judges each course and difficulty alone, and a heat that parts before a touch', () => {
+  const side = (over) => ({ silent: ['rider-07'], tips: 1, ticks: 9, falls: 100, ...over })
+  const time = { overtakesPerKm: 20, three: 100, finish: 100, you: 100, touched: 5, shoves: [], moves: [] }
+  const heat = (parts, change = {}, course = 'a') => ({
+    course,
+    difficulty: 'normal',
+    seed: 1,
+    parts,
+    with: side({ ...time, ...change }),
+    without: side(time),
+  })
+  const fine = summary([heat(null), heat(5.1, { falls: 105, overtakesPerKm: 19, three: 100.5 })])
+  assert.deepEqual(fine.tooSoon, [])
+  assert.equal(fine.parted.length, 1)
+  const passes = ({ falls, overtakes, three, finish }) =>
+    [falls, overtakes, three, finish].map((it) => it.pass)
+  assert.deepEqual(passes(fine.cells[0]), [true, true, true, true])
+  const soon = [heat(5), heat(4.9), heat(9, { touched: null })]
+  assert.equal(summary(soon).tooSoon.length, 3)
+  // A cell that misses is not saved by the ones beside it.
+  const bad = { falls: 106, overtakesPerKm: 18.9, three: 100.6, finish: 99.4 }
+  const { cells } = summary([heat(null), heat(null), heat(null), heat(6, bad, 'b')])
+  assert.deepEqual(cells.map(passes), [Array(4).fill(true), Array(4).fill(false)])
 })
 
 // ---- The line-up card ----

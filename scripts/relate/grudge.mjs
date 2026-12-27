@@ -2,22 +2,24 @@
 // changes in a heat. Tooling only.
 //   node scripts/relate/grudge.mjs [--courses rising-wolf,garden-wall] [--seeds 20] [--seed-start 1]
 //     [--rivals 5] [--difficulty normal] [--player plain|shover|none] [--level average] [--workers 3]
-//     [--json FILE]
+//     [--json FILE] | --judge FILE,FILE
 // It races the game's field twice on the same seeds, with that grudge and without: the player first, who hears
 // the rivals' tips behind the line-up card, then riders of the cast with their minds, under the heat director
 // and rules 3. The player is the scripted one of ./players.mjs. As a shover it goes after one of the three who
 // is in the field until it has shoved that rider twice, before the last third of the course, and rides on as it
 // always does. none: the riders talk at the start and nobody races.
-// It prints how many heats are the same tick for tick, when the others part and why, and the marks of
-// ./marks.mjs with the heats without the grudge as the control. compare.mjs cannot show any of this, since no
-// player rides in its field.
-import { writeFileSync } from 'node:fs'
+// It prints how many heats are the same tick for tick and when the others part, and for each course and
+// difficulty the marks of ./marks.mjs, with the heats without the grudge as the control, and the finish times.
+// --judge FILE,FILE does that for heats that --json saved. compare.mjs cannot show any of this, since no player
+// rides in its field.
+import { readFileSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads'
 import { makeCourse } from '../../src/geo.js'
 import { randomFrom } from '../../src/botany.js'
+import { pairKey } from '../../src/heat.js'
 import { shove } from '../../src/race.js'
 import { clamp } from '../../src/terrain.js'
 import { startHeat } from '../../src/rivals/field.js'
@@ -135,6 +137,22 @@ export async function ride({ heat, field }, { drive, seed, each = () => {} }) {
 const mean = (xs) => xs.reduce((s, x) => s + x, 0) / xs.length
 const round = (x, n = 1000) => Math.round(x * n) / n
 
+// Whether the player is in contact with one of `held` on this tick, or an event of it names both.
+function meets(heat, held, fresh) {
+  const { player, riders } = heat
+  const me = riders.indexOf(player)
+  return riders.some((r, i) => {
+    if (!held.has(r.id)) return false
+    const id = pairKey(me, i, riders.length)
+    if (heat.touching.has(id) || heat.blocked.has(id)) return true
+    return fresh.some((e) => {
+      if (e.kind !== 'bump' && e.kind !== 'shove') return false
+      const both = [e.rider, e.kind === 'bump' ? e.other : e.victim]
+      return both.includes(r.id) && both.includes(player.id)
+    })
+  })
+}
+
 // The heat with the grudge or without: its measures, where everyone was at each tick, and the shoves.
 async function raced(course, options, on, track) {
   const { heat, field, shown } = await open(course, options, on)
@@ -148,8 +166,14 @@ async function raced(course, options, on, track) {
     if (options.player === 'none' || !held.size) return out
     const drive =
       options.player === 'shover' ? shover(options.level, held) : player(options.level ?? 'average')
+    // The clock at which the player and one of the three first touch, a brush without a bump included.
+    let touched = null
+    let read = 0
     const each = () => {
       track.push([heat.clock, ...heat.riders.flatMap(({ race: r }) => [r.d, r.lateral, r.speed, r.score])])
+      const fresh = heat.events.slice(read)
+      read = heat.events.length
+      if (touched === null && meets(heat, held, fresh)) touched = heat.clock
     }
     await ride({ heat, field }, { drive, seed: options.seed, each })
     const of = (kind) => heat.events.filter((e) => e.kind === kind)
@@ -159,9 +183,11 @@ async function raced(course, options, on, track) {
       ticks: heat.ticks,
       falls: of('fall').length,
       overtakesPerKm: of('overtake').length / Number(course.km),
-      // The mean over the rivals, and the player.
-      finish: mean(heat.riders.filter((r) => r !== heat.player).map((r) => r.finishedAt)),
+      // The mean over everyone, the player included, and over those of the three who ride.
+      finish: mean(heat.riders.map((r) => r.finishedAt)),
+      three: mean(heat.riders.filter((r) => held.has(r.id)).map((r) => r.finishedAt)),
       you: heat.player.finishedAt,
+      touched: touched === null ? null : round(touched),
       place: heat.standings().indexOf(heat.player) + 1,
       shoves: of('shove')
         .filter((e) => e.rider === heat.player.id || e.victim === heat.player.id)
@@ -187,6 +213,8 @@ export async function pair(course, options, on) {
   return {
     course: course.id,
     seed: options.seed,
+    difficulty: options.difficulty,
+    rivals: options.rivals,
     with: resented,
     without,
     parts: at < ticks ? round((a[at] ?? b[at])[0]) : null,
@@ -211,69 +239,59 @@ async function stripe(index, values) {
   return heats
 }
 
-// The heats' figures. A heat without one of the three in it cannot change, and is counted apart. At Relaxed
-// nobody is silent, so all that is counted there is the heats that changed.
+// The most a mean finish time may move.
+const FINISH = 0.005
+
+// The heats' figures, over the heats that have one of the three in them: the others cannot change. A cell is a
+// course at one difficulty, and is judged on its own. At Relaxed nobody is silent, and nothing may change.
 export function summary(heats) {
-  const field = heats.filter((h) => h.with.silent.length)
+  const field = heats.filter((h) => h.with.ticks)
   const parted = field.filter((h) => h.parts !== null)
-  const early = parted.filter(
-    (h) => !h.with.shoves?.some((s) => h.with.silent.includes(s.on) && s.t < h.parts),
-  )
-  const some = (key) => field.filter((h) => h[key].tips).length
-  const all = heats.filter((h) => h.without.tips).length
+  const count = (list, has) => list.filter(has).length
   const out = {
     heats: heats.length,
-    withOneOfThree: field.length,
-    silent: [1, 2, 3].map((n) => field.filter((h) => h.with.silent.length === n).length),
-    aTip: { with: heats.filter((h) => h.with.tips).length, without: all },
-    aTipWithOneOfThree: { with: some('with'), without: some('without') },
-    changedElsewhere: heats.filter((h) => !h.with.silent.length && h.parts !== null).length,
+    withOneOfThree: count(heats, (h) => h.with.silent.length),
+    silent: [1, 2, 3].map((n) => count(heats, (h) => h.with.silent.length === n)),
+    aTip: { with: count(heats, (h) => h.with.tips), without: count(heats, (h) => h.without.tips) },
   }
-  if (!field.some((h) => h.with.ticks)) return out
-  const column = (side, key) => field.map((h) => h[side][key])
-  const marks = MARKS.map(({ row, name, ...mark }) => {
-    const { control, mind, ratio, interval, pass } = judge(
-      { name, ...mark },
-      column('without', row),
-      column('with', row),
-    )
-    return [
-      name,
-      {
-        without: round(control),
-        with: round(mind),
-        ratio: round(ratio, 1e4),
-        interval: interval.map((x) => round(x, 1e4)),
-        pass,
-      },
-    ]
-  })
-  const later = (key) => {
-    const by = field.map((h) => h.with[key] - h.without[key])
-    const error = Math.sqrt(by.reduce((s, x) => s + (x - mean(by)) ** 2, 0) / (by.length - 1) / by.length)
-    return { without: round(mean(column('without', key))), later: round(mean(by)), error: round(error) }
-  }
+  if (!field.length) return out
+  const cells = Map.groupBy(field, (h) => `${h.course} ${h.difficulty}`)
   return {
     ...out,
-    same: field.length - parted.length,
-    parted: parted.length,
-    // The player had shoved none of the three by then.
-    partedUntouched: early.map((h) => [h.course, h.seed, h.parts]),
-    shoved: field.filter((h) => h.with.shoves.some((s) => h.with.silent.includes(s.on))).length,
+    raced: field.length,
+    touched: count(field, (h) => h.with.touched !== null),
+    shoved: count(field, (h) => h.with.shoves.some((s) => h.with.silent.includes(s.on))),
+    parted: parted.map((h) => [h.course, h.difficulty, h.seed, h.parts]),
+    // Before the player had touched one of the three, or on that very tick: one is a miss.
+    tooSoon: parted
+      .filter((h) => h.with.touched === null || h.parts <= h.with.touched)
+      .map((h) => [h.course, h.difficulty, h.seed, h.parts, h.with.touched]),
+    // Heats in which one of the three made up its mind to a move against the player.
     acted: {
-      with: field.filter((h) => h.with.moves.length).length,
-      without: field.filter((h) => h.without.moves.length).length,
+      with: count(field, (h) => h.with.moves.length),
+      without: count(field, (h) => h.without.moves.length),
     },
-    shovedBack: Object.fromEntries(
-      ['with', 'without'].map((side) => [
-        side,
-        field.filter((h) => h[side].shoves.some((s) => h.with.silent.includes(s.by))).length,
-      ]),
-    ),
-    marks: Object.fromEntries(marks),
-    finish: later('finish'),
-    you: later('you'),
+    cells: [...cells].map(([name, of]) => ({ name, ...cell(of) })),
   }
+}
+
+function cell(heats) {
+  const column = (side, key) => heats.map((h) => h[side][key])
+  const marks = MARKS.map(({ row, ...mark }) => {
+    const { control, mind, ratio, interval, pass } = judge(mark, column('without', row), column('with', row))
+    const [without, resented] = [control, mind].map((x) => round(x))
+    // One heat has no interval.
+    const range = interval?.map((x) => round(x, 1e4)) ?? null
+    return [mark.name, { without, with: resented, ratio: round(ratio, 1e4), interval: range, pass }]
+  })
+  const times = ['three', 'finish', 'you'].map((key) => {
+    const [without, resented] = ['without', 'with'].map((side) => mean(column(side, key)))
+    const ratio = resented / without
+    // The player's own time is only reported.
+    const pass = key === 'you' ? null : Math.abs(ratio - 1) <= FINISH
+    return [key, { without: round(without), with: round(resented), ratio: round(ratio, 1e5), pass }]
+  })
+  return { heats: heats.length, ...Object.fromEntries([...marks, ...times]) }
 }
 
 async function main() {
@@ -289,8 +307,13 @@ async function main() {
       level: { type: 'string', default: 'average' },
       workers: { type: 'string', default: String(Math.min(3, availableParallelism())) },
       json: { type: 'string' },
+      judge: { type: 'string' },
     },
   })
+  if (values.judge) {
+    const files = values.judge.split(',').map((file) => JSON.parse(readFileSync(file, 'utf8')))
+    return console.log(JSON.stringify(summary(files.flatMap((it) => it.heats)), null, 2))
+  }
   if (!['plain', 'shover', 'none'].includes(values.player))
     throw new Error('--player must be plain, shover or none')
   if (!isMainThread) return parentPort.postMessage(await stripe(workerData, values))
