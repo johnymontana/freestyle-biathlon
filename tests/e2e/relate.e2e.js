@@ -935,10 +935,15 @@ for (const [name, relate, heat = HEAT + '&device=quick'] of [
   test(`with its engine ${name} a heat races as before, and says nothing`, async () => {
     const from = await site({ relate })
     const context = await visitor()
+    await context.addInitScript(raceLine, false)
     try {
       const { page, errors, requests } = await visit(context, from.origin + heat)
+      if (heat === ASKED) await fetched(page)
       await pause(3000)
       await start(page)
+      // An address that asks for minds has no practice on the title: the race worker asks for the engine only
+      // once the course is drawn, and ends without it. A slow machine may take seconds over that.
+      if (heat === ASKED) await page.waitForFunction(() => window.__race.ended, null, { polling: 50 })
       const s = await races(page)
       assert.deepEqual([s.minds, s.rivals], [0, RIVALS])
       assert.deepEqual(errors, [])
@@ -947,9 +952,11 @@ for (const [name, relate, heat = HEAT + '&device=quick'] of [
       const times = Object.groupBy(requests, (path) => path)
       for (const [path, all] of Object.entries(times)) assert.ok(all.length <= 3, `${path}: ${all.length}`)
       const before = from.asked.length
+      const workers = await made(page)
       await advance(page, 10)
       await pause(1000)
       assert.deepEqual(from.asked.slice(before), [])
+      assert.equal(await made(page), workers)
       // The course's pack is for an engine that has started.
       const packs = from.asked.filter((path) => path.includes('.rl-'))
       assert.deepEqual(packs, [])

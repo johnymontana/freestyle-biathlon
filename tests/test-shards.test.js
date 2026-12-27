@@ -128,24 +128,25 @@ test('the required check verify always runs, and passes only when the checks, ev
 })
 
 test('the two halves of the relate job run each of its browser tests once', () => {
-  const { strategy, steps } = jobs.relate
-  assert.deepEqual(strategy, { 'fail-fast': false, matrix: { half: ['name', 'skip'] } })
-  // The same files and the same words for both, so that a test is in one half or in the other.
-  const files = ['relate', 'finish'].map((name) => `tests/e2e/${name}.e2e.js`)
-  const { run, env } = steps.at(-1)
+  const { run, env } = jobs.relate.steps.at(-1)
   assert.equal(
     run,
-    'node --test --test-concurrency=1 --test-${{ matrix.half }}-pattern="$LINE" ' + files.join(' '),
+    'node --test --test-concurrency=1 --test-${{ matrix.half }}-pattern="$LINE" ${{ matrix.files }}',
   )
   const line = new RegExp(env.LINE)
-  const names = files.flatMap((file) =>
+  const names = (file) =>
     [...readFileSync(root + file, 'utf8').matchAll(/^ *test\((['`])(.*)\1, async/gm)].map(
       ([, , name]) => name,
-    ),
+    )
+  const { include } = jobs.relate.strategy.matrix
+  const halves = include.map(({ half, files }) =>
+    files.split(' ').map((file) => names(file).filter((name) => line.test(name) === (half === 'name'))),
   )
-  assert.ok(names.length > 20)
-  const first = names.filter((name) => line.test(name)).length
-  assert.ok(first > 5 && names.length - first > 5, `${first} of ${names.length} in the first half`)
+  // Node hangs on a file of which it runs no test.
+  assert.ok(halves.flat().every((tests) => tests.length))
+  const all = ['relate', 'finish'].flatMap((name) => names(`tests/e2e/${name}.e2e.js`))
+  assert.ok(all.length > 20)
+  assert.deepEqual(halves.flat(2).sort(), all.sort())
 })
 
 test('each shard is expected to finish in half its limit on a typical runner', () => {
