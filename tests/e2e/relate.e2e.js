@@ -412,8 +412,11 @@ test('on a quick device a plain race gives every rival a mind and the player the
     await page.setViewportSize({ width: 375, height: 553 })
     const still = await over.boundingBox()
     while ((await advance(page, 0.25)).phase === 'count');
+    // The page shows the place when it next draws.
+    const number = page.locator('#placeNum')
+    await number.waitFor()
+    const seat = await number.boundingBox()
     assert.deepEqual(await over.boundingBox(), still)
-    const seat = await page.locator('#placeNum').boundingBox()
     const said = await over.locator('ul').boundingBox()
     assert.ok(seat.y >= still.y && seat.y + seat.height <= said.y, JSON.stringify([seat, said]))
     const [front, behind] = await page.evaluate(() =>

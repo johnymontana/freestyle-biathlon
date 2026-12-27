@@ -98,13 +98,18 @@ export const tipChain = statement(
   2,
 )
 
+// Who could have told the player of which ice and wells, for the results alone (#456): what the player sees
+// before the race must not know that a claim is a bluff, which `source` says here. Riders pass on only what
+// they are surer of than 0.5 (audience in ../gossip.js). What they were told themselves is left out, because
+// they heard it after their own talk with the player, who goes first. The paddock has no writes once the first
+// rider leaves the start. A row holds the spots that a rider has from one source: a row for each claim takes
+// three times as long.
 export const whoKnows = statement(
   'paddock.whoKnows',
-  `MATCH (r:Rider)
-   RETURN r.id AS id,
-     EXISTS { MATCH (r)-[:CLAIMS]->(:Claim {spot: $spot}) } AS holds,
-     EXISTS { MATCH (r)<-[:SHARED_WITH]-(:Claim {spot: $spot}) } AS told
-   ORDER BY id`,
+  `MATCH (r:Rider)-[:CLAIMS]->(c:Claim)
+   WHERE c.kind IN ['ice', 'well'] AND c.conf > 0.5 AND c.source <> 'told'
+   RETURN r.id AS id, c.kind AS kind, c.source AS source, collect(c.spot) AS spots
+   ORDER BY id, kind, source`,
   'read',
   2,
 )
@@ -153,6 +158,17 @@ export const playerTips = statement(
    WHERE c.kind IN ['ice', 'well']
    RETURN c.kind AS kind, s.key AS spot, s.station AS station, s.lane AS lane, c.rider AS teller
    ORDER BY station, lane, kind, teller`,
+  'read',
+  2,
+)
+
+// What the rivals were still going to tell the player when the start cut them off, for the results alone
+// (#456): a rider with a row here did not keep quiet.
+export const unsaid = statement(
+  'paddock.unsaid',
+  `MATCH (:Rider {player: true})<-[:OFFERS]-(c:Claim)
+   WHERE c.kind IN ['ice', 'well']
+   RETURN c.rider AS id, c.kind AS kind, c.spot AS spot ORDER BY id, kind, spot`,
   'read',
   2,
 )
@@ -214,5 +230,6 @@ export const reads = {
   feudTriangles,
   playerBlind,
   playerTips,
+  unsaid,
   offers,
 }

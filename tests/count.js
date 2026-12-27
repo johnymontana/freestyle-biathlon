@@ -14,6 +14,19 @@ export function read(db, text, params) {
   return rows(db, { name: 'test', text }, params)
 }
 
+// Who has a claim on a spot of a paddock, each with a rider they told of it: [id, told], where told may be null.
+const holding = {
+  name: 'test.holders',
+  text: `MATCH (r:Rider)-[:CLAIMS]->(c:Claim {spot: $spot})
+         OPTIONAL MATCH (c)-[:SHARED_WITH]->(l:Rider)
+         RETURN r.id AS id, l.id AS told ORDER BY id, told`,
+  kind: 'read',
+  budgetMs: 5,
+}
+export async function holders(engine, paddock, spot) {
+  return (await engine.call(paddock.handle, holding, { spot })).map(({ id, told }) => [id, told])
+}
+
 // A RelateDb whose every statement traps, as a failed wasm instance does.
 export class TrappingDb {
   setStatementTimeout() {}

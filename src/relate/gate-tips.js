@@ -3,6 +3,7 @@
 // Loaded with the riders' minds. The words are in ./tips.js.
 import { tipLines } from './tips.js'
 
+// The look of a box of lines, also of the results' (./knew-card.js).
 const styles = import.meta.env
   ? import.meta.glob('./gate-tips.css', { eager: true, query: '?inline', import: 'default' })[
       './gate-tips.css'
@@ -13,26 +14,30 @@ const styles = import.meta.env
 // player does, unless they came too late to have been read by then.
 export const READING = 5
 
+const HEADING = 'Your rivals say'
+
 // The least pixels between the card and the top of the screen.
 const EDGE = 8
 
-const el = (tag, text = '') => {
+export const el = (tag, text = '') => {
   const item = document.createElement(tag)
   item.textContent = text
   return item
 }
+export const look = () => el('style', styles)
 // Empty until the lines come. It takes no room until then, and a screen reader reads them out as they do.
-function region() {
+export function region() {
   const box = el('div')
   box.className = 'gateTips'
   box.setAttribute('role', 'status')
   return box
 }
-function fill(box, lines) {
+// heading: an element.
+export function fill(box, heading, lines) {
   const list = el('ul')
-  // The distance stays on one row with its unit.
-  list.append(...lines.map((line) => el('li', line.text.replace(/(\d) (\S+:)/, '$1\u00a0$2'))))
-  box.replaceChildren(el('small', 'Your rivals say'), list)
+  // A distance stays on one row with its unit.
+  list.append(...lines.map((line) => el('li', line.text.replace(/(\d) (m|km|ft|mi)\b/g, '$1\u00a0$2'))))
+  box.replaceChildren(heading, list)
 }
 
 // field: the heat's minds (./minds.js). hud and panel: the elements that hold the countdown and the card.
@@ -40,17 +45,20 @@ export function gateTips({ field, heat, hud, panel }) {
   const { course } = heat.player.race
   const gone = new AbortController()
   const over = region()
-  hud.append(el('style', styles), over)
+  hud.append(look(), over)
   const style = over.previousSibling
   let card = null
   let lines = null
   let asked = false
+  let kept = false
   let seen = 0
 
   function close() {
     gone.abort()
     style.remove()
     over.remove()
+    // The results have the panel next.
+    panel.style.removeProperty('--lift')
   }
   async function read() {
     asked = true
@@ -62,7 +70,7 @@ export function gateTips({ field, heat, hud, panel }) {
   function lift() {
     // Unrounded, as the height after it: half of what is off here moves Start.
     const before = panel.getBoundingClientRect().height
-    fill(card, lines)
+    fill(card, el('small', HEADING), lines)
     const { top, height } = panel.getBoundingClientRect()
     const by = Math.min(height - before, 2 * (top - EDGE))
     panel.style.setProperty('--lift', Math.max(0, by) + 'px')
@@ -80,13 +88,19 @@ export function gateTips({ field, heat, hud, panel }) {
         field.gather()
       }
       if (field.told && !asked) read().catch((error) => console.warn('No tips to show', error))
+      // Fetched for the results (./knew-card.js), which say so if it fails: here the engine is idle, and at
+      // the finish its answer would wait for the page.
+      if (field.settled && !kept) {
+        kept = true
+        field.knowledge().catch(() => {})
+      }
       if (!lines?.length) return
       if (waiting) {
         if (!card.firstChild) lift()
       } else if (!over.firstChild) {
         // Read out once, on the card or here.
         if (card?.firstChild) over.removeAttribute('role')
-        fill(over, lines)
+        fill(over, el('small', HEADING), lines)
       }
       seen += dt
       if (!waiting && phase !== 'count' && seen >= READING) close()

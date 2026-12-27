@@ -24,7 +24,7 @@ import {
 import { publishClaims, publishFeelings, witness } from '../src/relate/statements/mind.js'
 import * as p from '../src/relate/statements/paddock.js'
 import { shortcuts } from '../src/relate/shortcut.js'
-import { TrappingDb, read } from './count.js'
+import { holders, TrappingDb, read } from './count.js'
 import { grid } from './grid.js'
 
 globalThis.__RELATE__ = false
@@ -63,6 +63,8 @@ const data = [
       claim(6, 'well', 0.8, ['b', 'you']),
       claim(7, 'ice', 0.9),
       claim(22, 'well', 1),
+      { ...claim(24, 'ice', 0.9, ['b', 'you']), source: 'bluff' },
+      { ...claim(26, 'ice', 0.9, ['b']), source: 'bluff' },
     ],
   },
   {
@@ -75,7 +77,19 @@ const data = [
       claim(22, 'well', 0.1),
     ],
   },
-  { id: 'c', shows: [], claims: [claim(4, 'ice', 0.1, [], 'b'), claim(6, 'well', 0.6)] },
+  {
+    id: 'c',
+    shows: [],
+    claims: [
+      claim(4, 'ice', 0.1, [], 'b'),
+      claim(6, 'well', 0.6),
+      // Too unsure to be passed on, and cut off by the start.
+      claim(8, 'ice', 0.5),
+      { ...claim(9, 'ice', 0.9), offers: ['you', 'b'] },
+      { ...claim(9, 'goodLine', 0.9), offers: ['you'] },
+      { ...claim(10, 'well', 0.9), offers: ['b'] },
+    ],
+  },
 ]
 const claims = data.flatMap((r) =>
   r.claims.map((c) => ({ ...c, id: r.id, key: claimKey(r.id, c.kind, c.spot) })),
@@ -105,18 +119,18 @@ const expected = {
     }
     return []
   },
-  whoKnows({ spot }) {
-    const here = claims.filter((c) => c.spot === spot)
-    return riders.map(({ id }) => ({
-      id,
-      holds: here.some((c) => c.id === id),
-      told: here.some((c) => c.to.includes(id)),
-    }))
+  whoKnows() {
+    const sure = claims.filter((c) => ['ice', 'well'].includes(c.kind) && c.conf > 0.5 && c.source !== 'told')
+    const groups = Map.groupBy(sure, (c) => [c.id, c.kind, c.source].join())
+    return [...groups.values()]
+      .map((of) => ({ id: of[0].id, kind: of[0].kind, source: of[0].source, spots: of.map((c) => c.spot) }))
+      .sort((a, b) => (a.id + a.kind + a.source < b.id + b.kind + b.source ? -1 : 1))
   },
   crewKnowledge({ crew }) {
     return claims
       .filter((c) => crews.get(c.id) === crew && c.to.length && c.to.every((id) => crews.get(id) === crew))
       .map(({ key }) => ({ key }))
+      .sort((a, b) => (a.key < b.key ? -1 : 1))
   },
   feudTriangles({ g }) {
     return shown
@@ -135,7 +149,13 @@ const expected = {
   },
   playerTips() {
     const told = claims.filter((c) => c.to.includes('you') && ['ice', 'well'].includes(c.kind))
-    return told.map(({ kind, spot, station, lane, id }) => ({ kind, spot, station, lane, teller: id }))
+    return told
+      .map(({ kind, spot, station, lane, id }) => ({ kind, spot, station, lane, teller: id }))
+      .sort((a, b) => a.station - b.station)
+  },
+  unsaid() {
+    const cut = claims.filter((c) => c.offers?.includes('you') && ['ice', 'well'].includes(c.kind))
+    return cut.map(({ id, kind, spot }) => ({ id, kind, spot }))
   },
 }
 
@@ -153,20 +173,25 @@ test('the public reads agree with the published rows, including doubts and the p
   const cases = {
     disputed: windows,
     tipChain: [...claims.map(({ key }) => ({ key })), { key: 'unknown' }],
-    whoKnows: [spot(4), spot(6), spot(40)].map((spot) => ({ spot })),
+    whoKnows: [{}],
     crewKnowledge: [{ crew: 'red' }, { crew: 'teal' }],
     feudTriangles: [{ g: 0.7 }, { g: 0.8 }],
     playerBlind: windows,
     playerTips: [{}],
+    unsaid: [{}],
   }
   assert.deepEqual(await playerTips(engine, graph), [
     { kind: 'well', spot: spot(6), station: 6, lane: 4, tellers: ['a', 'b'] },
+    // Nothing in what the player reads before the race tells a bluff from the rest.
+    { kind: 'ice', spot: spot(24), station: 24, lane: 4, tellers: ['a'] },
   ])
+  // The spots in a row of whoKnows are in no order.
+  const plain = (rows) => rows.map((r) => (r.spots ? { ...r, spots: r.spots.toSorted() } : r))
   for (const [name, inputs] of Object.entries(cases))
     for (const params of inputs)
       assert.deepEqual(
-        await ask(engine, graph, name, params),
-        expected[name](params),
+        plain(await ask(engine, graph, name, params)),
+        plain(expected[name](params)),
         name + ' ' + JSON.stringify(params),
       )
   await assert.rejects(ask(engine, graph, 'constructor'), /unknown paddock/)
@@ -235,8 +260,7 @@ test('offers only become public deliveries when acknowledged and reveal no pre-e
   t.after(() => closePaddock(engine, graph))
   const ice = { ...claim(5, 'ice', 1), offers: ['b', 'c', 'you'] }
   await publishTo(engine, graph, { id: 'a', run: runNumber }, { claims: [ice] })
-  const holders = () => ask(engine, graph, 'whoKnows', { spot: ice.spot })
-  assert.ok((await holders()).every((r) => !r.told))
+  assert.deepEqual(await holders(engine, graph, ice.spot), [['a', null]])
   const [offer] = await ask(engine, graph, 'offers', { from: 'a', to: 'b' })
   assert.deepEqual(offer, {
     key: 'ice@' + ice.spot,
@@ -254,11 +278,10 @@ test('offers only become public deliveries when acknowledged and reveal no pre-e
     facts: [{ ...offer, source: 'told', teller: 'a', conf: 0.6 }],
   })
   await confirm(engine, graph, { from: 'a', to: 'c', facts: [{ ...offer, source: 'saw', conf: 0.2 }] })
-  assert.deepEqual(await holders(), [
-    { id: 'a', holds: true, told: false },
-    { id: 'b', holds: true, told: true },
-    { id: 'c', holds: false, told: true },
-    { id: 'you', holds: false, told: false },
+  assert.deepEqual(await holders(engine, graph, ice.spot), [
+    ['a', 'b'],
+    ['a', 'c'],
+    ['b', null],
   ])
   assert.deepEqual(await ask(engine, graph, 'offers', { from: 'a', to: 'b' }), [])
   assert.deepEqual(await ask(engine, graph, 'tipChain', { key: claimKey('b', 'ice', ice.spot) }), [
@@ -468,11 +491,10 @@ test('eight Rising Wolf riders fit the publication, build, memory and read budge
       warmup: 1,
     })
     t.diagnostic(JSON.stringify({ setup, publish, load, link, total }))
-    const sample = take(minds[0]).steps[0][1].claims[0]
+    const [sample] = take(minds[0]).steps[0][1].claims
     const params = {
       s: sample.station,
       ahead: 20,
-      spot: sample.spot,
       key: heard[0].key,
       crew: field[0].crew,
       g: 0.5,
