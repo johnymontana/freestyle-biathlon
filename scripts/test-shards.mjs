@@ -94,7 +94,7 @@ export const SECONDS = {
   'timing/payoff.test.js': [5, 0],
   'timing/record.test.js': [11, 0],
   'timing/shortcut.test.js': [7, 0],
-  'who-knew.test.js': [18, 21],
+  'who-knew.test.js': [31, 36],
   'wildlife.test.js': [8, 38],
 }
 // The other files average 0.8 s and 1.5 s.
