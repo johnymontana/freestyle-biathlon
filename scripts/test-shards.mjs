@@ -45,7 +45,7 @@ export const SECONDS = {
   'flight-terrain.test.js': [8, 41],
   'flight-zones.test.js': [7, 30],
   'follow.test.js': [6, 22],
-  'gate-tips.test.js': [16, 18],
+  'gate-tips.test.js': [22, 25],
   'golden-heats.test.js': [25, 77],
   'graph-view.test.js': [7, 9],
   'heat-capture.test.js': [5, 8],

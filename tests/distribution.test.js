@@ -319,7 +319,7 @@ test('Relate is compiled into the web build and out of the offline file', async 
   // or their place.
   for (const { type, code, source, modules } of output) {
     assert.doesNotMatch(String(code ?? source), /playerTips|gateTips|Your rivals say/)
-    assert.doesNotMatch(String(code ?? source), /whoKn[eo]ws?|Who knew|knew and did not/i)
+    assert.doesNotMatch(String(code ?? source), /whoKn[eo]ws?|Who knew|kept quiet|It was a bluff/i)
     if (type === 'chunk')
       for (const id of Object.keys(modules)) {
         assert.doesNotMatch(id, /\/relate\/(gate-)?tips\.(js|css)/)

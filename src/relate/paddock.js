@@ -205,11 +205,11 @@ export async function playerTips(engine, paddock) {
   return answer && byPatch(answer[0])
 }
 
-// What the results say of who knew (#456): the tips to the player, and the claims of all riders with their
-// sources.
+// What the results say of who knew (#456): the tips to the player, the claims of all riders with their sources,
+// and the tips that the start cut off.
 export async function knowledge(engine, paddock) {
-  const answer = await whole(engine, paddock, [[catalog.playerTips], [catalog.whoKnows]])
-  return answer && { tips: byPatch(answer[0]), claims: answer[1] }
+  const answer = await whole(engine, paddock, [[catalog.playerTips], [catalog.whoKnows], [catalog.unsaid]])
+  return answer && { tips: byPatch(answer[0]), claims: answer[1], unsaid: answer[2] }
 }
 
 export const closePaddock = (engine, paddock) => closeOnce(engine, paddock)

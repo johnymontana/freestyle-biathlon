@@ -79,6 +79,24 @@ test('spots that are one place to the player are one line, from its start, with 
   assert.equal(lines(row(22, 8, [0]), row(22, 9, [1])).length, 2)
 })
 
+test('nobody is quoted for a side of the piste that they did not name', () => {
+  // Numa Woods with a liar: three say the middle, and one of the same ice that it is on the right.
+  assert.deepEqual(texts(row(102, 7, [1]), row(102, 5, [0]), row(103, 5, [2]), row(104, 4, [3])), [
+    `Ice in the middle at 1.02 km: ${names[0]}, ${names[2]} and ${names[3]}`,
+    `Ice on the right at 1.02 km: ${names[1]}`,
+  ])
+  // A row of spots, each beside the next, from the left to the right.
+  const row9 = lines(...Array.from({ length: 9 }, (_, lane) => row(50 + (lane % 2), lane, [lane % 7])))
+  assert.deepEqual(
+    row9.map((l) => [l.text.split(' at ')[0], l.spots.length]),
+    [
+      ['Ice on the left', 3],
+      ['Ice in the middle', 3],
+      ['Ice on the right', 3],
+    ],
+  )
+})
+
 test('at most three lines: most tellers first, then the nearest', () => {
   assert.equal(MOST, 3)
   const got = lines(row(90, 4, [0]), row(70, 4, [1, 2]), row(50, 4, [3]), row(80, 4, [4, 5]))

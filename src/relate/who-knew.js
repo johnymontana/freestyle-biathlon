@@ -2,96 +2,135 @@
 // who had said so, as lines to read. No DOM and no graph: the places are those of ./ridden.js, and who knew
 // and who told are the rows of knowledge() in ./paddock.js. Only here is a bluff named, from its source.
 import { STEP } from '../terrain.js'
-import { UNDERFOOT } from '../ski-contact.js'
 import { LANES } from './lanes.js'
-import { down, nameOf, near, people, places, start, whereabouts } from './tips.js'
+import { EDGE } from './ridden.js'
+import { down, nameOf, people, placed, side, start, tipLines } from './tips.js'
 
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']
-// The most rivals who kept quiet that a line names. More are counted.
+// The most rivals who knew and had not said so that a line names. More are counted.
 const NAMED = 2
 const WORDS = {
   ice: { a: 'ice', the: 'the ice', crossed: 'rode over', fell: 'fell on ice' },
   well: { a: 'a tree well', the: 'the tree well', crossed: 'rode through', fell: 'fell in a tree well' },
 }
+// How a rival who knew of a place had spent their talk with the player, in the order of the words. They have two
+// tips for a rider who is no friend, so most who knew had just used theirs up on other places.
+const SPENT = {
+  silent: 'knew and kept quiet',
+  elsewhere: 'knew, but warned you of other places',
+  bluffed: 'knew, but bluffed about another place',
+}
 const names = (riders) => people(riders.map(nameOf))
+const key = ({ kind, spot }) => kind + '@' + spot
 
-// Whether the snow has none of a kind where a tip's words point: on its side of the piste, near enough to
-// be the same place.
-function clear(spots, course) {
-  const side = whereabouts(spots, course)
-  for (const { kind, station } of spots)
-    for (let d = (station - 1) * STEP; d <= (station + 1) * STEP; d += STEP / 5)
-      for (const [lane, x] of LANES.entries())
-        if (
-          whereabouts([{ lane, fork: null }], course) === side &&
-          course.snow.sample(d, x)[kind] > UNDERFOOT[kind]
-        )
-          return false
+// Whether the snow has none of a kind where a lie's words point: on that side of the piste, for a station
+// either way. Nobody lies about a shortcut.
+function clear({ kind, station, fork, where }, course) {
+  if (fork !== null) return false
+  for (let d = (station - 1) * STEP; d <= (station + 1) * STEP; d++)
+    for (let x = LANES[0]; x <= LANES.at(-1); x += 0.5)
+      if (side(x) === where && course.snow.sample(d, x)[kind] > EDGE[kind]) return false
   return true
 }
 
-// ridden: the places. tips and claims: the rows. riders: the heat's, in the order of the line-up, with the
-// player's id. -> up to three of { text, kind, fork, d, spots, warned, quiet }, where d is in metres and the
-// last two are ids: those who had told the player, and those who knew and had not.
-export function knewLines(ridden, { tips, claims }, { course, riders, player }) {
+// ridden: the places. tips, claims and unsaid: the rows. riders: the heat's, in the order of the line-up, with
+// the player's id. -> up to three of { text, kind, fork, d, spots, warned, quiet }, where d is in metres and
+// the last two are the ids of those whom the line names or counts: who had warned the player of the place, and
+// who knew of it and had not.
+export function knewLines(ridden, { tips, claims, unsaid }, { course, riders, player }) {
   const rivals = riders.filter((r) => r.id !== player)
-  // A rider has one claim at most on a kind and a spot. Where from, or undefined.
-  const key = (id, { kind, spot }) => id + '|' + kind + '@' + spot
-  const sources = new Map(
-    claims.flatMap(({ id, kind, source, spots }) => spots.map((spot) => [key(id, { kind, spot }), source])),
+  // What the riders knew, or with `true` what they made up.
+  const claimed = (lies) =>
+    new Set(
+      claims
+        .filter((c) => (c.source === 'bluff') === lies)
+        .flatMap(({ id, kind, spots }) => spots.map((spot) => id + '|' + key({ kind, spot }))),
+    )
+  const [known, made] = [claimed(false), claimed(true)]
+  // Each rival's tips apart, with the line that the player read them on before the start. There were three
+  // lines at most, and a tip on none of them never reached the player.
+  const lines = tipLines(tips, { course, riders })
+  const readOn = (tip) => lines.find((l) => l.kind === tip.kind && l.spots.includes(tip.spot))
+  const told = tips.flatMap(({ tellers, ...tip }) =>
+    tellers.map((id) => ({
+      ...tip,
+      ...placed(tip.lane, course.glades),
+      id,
+      read: readOn(tip),
+      lie: made.has(id + '|' + key(tip)),
+    })),
   )
-  const source = (id, spot) => sources.get(key(id, spot))
-  const lied = (id, spot) => source(id, spot) === 'bluff'
-  const holds = (id, spot) => !!source(id, spot) && !lied(id, spot)
-  const told = places(tips)
-  const honest = (tip) => rivals.filter((r) => tip.some((s) => s.tellers.includes(r.id) && !lied(r.id, s)))
-  const at = (spots, d = start(spots)) =>
-    (spots[0].fork === null ? '' : whereabouts(spots, course) + ' ') + 'at ' + down(d)
+  // The start cut these off before they had said all to the player: nothing they left out is their silence.
+  const cut = new Set(unsaid.map((t) => t.id))
+  // One of SPENT, or null where the player never read what they said.
+  function spent({ id }) {
+    const mine = told.filter((t) => t.id === id)
+    if (!mine.length) return 'silent'
+    if (mine.some((t) => t.read && !t.lie)) return 'elsewhere'
+    return mine.some((t) => t.read) ? 'bluffed' : null
+  }
 
   const met = ridden.map((place) => {
-    const heard = told.filter((tip) => tip.some((t) => place.spots.some((s) => near(s, t))))
-    const warned = rivals.filter((r) => heard.some((tip) => honest(tip).includes(r)))
-    const quiet = rivals.filter((r) => !warned.includes(r) && place.spots.some((s) => holds(r.id, s)))
-    // The tip that most of them gave, for its distance.
-    const [tip] = heard.toSorted((a, b) => honest(b).length - honest(a).length)
-    return { ...place, tip, warned, quiet }
+    const { kind, spots, patch } = place
+    const about = (t) => t.kind === kind && patch.has(t.spot)
+    const heard = told.filter(about)
+    const warnings = heard.filter((t) => t.read && !t.lie)
+    // Nearly everyone knows some spot of nearly every patch, so only the spots that the skis passed count.
+    const passed = spots.filter((s) => patch.has(s.spot)).map(({ spot }) => key({ kind, spot }))
+    const knew = (r) => passed.some((spot) => known.has(r.id + '|' + spot))
+    const others = rivals.filter((r) => knew(r) && !cut.has(r.id) && !heard.some((t) => t.id === r.id))
+    const counted = others.length > NAMED
+    return {
+      ...place,
+      warnings,
+      warned: rivals.filter((r) => warnings.some((t) => t.id === r.id)),
+      counted,
+      quiet: counted ? others : others.filter(spent),
+      // Whether nobody had said a word of the place, or was about to.
+      untold: !heard.length && !unsaid.some(about),
+    }
   })
 
-  function silence({ warned, quiet, tip, trouble }) {
-    if (!quiet.length) return trouble && !tip ? ' Nobody warned you.' : ''
-    if (quiet.length <= NAMED) return ` ${names(quiet)} knew and did not tell you.`
-    if (warned.length) return ` ${COUNT[quiet.length]} others knew and did not tell you.`
-    return ` ${COUNT[quiet.length]} rivals knew.${tip ? '' : ' Nobody told you.'}`
+  function silence({ warned, quiet, counted, untold, trouble }) {
+    if (counted)
+      return [
+        `${COUNT[quiet.length]} ${warned.length ? 'others' : 'rivals'} knew.`,
+        ...(untold ? ['Nobody told you.'] : []),
+      ]
+    if (!quiet.length) return trouble && untold ? ['Nobody warned you.'] : []
+    return Object.entries(SPENT).flatMap(([how, words]) => {
+      const who = quiet.filter((r) => spent(r) === how)
+      return who.length ? [`${names(who)} ${words}.`] : []
+    })
   }
   function line(place) {
-    const { kind, spots, warned, quiet, tip, trouble } = place
+    const { kind, fork, spots, warnings, warned, quiet, trouble } = place
     const words = WORDS[kind]
-    const d = trouble ? place.at.station * STEP : start(warned.length ? tip : spots)
-    let text = `You ${words.crossed} ${words.a} ${at(spots, d)}.`
+    // A warning has the distance at which they named this patch.
+    const d = trouble ? trouble.station * STEP : start(warned.length ? warnings : spots)
+    const at = (fork === null ? '' : `in the ${course.glades[fork].name} shortcut `) + 'at ' + down(d)
+    const said = [`You ${words.crossed} ${words.a} ${at}.`]
     if (trouble) {
-      text = `You ${trouble === 'tree' ? 'hit a tree in its well' : words.fell} ${at(spots, d)}.`
-      if (warned.length) text += ` ${names(warned)} warned you.`
+      said[0] = `You ${trouble.tree ? 'hit a tree' : words.fell} ${at}.`
+      if (warned.length) said.push(`${names(warned)} warned you.`)
     } else if (warned.length)
-      text = `${names(warned)} warned you of ${words.the} ${at(tip)}, and you ${words.crossed} it.`
+      said[0] = `${names(warned)} warned you of ${words.the} ${at}, and you ${words.crossed} it.`
     return {
-      text: text + silence(place),
+      text: [...said, ...silence(place)].join(' '),
       kind,
-      fork: spots[0].fork,
+      fork,
       d,
       spots: spots.map((s) => s.spot),
       warned: warned.map((r) => r.id),
       quiet: quiet.map((r) => r.id),
     }
   }
-  function bluff({ teller, kind, spot }) {
-    const tip = told.find((t) => t.some((s) => s.kind === kind && s.spot === spot))
-    const spots = tip.filter((s) => s.spot === spot)
-    const [{ fork }] = spots
-    const d = start(tip)
-    const where = `${whereabouts(tip, course)} at ${down(d)}`
-    const none = clear(spots, course) ? ' There was none.' : ''
+  function bluff(lie) {
+    const { id, kind, spot, fork, station, where } = lie
+    const d = station * STEP
+    const none = clear(lie, course) ? ' There was none.' : ''
     return {
-      text: `${names(rivals.filter((r) => r.id === teller))} warned you of ${WORDS[kind].a} ${where}. It was a bluff.${none}`,
+      text: `${names(rivals.filter((r) => r.id === id))} warned you of ${WORDS[kind].a} ${where} at ${down(d)}. It was a bluff.${none}`,
       kind,
       fork,
       d,
@@ -103,19 +142,25 @@ export function knewLines(ridden, { tips, claims }, { course, riders, player }) 
 
   // A fall or a tree comes first, then the place that most rivals knew, and then a bluff or else a warning
   // that the player skied past.
-  const by = (score) => (a, b) => score(b) - score(a) || start(a.spots) - start(b.spots)
-  const bluffs = tips.flatMap((tip) =>
-    tip.tellers.filter((id) => lied(id, tip)).map((teller) => ({ ...tip, teller })),
+  const chosen = []
+  // Two patches can have stood on one line before the start. It is quoted once.
+  const quoted = (p) => p.warnings.some((t) => chosen.some((c) => c.warnings.some((w) => w.read === t.read)))
+  function choose(fits, score) {
+    const from = met.filter((p) => !chosen.includes(p) && fits(p) && !quoted(p))
+    const [best] = from.sort((a, b) => score(b) - score(a) || start(a.spots) - start(b.spots))
+    if (best) chosen.push(best)
+  }
+  const knowing = (p) => p.warned.length + p.quiet.length
+  choose(
+    (p) => p.trouble && (knowing(p) || p.untold),
+    (p) => (p.trouble.fell ? 10 : 0) + knowing(p),
   )
-  const known = (p) => p.warned.length + p.quiet.length
-  const [trouble] = met.filter((p) => p.trouble).sort(by((p) => (p.trouble === 'fall' ? 10 : 0) + known(p)))
-  const [most] = met.filter((p) => p !== trouble && known(p)).sort(by(known))
-  const [missed] = met
-    .filter((p) => p !== trouble && p !== most && p.warned.length)
-    .sort(by((p) => p.warned.length))
-  return [
-    trouble && line(trouble),
-    most && line(most),
-    bluffs.length ? bluff(bluffs[0]) : missed && line(missed),
-  ].filter(Boolean)
+  choose(knowing, knowing)
+  const lie = told.find((t) => t.read && t.lie)
+  if (!lie)
+    choose(
+      (p) => p.warned.length,
+      (p) => p.warned.length,
+    )
+  return [...chosen.map(line), ...(lie ? [bluff(lie)] : [])]
 }

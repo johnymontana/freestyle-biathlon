@@ -77,7 +77,19 @@ const data = [
       claim(22, 'well', 0.1),
     ],
   },
-  { id: 'c', shows: [], claims: [claim(4, 'ice', 0.1, [], 'b'), claim(6, 'well', 0.6)] },
+  {
+    id: 'c',
+    shows: [],
+    claims: [
+      claim(4, 'ice', 0.1, [], 'b'),
+      claim(6, 'well', 0.6),
+      // Too unsure to be passed on, and cut off by the start.
+      claim(8, 'ice', 0.5),
+      { ...claim(9, 'ice', 0.9), offers: ['you', 'b'] },
+      { ...claim(9, 'goodLine', 0.9), offers: ['you'] },
+      { ...claim(10, 'well', 0.9), offers: ['b'] },
+    ],
+  },
 ]
 const claims = data.flatMap((r) =>
   r.claims.map((c) => ({ ...c, id: r.id, key: claimKey(r.id, c.kind, c.spot) })),
@@ -108,7 +120,7 @@ const expected = {
     return []
   },
   whoKnows() {
-    const sure = claims.filter((c) => ['ice', 'well'].includes(c.kind) && c.conf >= 0.2)
+    const sure = claims.filter((c) => ['ice', 'well'].includes(c.kind) && c.conf > 0.5 && c.source !== 'told')
     const groups = Map.groupBy(sure, (c) => [c.id, c.kind, c.source].join())
     return [...groups.values()]
       .map((of) => ({ id: of[0].id, kind: of[0].kind, source: of[0].source, spots: of.map((c) => c.spot) }))
@@ -141,6 +153,10 @@ const expected = {
       .map(({ kind, spot, station, lane, id }) => ({ kind, spot, station, lane, teller: id }))
       .sort((a, b) => a.station - b.station)
   },
+  unsaid() {
+    const cut = claims.filter((c) => c.offers?.includes('you') && ['ice', 'well'].includes(c.kind))
+    return cut.map(({ id, kind, spot }) => ({ id, kind, spot }))
+  },
 }
 
 test('the public reads agree with the published rows, including doubts and the player without a crew', async (t) => {
@@ -162,6 +178,7 @@ test('the public reads agree with the published rows, including doubts and the p
     feudTriangles: [{ g: 0.7 }, { g: 0.8 }],
     playerBlind: windows,
     playerTips: [{}],
+    unsaid: [{}],
   }
   assert.deepEqual(await playerTips(engine, graph), [
     { kind: 'well', spot: spot(6), station: 6, lane: 4, tellers: ['a', 'b'] },
@@ -178,6 +195,18 @@ test('the public reads agree with the published rows, including doubts and the p
         name + ' ' + JSON.stringify(params),
       )
   await assert.rejects(ask(engine, graph, 'constructor'), /unknown paddock/)
+})
+
+test('ice and a tree well at one spot are two tips to the player', async (t) => {
+  const graph = await openPaddock(engine, riders)
+  t.after(() => closePaddock(engine, graph))
+  const claims = [claim(6, 'ice', 0.9, ['you']), claim(6, 'well', 0.8, ['you'])]
+  await publishTo(engine, graph, { id: 'a', run: runNumber }, { shows: [], claims })
+  const place = { spot: spot(6), station: 6, lane: 4, tellers: ['a'] }
+  assert.deepEqual(await playerTips(engine, graph), [
+    { kind: 'ice', ...place },
+    { kind: 'well', ...place },
+  ])
 })
 
 test('two listeners can repeat one source while an unpublished source stays missing', async (t) => {

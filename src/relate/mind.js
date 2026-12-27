@@ -43,7 +43,7 @@ export const scoutingFor = (persona) => round(0.15 + 0.75 * clamp01(persona.skil
 // The lattice cell fields a rider scouts, in draw order: a cell counts above `min`, and the rider
 // recalls it with `recall` times its scouting. Deep powder is everywhere on some runs, so a rider
 // recalls only the deepest, and less of it.
-const HAZARDS = [
+export const HAZARDS = [
   { kind: 'ice', min: 0.3, recall: 1 },
   { kind: 'well', min: 0.2, recall: 1 },
   { kind: 'powder', min: 0.6, recall: 0.25 },

@@ -19,7 +19,7 @@ const HEADING = 'Your rivals say'
 // The least pixels between the card and the top of the screen.
 const EDGE = 8
 
-const el = (tag, text = '') => {
+export const el = (tag, text = '') => {
   const item = document.createElement(tag)
   item.textContent = text
   return item
@@ -32,11 +32,12 @@ export function region() {
   box.setAttribute('role', 'status')
   return box
 }
+// heading: an element.
 export function fill(box, heading, lines) {
   const list = el('ul')
   // A distance stays on one row with its unit.
   list.append(...lines.map((line) => el('li', line.text.replace(/(\d) (m|km|ft|mi)\b/g, '$1\u00a0$2'))))
-  box.replaceChildren(el('small', heading), list)
+  box.replaceChildren(heading, list)
 }
 
 // field: the heat's minds (./minds.js). hud and panel: the elements that hold the countdown and the card.
@@ -68,7 +69,7 @@ export function gateTips({ field, heat, hud, panel }) {
   // The card grows upwards as far as there is room, so that Start stays under a finger about to press it.
   function lift() {
     const before = panel.offsetHeight
-    fill(card, HEADING, lines)
+    fill(card, el('small', HEADING), lines)
     const { top, height } = panel.getBoundingClientRect()
     const by = Math.min(height - before, 2 * (top - EDGE))
     panel.style.setProperty('--lift', Math.max(0, by) + 'px')
@@ -98,7 +99,7 @@ export function gateTips({ field, heat, hud, panel }) {
       } else if (!over.firstChild) {
         // Read out once, on the card or here.
         if (card?.firstChild) over.removeAttribute('role')
-        fill(over, HEADING, lines)
+        fill(over, el('small', HEADING), lines)
       }
       seen += dt
       if (!waiting && phase !== 'count' && seen >= READING) close()
