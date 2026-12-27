@@ -7,6 +7,7 @@ import { linesFor } from '../scripts/relate/heat-runner.mjs'
 import { makeCourse } from '../src/geo.js'
 import { Heat, human } from '../src/heat.js'
 import { circuitFeelings } from '../src/relate/feelings.js'
+import { gateTips } from '../src/relate/gate-tips.js'
 import { startGate } from '../src/relate/gossip.js'
 import { LANES } from '../src/relate/lanes.js'
 import { courseLattice } from '../src/relate/lattice.js'
@@ -250,6 +251,78 @@ test('the player hears first and the rivals hear the same', async () => {
   } finally {
     await field.close()
   }
+})
+
+test('an exchange that Start cuts short shows what was told by then, and nothing else', async () => {
+  const { heat, field } = await start('rising-wolf', 5, 1)
+  const ofPlayer = (link) => ({
+    ...told,
+    name: 'test.' + link,
+    text: told.text.replace('SHARED_WITH', link),
+  })
+  try {
+    // Two of the five have told the player as the countdown ends.
+    for (let frames = 0; frames < 2 * 5 + 2 + 2; frames++) {
+      field.gather()
+      await field.settle()
+    }
+    assert.equal(field.told, false)
+    heat.riders[0].race.phase = 'ski'
+    field.gather()
+    await field.settle()
+    assert.equal(field.told, true, 'no more will come, so the lines need not wait')
+    const tellers = (claims) => new Set(claims.map((c) => c.teller))
+    const heard = tellers(rows(field.paddock.handle, told))
+    assert.equal(heard.size, 2)
+    assert.equal(tellers(rows(field.paddock.handle, ofPlayer('OFFERS'))).size, 3)
+    assert.deepEqual(new Set((await field.tips()).flatMap((tip) => tip.tellers)), heard)
+  } finally {
+    await field.close()
+  }
+})
+
+test('lines that come late in the countdown stay for five seconds, and leave nothing behind', async (t) => {
+  // As much of the page as they need.
+  const element = () => ({
+    firstChild: null,
+    gone: false,
+    append() {},
+    setAttribute() {},
+    replaceChildren(child) {
+      this.firstChild = child
+    },
+    remove() {
+      this.gone = true
+    },
+  })
+  let style
+  let over
+  const hud = { append: (...added) => ([style, over] = added) && (over.previousSibling = style) }
+  Object.assign(globalThis, { document: { createElement: element }, addEventListener() {} })
+  t.after(() => {
+    delete globalThis.document
+    delete globalThis.addEventListener
+  })
+  const riders = [{ id: 'player' }, { id: 'rider-02', name: 'Ilse' }]
+  const ice = { kind: 'ice', spot: 'r13:s50:l4', station: 50, lane: 4, tellers: ['rider-02'] }
+  const field = { told: false, tips: async () => [ice] }
+  const tips = gateTips({ field, heat: { player: { race: { course: wolf } }, riders }, hud })
+  // A quarter of a second.
+  const frame = async (phase) => {
+    tips.frame(false, phase, 0.25)
+    await null
+  }
+  for (let i = 0; i < 40; i++) await frame('count')
+  assert.equal(over.firstChild, null)
+  field.told = true
+  for (let i = 0; i < 4 && !over.firstChild; i++) await frame('count')
+  assert.ok(over.firstChild)
+  // The frame that drew them was the first of twenty.
+  for (let i = 1; i < 20; i++) {
+    assert.equal(over.gone, false, `gone after ${i / 4} s`)
+    await frame('ski')
+  }
+  assert.deepEqual([over.gone, style.gone], [true, true])
 })
 
 // The player stands still, and the riders choose the shortcut by what they believe of its snow, so that

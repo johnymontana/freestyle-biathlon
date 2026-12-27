@@ -662,6 +662,10 @@ test('a Circuit heat shows it over the countdown, and a course with neither ice 
     await count(page, () => over.isVisible())
     await toldRight(page, over)
     assert.equal(await over.getAttribute('role'), 'status')
+    // Whoever leaves the heat then leaves the lines too.
+    await page.keyboard.press('Escape')
+    await page.getByRole('button', { name: 'Main menu' }).click()
+    await over.waitFor({ state: 'detached' })
     await page.close()
 
     const plain = await visit(context, from.origin + HEAT.replace('run=13', 'run=1'))
@@ -674,6 +678,8 @@ test('a Circuit heat shows it over the countdown, and a course with neither ice 
     const box = plain.page.locator('#hud > .gateTips')
     assert.equal(await box.textContent(), '')
     assert.equal(await box.isVisible(), false)
+    // But the page has the region all along, for a screen reader to notice the first text in it.
+    assert.notEqual(await box.evaluate((el) => getComputedStyle(el).display), 'none')
     assert.deepEqual([...errors, ...plain.errors], [])
   } finally {
     await context.close()

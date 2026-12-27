@@ -172,6 +172,18 @@ test('the public reads agree with the published rows, including doubts and the p
   await assert.rejects(ask(engine, graph, 'constructor'), /unknown paddock/)
 })
 
+test('ice and a tree well at one spot are two tips to the player', async (t) => {
+  const graph = await openPaddock(engine, riders)
+  t.after(() => closePaddock(engine, graph))
+  const claims = [claim(6, 'ice', 0.9, ['you']), claim(6, 'well', 0.8, ['you'])]
+  await publishTo(engine, graph, { id: 'a', run: runNumber }, { shows: [], claims })
+  const place = { spot: spot(6), station: 6, lane: 4, tellers: ['a'] }
+  assert.deepEqual(await playerTips(engine, graph), [
+    { kind: 'ice', ...place },
+    { kind: 'well', ...place },
+  ])
+})
+
 test('two listeners can repeat one source while an unpublished source stays missing', async (t) => {
   const graph = await openPaddock(engine, riders)
   t.after(() => closePaddock(engine, graph))
