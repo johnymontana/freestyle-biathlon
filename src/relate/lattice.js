@@ -16,6 +16,18 @@ export const PROFILES = ['fast', 'safe', 'show']
 // src/relate/statements/course.js applies the same rounding in Cypher.
 export const stationAt = (d, stations = Infinity) => clamp(Math.round(d / STEP), 0, stations - 1)
 
+// From how much ice or tree well on a rider scouts a cell, and a patch of the snow counts as one.
+export const HAZARD = { ice: 0.3, well: 0.2 }
+
+// Race.x is relative to the current line. Each fork has its own five lattice lanes.
+const nearest = (lanes, x) =>
+  lanes.reduce((best, offset, i) => (Math.abs(offset - x) < Math.abs(lanes[best] - x) ? i : best), 0)
+export const firstLane = (i) => LANES.length + i * GLADE_LANES.length
+export const laneAt = (lateral) => nearest(LANES, lateral)
+export const forkLane = (i, x) => firstLane(i) + nearest(GLADE_LANES, x)
+export const forkStation = (line, d) =>
+  clamp(stationAt(d), Math.ceil(line.enter / STEP), Math.floor(line.exit / STEP))
+
 // v rounded to `digits` decimal places; every lattice and baked value uses it.
 export const round = (v, digits) => {
   const k = 10 ** digits

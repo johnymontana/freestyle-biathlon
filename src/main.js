@@ -106,6 +106,7 @@ import { Sound, tracks } from './audio.js'
 import { uiCue } from './audio/ui.js'
 import { rangeCues, rangeTracker } from './audio/range-cues.js'
 import { knockNotice } from './hud/knock.js'
+import { surface } from './hud/surface.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
@@ -233,6 +234,8 @@ const sound = new Sound(),
 let tape, replay, relate
 // The rider minds of a heat (#59), from src/relate/minds.js, or null.
 let riderMinds = null
+// What those rivals told the player at the start, on the screen (#455), or null.
+let tips = null
 let debug = null
 const debugFlags = __RELATE__ && relateOn ? new URLSearchParams(location.search) : null
 const debugMinds = debugFlags?.get('minds') === 'debug'
@@ -243,7 +246,8 @@ function showMind(inReplay = false) {
 function freeMinds() {
   if (__RELATE__) {
     debug?.dispose()
-    debug = null
+    tips?.close()
+    debug = tips = null
   }
   riderMinds?.close()
   riderMinds = null
@@ -1490,8 +1494,17 @@ const openFieldMinds =
     ? async (heat, lines, brains, { engine: opening, asked, signal }, scene) => {
         const engine = await opening
         if (!engine) return
-        const field = await Promise.all([import('./relate/minds.js'), import('./relate/scheduler.js')])
-          .then(([{ openMinds }, { FRAME_CALL_MS, rateFor }]) => {
+        let showTips
+        let whoKnew
+        const field = await Promise.all([
+          import('./relate/minds.js'),
+          import('./relate/scheduler.js'),
+          import('./relate/gate-tips.js'),
+          import('./relate/knew-card.js'),
+        ])
+          .then(([{ openMinds }, { FRAME_CALL_MS, rateFor }, { gateTips }, knewCard]) => {
+            showTips = gateTips
+            whoKnew = knewCard.whoKnew
             const field = openMinds(engine, heat, {
               lines,
               event: circuitHeat ? circuit.event : null,
@@ -1511,6 +1524,10 @@ const openFieldMinds =
         if (signal.aborted || run?.heat !== heat) return field?.close()
         riderMinds = run.minds = field
         mindsOpened ||= !!field
+        if (field) {
+          tips = showTips({ field, heat, hud: $('hud'), panel: $('panel') })
+          run.askWhoKnew = () => whoKnew({ field, heat, tape })
+        }
         if (__RELATE__ && field && (debugMinds || debugGraphs)) {
           try {
             const { raceDebug } = await import('./relate/debug.js')
@@ -1663,6 +1680,8 @@ function holdLineup() {
   })
 }
 function startFinale() {
+  // Who knew of the ice and wells the player skied over (#456), for the results at the end of the flow.
+  if (__RELATE__) run.knew = run.askWhoKnew?.()
   show('hud', false)
   // Replay waits for the results, which show the button again.
   show('watchReplay', false)
@@ -2453,6 +2472,7 @@ function resultsPanel(prev) {
           ['Main menu', menu],
         ],
   )
+  if (__RELATE__) run?.knew?.show($('standings'))
   atlas.drawPlaceMap($('panel'), race.course)
   if ($('runMap'))
     atlas.runMap($('runMap'), tape, {
@@ -2961,20 +2981,9 @@ function styleHUD(r) {
   const s = r.contact
   show('surface', !!s && !flight)
   if (s && !flight && (frame % 5 === 0 || s.shock > 0.92 || !$('surface').textContent)) {
-    const text =
-      s.shock > 0.1
-        ? 'Recovering'
-        : s.well > 0.2
-          ? 'Tree well'
-          : s.ice > 0.42
-            ? 'Ice · low grip'
-            : s.moguls > 0.49
-              ? 'Moguls'
-              : s.powder < 0.1
-                ? 'Packed snow'
-                : 'Powder · ' + Math.round(s.powder * 20) * 5 + ' cm'
+    const { text, caution } = surface(s)
     set('surface', inUnits(text))
-    $('surface').classList.toggle('caution', s.shock > 0.1 || s.well > 0.2 || s.ice > 0.42)
+    $('surface').classList.toggle('caution', caution)
   }
   show('combo', flight)
   show('trickKeys', flight)
@@ -3393,6 +3402,8 @@ if (e2e)
     live: () => [keys, padTurn || touch.turn],
     pilot: () => heatPilot,
     minds: () => riderMinds,
+    tips: () => riderMinds?.tips() ?? null,
+    knew: () => run?.knew ?? null,
     waited: () => relateIn?.waited ?? 0,
     fetched: () => !!relateFetch?.done,
   })
@@ -3450,6 +3461,7 @@ function tick(ts) {
     if (race.phase === 'ski' && graphics.sample(delta)) world.setQuality(graphics.detail)
     // An unattended card dismisses itself. A long gap, as in a hidden tab, counts as one second.
     if (rangeCard && (cardLeft -= clamp(delta, 0, 1)) <= 0) closeCard()
+    if (__RELATE__) tips?.frame(!!hold, race.phase, dt)
     const changed = e2e || hold || rangeCard ? false : stepRace(dt, keys, padTurn || touch.turn)
     // A hit-stop holds the picture for a few frames; the race above has already stepped.
     const impact = impactFeel.frame(dt)

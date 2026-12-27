@@ -102,6 +102,10 @@ test('a relative release rejects missing, corrupted, unversioned and uncached as
       // The rider minds (#59), with the intent and perception modules only they use, and their
       // scheduler.
       'assets/relate/minds.js',
+      // What the rivals told the player at the start (#455), loaded with the minds.
+      'assets/relate/gate-tips.js',
+      // Who knew of the ice and wells that they skied over (#456), for the results.
+      'assets/relate/knew-card.js',
       // Race graphs run in one worker. The page loader remains a fallback.
       'assets/relate/race-client.js',
       'assets/relate/race-worker.js',
@@ -311,6 +315,17 @@ test('Relate is compiled into the web build and out of the offline file', async 
         /paddock\.disputed|SHARED_WITH|mind\.publishClaims|mind\.listen|mind\.failedTips/.test(o.code),
     ),
   )
+  // Nor what the player reads of it at the start (#455) and on the results (#456): the reads, the words
+  // or their place.
+  for (const { type, code, source, modules } of output) {
+    assert.doesNotMatch(String(code ?? source), /playerTips|gateTips|Your rivals say/)
+    assert.doesNotMatch(String(code ?? source), /whoKn[eo]ws?|Who knew|kept quiet|It was a bluff/i)
+    if (type === 'chunk')
+      for (const id of Object.keys(modules)) {
+        assert.doesNotMatch(id, /\/relate\/(gate-)?tips\.(js|css)/)
+        assert.doesNotMatch(id, /\/relate\/(ridden|who-knew|knew-card)\.js/)
+      }
+  }
   // Debug modules and their fixed reads must not reach desktop players offline.
   for (const item of output) {
     if (item.type !== 'chunk') continue

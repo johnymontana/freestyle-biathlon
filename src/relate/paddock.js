@@ -9,7 +9,7 @@ import { publishClaims, publishFeelings } from './statements/mind.js'
 import * as catalog from './statements/paddock.js'
 
 export const claimKey = (id, kind, spot) => id + '|' + kind + '@' + spot
-const warm = { key: '', spot: '', s: 0, ahead: 20, g: 0.5, crew: '', from: '', to: '' }
+const warm = { key: '', spots: [''], s: 0, ahead: 20, g: 0.5, crew: '', from: '', to: '' }
 
 export function opening(riders) {
   const field = riders.map((r) => {
@@ -174,6 +174,42 @@ export async function ask(engine, paddock, name, params = {}) {
   if (!Object.hasOwn(catalog.reads, name)) throw new Error('unknown paddock read ' + name)
   if (!engine || !isOpen(paddock)) return null
   return engine.call(paddock.handle, catalog.reads[name], params)
+}
+
+// The same for reads that must not be lost: as a snapshot, which the race timeout does not cut short.
+// steps: [statement, params] -> the rows of each, or null.
+async function whole(engine, paddock, steps) {
+  if (!engine || !isOpen(paddock)) return null
+  return (await readSnapshot(engine, paddock.handle, steps)) ?? null
+}
+
+// What one rider offers another. Every other step of the exchange is in a transaction already, and one
+// slow answer to this read would end it for everybody.
+export const offered = async (engine, paddock, { from, to }) =>
+  (await whole(engine, paddock, [[catalog.offers, { from, to }]]))?.[0] ?? null
+
+function byPatch(rows) {
+  const patches = []
+  for (const { teller, ...patch } of rows) {
+    const last = patches.at(-1)
+    if (last?.spot === patch.spot && last.kind === patch.kind) last.tellers.push(teller)
+    else patches.push({ ...patch, tellers: [teller] })
+  }
+  return patches
+}
+
+// The player's tips, for the line-up card: [{ kind, spot, station, lane, tellers }] down the course, one for
+// each patch.
+export async function playerTips(engine, paddock) {
+  const answer = await whole(engine, paddock, [[catalog.playerTips]])
+  return answer && byPatch(answer[0])
+}
+
+// What the results say of who knew (#456): the tips to the player, the claims of all riders with their sources,
+// and the tips that the start cut off.
+export async function knowledge(engine, paddock) {
+  const answer = await whole(engine, paddock, [[catalog.playerTips], [catalog.whoKnows], [catalog.unsaid]])
+  return answer && { tips: byPatch(answer[0]), claims: answer[1], unsaid: answer[2] }
 }
 
 export const closePaddock = (engine, paddock) => closeOnce(engine, paddock)

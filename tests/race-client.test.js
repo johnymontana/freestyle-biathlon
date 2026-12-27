@@ -727,16 +727,17 @@ test('worker paddock delivers a tip or rolls the pair back if the countdown ends
     try {
       for (let i = 0; i < 10 && !gate.done; i++) await gate.frame()
       assert.ok(gate.done && attempted)
-      assert.deepEqual(
-        snapshots,
-        minds.map(() => ['mind.publishClaims', 'mind.publishFeelings']),
-      )
+      assert.deepEqual(snapshots, [
+        ...minds.map(() => ['mind.publishClaims', 'mind.publishFeelings']),
+        ['paddock.offers'],
+      ])
       assert.equal(riders[0].race.phase, timing === 'normal' ? 'count' : 'ski')
       assert.deepEqual(afterStart, [])
-      const who = await ask(engine, gate.paddock, 'whoKnows', { spot })
+      // The listener's own claim is there with the delivery and not without it.
+      const chain = await ask(engine, gate.paddock, 'tipChain', { key: claimKey('b', fact.kind, spot) })
       assert.deepEqual(
-        who.find((r) => r.id === 'b'),
-        { id: 'b', holds: !cancel, told: !cancel },
+        chain.map(({ origin, source, chain }) => [origin, source, ...chain]),
+        cancel ? [] : [['a', 'saw', 'b', 'a']],
       )
       const tips = await engine.call(minds[1].handle, heard)
       const history = await beliefHistory(engine, minds[1], fact.key)
@@ -745,9 +746,6 @@ test('worker paddock delivers a tip or rolls the pair back if the countdown ends
       if (!cancel) {
         assert.equal(tips[0].conf, 0.54)
         assert.equal(history[0].rival, 'a')
-        const key = claimKey('b', fact.kind, spot)
-        const [chain] = await ask(engine, gate.paddock, 'tipChain', { key })
-        assert.equal(chain.origin, 'a')
       }
     } finally {
       await gate.close()

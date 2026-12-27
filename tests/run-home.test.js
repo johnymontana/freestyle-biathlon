@@ -3,7 +3,10 @@
 // off the finish screens changes a result, however fast the engine answers.
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { captureHeat } from '../src/heat-capture.js'
 import { SUBSTEP } from '../src/race.js'
+import { whoKnew } from '../src/relate/knew-card.js'
+import { writeTape } from '../src/replay/file.js'
 import { ANSWER_MS } from '../src/rivals/field.js'
 import { stageFinale, outcome } from './finale.js'
 import { PRESENT } from './present-mind.js'
@@ -69,6 +72,31 @@ for (const [name, [go, ms]] of Object.entries(leave))
     assert.deepEqual(ended(r), await expected())
     await r.field.close()
   })
+
+test('the card of who knew changes no result, record or tape, watched or skipped', async () => {
+  const all = (r) => ({ ...ended(r), career: captureHeat(r.heat), tape: Buffer.from(writeTape(r.tape)) })
+  const home = async (card, finish) => {
+    const r = await raceToLine(rising, { ...eager, card })
+    assert.equal(r.reads.length > 0, card, 'the rows are read at the start')
+    // Asked as main.js does, with the field still on the course.
+    const knew = card ? whoKnew(r) : null
+    await finish(r)
+    await knew?.ready
+    const lines = knew?.lines.map((l) => l.text)
+    await r.field.close()
+    return { lines, after: all(r) }
+  }
+  const skip = async ({ run }) => {
+    while (!run.finish(2)) await drawn()
+  }
+  const off = await home(false, skip)
+  const skipped = await home(true, skip)
+  const seen = await home(true, watched)
+  assert.ok(skipped.lines.length > 0)
+  assert.deepEqual(seen.lines, skipped.lines)
+  assert.deepEqual(skipped.after, off.after)
+  assert.deepEqual(seen.after, off.after)
+})
 
 test('the page engine, whose turns wait for frames in a race, gives one heat too', async () => {
   const page = await track('rising-wolf', { worker: false })

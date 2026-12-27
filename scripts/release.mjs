@@ -47,7 +47,7 @@ export const lazyAsset = (file) => file === 'scripts/relate/bench.html' || file.
 // lazy chunks of these modules with what they import, then the engine. A course's pack loads with
 // the course, and the debug tools and the bench page load on request.
 const heatModules =
-  /\/src\/relate\/(boot|race-client|race-worker|minds|scheduler|pack|heat-session|career|career-worker)\.js$/
+  /\/src\/relate\/(boot|race-client|race-worker|minds|scheduler|gate-tips|knew-card|pack|heat-session|career|career-worker)\.js$/
 export function relateDownloads(bundle) {
   const files = new Set()
   const add = (name) => {

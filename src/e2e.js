@@ -66,6 +66,8 @@ function poseHashes(world) {
 // step(dt, keys, steer) steps the race one slice as the frame loop would; live() gives the
 // keys and steer the page holds now; pilot() gives the player's policy drive, or null; minds() is the
 // field of open rider minds, or null; waited() is what the start spent on Relate, in ms;
+// tips() reads what they told the player; knew() is the results' card of who knew, once the player has
+// finished, or null;
 // fetched() is whether the page has downloaded what a heat needs of it.
 export function installE2E(game) {
   const counts = (events) => events.reduce((n, e) => ((n[e.kind] = (n[e.kind] ?? 0) + 1), n), {})
@@ -115,6 +117,14 @@ export function installE2E(game) {
     state,
     // Whether the page has downloaded all that a heat needs of Relate.
     fetched: () => game.fetched(),
+    // What the rivals told the player at the start (#455): playerTips of ./relate/paddock.js, or null.
+    tips: () => game.tips(),
+    // The lines of the results' card of who knew (#456) once they are in, or null without a card.
+    async knew() {
+      const card = game.knew()
+      await card?.ready
+      return card?.lines ?? null
+    },
     // Steps `seconds` of race time, or until the player finishes. With pilot the policy drives
     // the player; without it the keys and touch the page holds do. Once the player has finished,
     // the rest of the field is run out at once, as the results panel would over many frames, and
