@@ -345,10 +345,11 @@ const BACKUP = {
 }
 
 test('there is no card of who knew alone, in a Time Challenge or on a slow device', async () => {
-  for (const [query, panel, rivals] of [
-    ['slow', '#standings', 5],
-    ['quick&rivals=0', '#panel .outcome', 0],
-    ['quick&format=time', '#panel .outcome', 0],
+  for (const [query, rivals, pilot] of [
+    ['slow', 5, true],
+    // There is no pilot without a heat, and whoever does nothing slides to the finish.
+    ['quick&rivals=0', 0, false],
+    ['quick&format=time', 0, true],
   ]) {
     // The same course and seed as the heat with a card above.
     const { page, errors, close } = await visit(`?run=13${PLAIN}${query}`, SMALL)
@@ -364,12 +365,12 @@ test('there is no card of who knew alone, in a Time Challenge or on a slow devic
       await page.waitForFunction(() => window.__rush.state()?.phase === 'count', null, { polling: 50 })
       const { minds, rivals: field } = await state(page)
       assert.deepEqual([field, minds], [rivals, 0], query)
-      await page.evaluate(() => window.__rush.advance(400, { pilot: true, settle: false }))
+      await page.evaluate((pilot) => window.__rush.advance(400, { pilot, settle: false }), pilot)
       if (rivals) {
         await page.locator('.finale').waitFor({ state: 'visible' })
         await page.keyboard.press('Escape')
       }
-      await page.locator(panel).waitFor({ state: 'visible' })
+      await page.locator('#panel .result').waitFor({ state: 'visible' })
       // Longer than a late card would be waited for.
       await page.waitForTimeout(500)
       assert.equal(await page.evaluate(() => window.__rush.knew()), null, query)
