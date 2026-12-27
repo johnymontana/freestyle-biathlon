@@ -349,14 +349,13 @@ test('on a quick device a plain race gives every rival a mind and the player the
     // No answer comes before the card is measured as it is without the rivals' word.
     await page.evaluate(() => (window.__race.held = true))
     await toCard(page)
+    // A button under the pointer is raised, and takes a moment to sink back.
+    await page.mouse.move(0, 0)
     await page.setViewportSize({ width: 1280, height: 720 })
     const button = page.locator('#panel > .primary')
-    const place = async () => {
-      const { x, y } = await button.boundingBox()
-      return [Math.round(x), Math.round(y)]
-    }
+    await button.evaluate((el) => Promise.allSettled(el.getAnimations().map((it) => it.finished)))
     const height = () => page.locator('#panel').evaluate((panel) => panel.offsetHeight)
-    const [before, at] = [await height(), await place()]
+    const [before, at] = [await height(), await button.boundingBox()]
     await page.evaluate(() => window.__race.release())
     await minded(page)
     // An engine that has opened no field yet would hold the card up, so it is asked once that is on the screen.
@@ -370,7 +369,10 @@ test('on a quick device a plain race gives every rival a mind and the player the
     assert.deepEqual(await grudges(page), ['Bram Kettle: Has it in for you and will tell you nothing.'])
     assert.doesNotMatch(lines.join(), /Bram/)
     assert.ok((await height()) > before)
-    assert.deepEqual(await place(), at)
+    // Unrounded, for a position may lie beside a half. The browser itself lays out in 64ths of a pixel.
+    const now = await button.boundingBox()
+    const moved = Math.max(Math.abs(now.x - at.x), Math.abs(now.y - at.y))
+    assert.ok(moved < 0.1, `Start moves by ${moved} px, from ${JSON.stringify(at)}`)
     assert.ok(await button.evaluate((el) => el === document.activeElement), 'Start keeps the focus')
     assert.equal(await card.getAttribute('role'), 'status')
     await page.setViewportSize({ width: 480, height: 270 })
@@ -423,8 +425,11 @@ test('on a quick device a plain race gives every rival a mind and the player the
     await page.setViewportSize({ width: 375, height: 553 })
     const still = await over.boundingBox()
     while ((await advance(page, 0.25)).phase === 'count');
+    // The page shows the place when it next draws.
+    const number = page.locator('#placeNum')
+    await number.waitFor()
+    const seat = await number.boundingBox()
     assert.deepEqual(await over.boundingBox(), still)
-    const seat = await page.locator('#placeNum').boundingBox()
     const said = await over.locator('ul').boundingBox()
     assert.ok(seat.y >= still.y && seat.y + seat.height <= said.y, JSON.stringify([seat, said]))
     const [front, behind] = await page.evaluate(() =>
