@@ -308,7 +308,7 @@ test('lines that come late in the countdown stay for five seconds, and leave not
   const ice = { kind: 'ice', spot: 'r13:s50:l4', station: 50, lane: 4, tellers: ['rider-02'] }
   const field = { told: false, tips: async () => [ice] }
   // As the line-up card left it, on the panel that the results have next.
-  const lifted = new Set(['--lift'])
+  const lifted = new Set(['--lift', '--tall'])
   const panel = { style: { removeProperty: (name) => lifted.delete(name) } }
   const tips = gateTips({ field, heat: { player: { race: { course: wolf } }, riders }, hud, panel })
   // A quarter of a second.
@@ -324,7 +324,7 @@ test('lines that come late in the countdown stay for five seconds, and leave not
   // The frame that drew them was the first of twenty.
   for (let i = 1; i < 20; i++) {
     assert.equal(over.gone, false, `gone after ${i / 4} s`)
-    assert.equal(lifted.size, 1)
+    assert.equal(lifted.size, 2)
     await frame('ski')
   }
   assert.deepEqual([over.gone, style.gone, lifted.size], [true, true, 0])
