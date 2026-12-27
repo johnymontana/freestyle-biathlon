@@ -10,9 +10,9 @@ permissions:
   contents: read
 
 jobs:
-  # A required check, for the jobs checks, relate and quick-run and every shard of unit. It always runs,
-  # because GitHub skips a job whose needs did not succeed and counts a skipped required check as passed.
-  # Its step fails it instead.
+  # A required check, for the jobs checks and quick-run, both halves of relate and every shard of unit.
+  # It always runs, because GitHub skips a job whose needs did not succeed and counts a skipped required
+  # check as passed. Its step fails it instead.
   verify:
     needs: [checks, unit, relate, quick-run]
     if: always()
@@ -163,10 +163,20 @@ jobs:
 
   # ADR 0062: Relate on a slow, broken or absent connection, and offline, and the way home from the
   # finish. Its own job, because it times starts against each other and the smoke and soak tests would
-  # load the runner meanwhile. One file at a time for the same reason.
+  # load the runner meanwhile. One file at a time for the same reason. Two runners share the tests: one
+  # takes those of relate.e2e.js whose name matches LINE, the other the rest. A file of which no test
+  # matches would hang: node runs its before(), which starts the browser, and not its after().
   relate:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - half: name
+            files: tests/e2e/relate.e2e.js
+          - half: skip
+            files: tests/e2e/relate.e2e.js tests/e2e/finish.e2e.js
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -179,7 +189,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps --only-shell chromium
       - run: pnpm build
-      - run: node --test --test-concurrency=1 tests/e2e/relate.e2e.js tests/e2e/finish.e2e.js
+      - run: node --test --test-concurrency=1 --test-${{ matrix.half }}-pattern="$LINE" ${{ matrix.files }}
+        env:
+          LINE: heat starts|before its files|engine|install|save data
 
   # ADR 0063: a plain Quick Run with rivals and alone, by keys, controller and touch. It loads some thirty
   # races, up to thirteen minutes with the build, and the smoke job has none to spare.

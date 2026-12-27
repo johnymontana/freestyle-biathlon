@@ -91,7 +91,8 @@ export function quickness({
     },
     // The player goes on to a run.
     go: () => stop(),
-    // The player goes to the tour, where nobody has a mind.
+    // The player goes to the tour or chooses to ride alone, where nobody has a mind. The worker is ended,
+    // which counts against no device, and the next one practises anew.
     leave() {
       done = false
       stop(false)
