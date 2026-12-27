@@ -216,8 +216,10 @@ test('rivals who knew and did not say so are named up to two, with what they did
   assert.deepEqual(say([over(59)], know(59, [0, 2]), ...busy(0)), [
     `${rode} ${names[2]} knew and kept quiet. ${names[0]} knew, but warned you of other places.`,
   ])
-  assert.deepEqual(say([over(59)], know(59, [3, 0, 1])), [`${rode} Three rivals knew. Nobody told you.`])
-  assert.deepEqual(say([over(59)], know(59, [0, 1, 2, 3, 4, 5, 6]), ...busy(0, 1)), [
+  assert.deepEqual(say([over(59)], know(59, [3, 0, 1]), ...busy(0, 1, 3)), [
+    `${rode} Three rivals knew. Nobody told you.`,
+  ])
+  assert.deepEqual(say([over(59)], know(59, [0, 1, 2, 3, 4, 5, 6]), ...busy(0, 1, 2, 3, 4, 5, 6)), [
     `${rode} Seven rivals knew. Nobody told you.`,
   ])
   const at = wolf.glades.findIndex((g) => g.type === 'shortcut')
@@ -233,6 +235,32 @@ test('rivals who knew and did not say so are named up to two, with what they did
   assert.deepEqual(say([over(59, { on: [60] })], know(60, [0])), [])
 })
 
+test('of three or more who knew, those who told the player nothing are named or counted apart', () => {
+  const rode = 'You rode over ice at 590 m.'
+  const five = know(59, [0, 1, 2, 3, 4])
+  for (const [talked, said] of [
+    [[0, 1, 2, 3], `${names[4]} knew and kept quiet. Four others knew.`],
+    [[1, 2, 4], `${names[0]} and ${names[3]} knew and kept quiet. Three others knew.`],
+    [[1, 3], 'Three rivals knew and kept quiet. Two others knew.'],
+    [[3], 'Four rivals knew and kept quiet. One other knew.'],
+    [[], 'Five rivals knew and kept quiet.'],
+  ])
+    assert.deepEqual(say([over(59)], five, ...busy(...talked)), [`${rode} ${said}`])
+  // Beside two who had warned the player of the place.
+  const warned = `${names[5]} and ${names[6]} warned you of the ice at 590 m, and you rode over it.`
+  for (const [talked, said] of [
+    [[0, 1, 2, 3], `${names[4]} knew and kept quiet. Four others knew.`],
+    [[1, 3], 'Three others knew and kept quiet. Two others knew.'],
+    [[0, 1, 2, 3, 4], 'Five others knew.'],
+  ])
+    assert.deepEqual(say([over(59)], five, know(59, [5, 6], [5, 6]), ...busy(...talked)), [
+      `${warned} ${said}`,
+    ])
+  assert.deepEqual(say([over(59, { tree: true })], five, ...busy(0, 1, 2, 3)), [
+    `You hit a tree at 590 m. ${names[4]} knew and kept quiet. Four others knew.`,
+  ])
+})
+
 test('a warning is one of the very patch that the skis were on', () => {
   const warned = (d) => `${names[0]} warned you of the ice at ${d} m, and you rode over it.`
   // At the distance that they named.
@@ -243,7 +271,9 @@ test('a warning is one of the very patch that the skis were on', () => {
   assert.deepEqual(say([over(22)], know(22, [0, 1, 2], [0, 1])), [
     `${names[0]} and ${names[1]} warned you of the ice at 220 m, and you rode over it. ${names[2]} knew and kept quiet.`,
   ])
-  assert.deepEqual(say([over(22)], know(22, [0, 1, 2, 3], [0])), [warned(220) + ' Three others knew.'])
+  assert.deepEqual(say([over(22)], know(22, [0, 1, 2, 3], [0])), [
+    warned(220) + ' Three others knew and kept quiet.',
+  ])
   // Whoever told of another part of the patch did not keep it to themselves.
   assert.deepEqual(say([over(22, { on: [23] })], know(22, [0, 1]), know(23, [0], [0])), [
     `${names[0]} warned you of the ice at 230 m, and you rode over it. ${names[1]} knew and kept quiet.`,
@@ -268,6 +298,10 @@ test('a tip that did not make the three lines at the start is neither a warning 
   assert.deepEqual(say([over(59)], ...lines, know(59, [0], [0])), [])
   assert.deepEqual(say([over(59, { kind: 'ice', tree: false })], ...lines, know(59, [0], [0])), [])
   assert.deepEqual(say([over(59)], ...lines, know(59, [0, 1, 2, 3], [0])), [
+    'You rode over ice at 590 m. Three rivals knew and kept quiet.',
+  ])
+  // Nobody had told the player so that they could read it, and yet not "nobody told you".
+  assert.deepEqual(say([over(59)], ...lines, know(59, [0, 4, 5, 6], [0]), know(70, [4], [4])), [
     'You rode over ice at 590 m. Three rivals knew.',
   ])
   assert.deepEqual(say([over(59)], ...lines, know(59, [0, 5, 6], [0])), [
@@ -288,6 +322,9 @@ test('a rival whom the start cut off is not said to have kept quiet', () => {
   ])
   // And they were about to tell the player of this very place.
   assert.deepEqual(say([over(59)], know(59, [0, 1, 2, 3], [], { cut: [0] })), [
+    'You rode over ice at 590 m. Three rivals knew and kept quiet.',
+  ])
+  assert.deepEqual(say([over(59)], know(59, [0, 1, 2, 3], [], { cut: [0] }), ...busy(1, 2, 3)), [
     'You rode over ice at 590 m. Three rivals knew.',
   ])
   assert.deepEqual(say([over(59, { tree: false })], know(59, [0], [], { cut: [0] })), [])
@@ -302,7 +339,7 @@ test('a fall comes first, whoever knew, and then the place that most rivals knew
   const known = [know(20, [0]), know(40, [0, 1, 2])]
   assert.deepEqual(say(places, ...known), [
     'You fell in a tree well at 600 m. Nobody warned you.',
-    'You rode over ice at 400 m. Three rivals knew. Nobody told you.',
+    'You rode over ice at 400 m. Three rivals knew and kept quiet.',
   ])
   assert.equal(
     say(places, ...known, know(60, [4], [], well))[0],
@@ -338,7 +375,7 @@ test('a bluff is named from its source, and never counts as a warning or as know
   assert.deepEqual(say([], lie(118, 4)), [bluff('in the middle at 1.18 km')])
   // Real ice beside the lie: nobody had told of it, and whoever lied elsewhere and knew did not say so.
   assert.deepEqual(say([over(118)], know(118, [0, 1, 2]), lie(118, 6)), [
-    'You rode over ice at 1.18 km. Three rivals knew. Nobody told you.',
+    'You rode over ice at 1.18 km. Three rivals knew and kept quiet.',
     bluff('on the right at 1.18 km') + ' There was none.',
   ])
   assert.deepEqual(say([over(59)], know(59, [3]), lie(164, 1)), [
@@ -385,13 +422,14 @@ test('there was none only if the snow has none within a station either way', () 
 const DT = 1 / 60
 // Goes for every fork, so that they jump and cut more than the others.
 levels.cutter = { ...levels.expert, forks: 1, tuck: 0.9 }
-// The player shoved these two in an event's earlier heat, and both are hot-headed enough to lie.
-function shoved() {
+// The player shoved these riders in an event's earlier heat. Five times is enough for Bram and Ilse, who are
+// hot-headed, to lie.
+function shoved(times, ...who) {
   const event = {}
   const shove = { heat: 1, kind: 'shove', t: 1, d: 1, rider: 'player', anger: 0.3, respect: 0 }
-  const fresh = (other) => [0, 1, 2, 3, 4].map((seq) => ({ ...shove, seq, other }))
+  const fresh = (other) => Array.from({ length: times }, (_, seq) => ({ ...shove, seq, other }))
   circuitFeelings(event).finish(
-    ['Bram', 'Ilse'].map((name) => {
+    who.map((name) => {
       const { id } = cast.find((p) => p.short === name)
       return { id, social: { causes: [], fresh: fresh(id) } }
     }),
@@ -487,13 +525,18 @@ const heats = [
   },
   {
     of: 'a lie on none of the three lines, beside an honest tip',
-    race: ['numa-woods', 5, 21, { event: shoved() }],
+    race: ['numa-woods', 5, 21, { event: shoved(5, 'Bram', 'Ilse') }],
     never: /bluff/,
   },
   {
     of: 'two liars who knew better',
-    race: ['rising-wolf', 5, 26, { event: shoved() }],
+    race: ['rising-wolf', 5, 26, { event: shoved(5, 'Bram', 'Ilse') }],
     says: /Bram and Ilse knew, but bluffed about another place\.$/,
+  },
+  {
+    of: 'one with a grudge among three who knew',
+    race: ['rising-wolf', 3, 1, { event: shoved(2, 'Bram') }],
+    says: /^You hit a tree at 1\.45 km\. Bram knew and kept quiet\. Two others knew\.$/,
   },
   {
     of: 'riders whom the start cut off',

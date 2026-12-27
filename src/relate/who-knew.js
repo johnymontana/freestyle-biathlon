@@ -7,7 +7,8 @@ import { HAZARD } from './lattice.js'
 import { down, nameOf, people, placed, side, start, tipLines } from './tips.js'
 
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']
-// The most rivals who knew and had not said so that a line names. More are counted.
+// The most rivals who knew and had not said so that a line names. More are counted, apart from those who had
+// told the player nothing at all, who are named or counted on their own.
 const NAMED = 2
 const WORDS = {
   ice: { a: 'ice', the: 'the ice', crossed: 'rode over', fell: 'fell on ice' },
@@ -21,6 +22,8 @@ const SPENT = {
   bluffed: 'knew, but bluffed about another place',
 }
 const names = (riders) => people(riders.map(nameOf))
+// others: whether the line has spoken of some already.
+const count = (n, others) => `${COUNT[n]} ${others ? 'other' : 'rival'}${n === 1 ? '' : 's'}`
 const key = ({ kind, spot }) => kind + '@' + spot
 
 // Whether the snow has none of a kind where a lie's words point: on that side of the piste, for a station
@@ -92,11 +95,14 @@ export function knewLines(ridden, { tips, claims, unsaid }, { course, riders, pl
   })
 
   function silence({ warned, quiet, counted, untold, trouble }) {
-    if (counted)
-      return [
-        `${COUNT[quiet.length]} ${warned.length ? 'others' : 'rivals'} knew.`,
-        ...(untold ? ['Nobody told you.'] : []),
-      ]
+    if (counted) {
+      const silent = quiet.filter((r) => spent(r) === 'silent')
+      const rest = quiet.length - silent.length
+      if (!silent.length)
+        return [`${count(rest, warned.length > 0)} knew.`, ...(untold ? ['Nobody told you.'] : [])]
+      const who = silent.length > NAMED ? count(silent.length, warned.length > 0) : names(silent)
+      return [`${who} ${SPENT.silent}.`, ...(rest ? [`${count(rest, true)} knew.`] : [])]
+    }
     if (!quiet.length) return trouble && untold ? ['Nobody warned you.'] : []
     return Object.entries(SPENT).flatMap(([how, words]) => {
       const who = quiet.filter((r) => spent(r) === how)

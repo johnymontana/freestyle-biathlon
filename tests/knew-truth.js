@@ -4,7 +4,7 @@
 const LIMIT = { ice: 0.42, well: 0.2 }
 const LANES = [-10, -7.5, -5, -2.5, 0, 2.5, 5, 7.5, 10]
 const FORK = [-4, -2, 0, 2, 4]
-const NUMBER = { Three: 3, Four: 4, Five: 5, Six: 6, Seven: 7 }
+const NUMBER = { One: 1, Two: 2, Three: 3, Four: 4, Five: 5, Six: 6, Seven: 7 }
 const sideOf = (x) => (x < -4 ? 'on the left' : x > 4 ? 'on the right' : 'in the middle')
 const nearest = (lanes, x) => lanes.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a))
 
@@ -120,11 +120,26 @@ export function truth({ course, events, riders, ride, claims, shown }) {
       'knew, but warned you of other places': honest,
       'knew, but bluffed about another place': (id) => tips(id).some((c) => c.read) && !honest(id),
     }
-    const [, count, whom] = text.match(/\. (\w+) (rivals|others) knew\b/) ?? []
-    check(!!count === others.length > 2, `${others.length} others knew`)
+    // "Three rivals knew", "One other knew", "Four others knew and kept quiet".
+    const counts = sentences
+      .map((s) => s.match(/^(\w+) (rival|other)(s?) knew( and kept quiet)?$/))
+      .filter((m) => m?.[1] in NUMBER)
+      .map(([, n, whom, many, quiet]) => ({ n: NUMBER[n], whom, many: !!many, quiet: !!quiet }))
+    const count = counts.length > 0
+    check(count === others.length > 2, `${others.length} others knew`)
     if (count) {
-      check(NUMBER[count] === others.length, `${others.length} others knew`)
-      check((whom === 'others') === warners.length > 0, 'others than whom')
+      // Those who told the player nothing at all are named, or from three on counted, apart from the rest.
+      const quiet = others.filter(spent['knew and kept quiet'])
+      const named = people(/^(.+) knew and kept quiet$/)
+      const told = (of) => counts.filter((c) => c.quiet === of).reduce((sum, c) => sum + c.n, 0)
+      check(named.n === (quiet.length > 2 ? 0 : quiet.length), `${quiet.length} kept quiet, not ${named.n}`)
+      for (const id of named.ids) check(quiet.includes(id), short(id) + ' knew and kept quiet')
+      check(told(true) === (quiet.length > 2 ? quiet.length : 0), `${quiet.length} kept quiet`)
+      check(told(false) === others.length - quiet.length, `${others.length - quiet.length} others knew`)
+      counts.forEach((c, i) => {
+        check(c.many === c.n > 1, 'one or many')
+        check((c.whom === 'other') === warners.length + named.n + i > 0, 'others than whom')
+      })
     } else {
       const named = Object.entries(spent).flatMap(([words, is]) => {
         const { ids, n } = people(new RegExp(`^(.+) ${words}$`))
