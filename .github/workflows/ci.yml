@@ -182,7 +182,7 @@ jobs:
       - run: node --test --test-concurrency=1 tests/e2e/relate.e2e.js tests/e2e/finish.e2e.js
 
   # ADR 0063: a plain Quick Run with rivals and alone, by keys, controller and touch. It loads some thirty
-  # races, about seven minutes, and the smoke job has none to spare.
+  # races, up to thirteen minutes with the build, and the smoke job has none to spare.
   quick-run:
     runs-on: ubuntu-latest
     timeout-minutes: 20
