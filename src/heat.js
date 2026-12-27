@@ -45,7 +45,7 @@ const starts = {
   pursuit: (r, i, start) => clamp(start.delays?.[r.id] ?? 0, 0, pursuitCap),
 }
 // One key for a pair of riders by index, whichever order they come in.
-const pairKey = (i, j, n) => Math.min(i, j) * n + Math.max(i, j)
+export const pairKey = (i, j, n) => Math.min(i, j) * n + Math.max(i, j)
 
 // A shuffle of 0 to n - 1 drawn from seed.
 function seededOrder(n, seed) {

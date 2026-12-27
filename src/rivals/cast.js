@@ -160,7 +160,7 @@ export const riders = [
     silhouette: { build: 'standard', headwear: 'beanie', pack: 'none' },
     signature: 'spin',
     voice: 'Eager and fast; his voice cracks when he gets excited.',
-    stance: 'rival',
+    stance: 'wary',
     stanceReason: 'Was the new kid last season and wants that to count for something.',
     skill: 0.5,
     risk: 0.35,

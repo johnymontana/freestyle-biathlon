@@ -448,7 +448,8 @@ function shoved(times, ...who) {
 // also as a device at half the frames would make it. `ride` is where the player was on the snow at each step,
 // taken from the race and not from the tape. The player leaves once the riders have said all, or once those of
 // `until` have told them something, which cuts the others off.
-async function race(id, n, seed, { level = 'average', hand = seed * 104729 + 7, until, event } = {}) {
+async function race(id, n, seed, options = {}) {
+  const { level = 'average', hand = seed * 104729 + 7, until, event, difficulty = null } = options
   const course = makeCourse(grid, id)
   const lines = linesFor(course)
   const world = await courseWorld(engine, course)
@@ -461,6 +462,7 @@ async function race(id, n, seed, { level = 'average', hand = seed * 104729 + 7, 
     world: () => world,
     // Or a turn is skipped when the engine takes long, and the same seed races another heat.
     budgetMs: Infinity,
+    difficulty,
     ...(event && { event }),
   })
   const told = async () => {
@@ -560,6 +562,11 @@ const heats = [
     says: /^You hit a tree at 1\.45 km\. Bram knew and kept quiet\. Two others knew\.$/,
   },
   {
+    of: 'two who start with a grudge, before anybody touched them',
+    race: ['garden-wall', 3, 1, { difficulty: 'normal' }],
+    says: /^You rode over ice at 2\.02 km\. Kestrel and Bram knew and kept quiet\. One other knew\.$/,
+  },
+  {
     of: 'riders whom the start cut off',
     race: ['garden-wall', 5, 22, { until: ['Kestrel', 'Bram'] }],
     // Ilse and Elias knew of it too, and had not had their say.
@@ -613,8 +620,7 @@ for (const { of, race: args, never, says } of heats)
     assert.deepEqual(await card(r), [], 'nothing once the paddock is closed')
   })
 
-// A grudge comes with a Circuit's earlier heats, so give a rider one here: past 0.35 they tell the player
-// nothing, and a hot-headed one past 0.8 lies.
+// From a grudge of 0.35 a rider tells the player nothing, and a hot-headed one past 0.8 lies.
 async function gate(grudge, body) {
   const rider = entries(1)[0]
   rider.persona = { ...rider.persona, aggression: 0.9 }

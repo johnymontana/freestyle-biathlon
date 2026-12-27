@@ -315,10 +315,10 @@ test('Relate is compiled into the web build and out of the offline file', async 
         /paddock\.disputed|SHARED_WITH|mind\.publishClaims|mind\.listen|mind\.failedTips/.test(o.code),
     ),
   )
-  // Nor what the player reads of it at the start (#455) and on the results (#456): the reads, the words
-  // or their place.
+  // Nor what the player reads of it at the start (#455, #457) and on the results (#456): the reads, the
+  // words or their place.
   for (const { type, code, source, modules } of output) {
-    assert.doesNotMatch(String(code ?? source), /playerTips|gateTips|Your rivals say/)
+    assert.doesNotMatch(String(code ?? source), /playerTips|gateTips|Your rivals say|Has it in for you/)
     assert.doesNotMatch(String(code ?? source), /whoKn[eo]ws?|Who knew|kept quiet|It was a bluff/i)
     if (type === 'chunk')
       for (const id of Object.keys(modules)) {

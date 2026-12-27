@@ -37,7 +37,9 @@
   border-radius: 6px;
   background: #13304a;
 }
-.panel:has(> .gateTips:not(:empty)) {
+/* With tips, with the lines under the riders' names, or with both. */
+.panel:has(> .courseCard):has(> .gateTips) {
+  height: var(--tall, auto);
   margin-top: calc(-1 * var(--lift, 0px));
 }
 

@@ -2,7 +2,9 @@
 // or found missing, how its last tactic paid and the intent it took up. One turn makes one record.
 // The race worker writes a record in one transaction, all of it or nothing (recordTurn). Without a
 // worker the page writes the same record a statement at a time (applyRecord), so that no single
-// call holds up a frame. Shared by the page and the worker: import nothing of the game here.
+// call holds up a frame. Shared by the page and the worker: import nothing more
+// of the game here. ./feelings.js brings the cast, for who resents the player, and ./learn.js the rivals'
+// own learning.
 import { reactToSeen } from './feelings.js'
 import { revise } from './history.js'
 import { LANES } from './lanes.js'

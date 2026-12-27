@@ -2,12 +2,14 @@
 // object survives retries and line-up changes but never a replacement or reload.
 import { batches } from './execute.js'
 import { cleanPass, crews, defendMate, react, restore } from './statements/feelings.js'
+import { resents } from '../rivals/personas.js'
 
 const events = new WeakMap()
 const QUIET_HEATS = 5
 const crewOf = (p) => p.crew ?? 'solo:' + p.id
 
-export function circuitFeelings(event) {
+// difficulty: the player's, or null for a heat in which nobody starts with a grudge against them.
+export function circuitFeelings(event, difficulty = null) {
   const prior = events.get(event)
   const heat = (prior?.heat ?? 0) + 1
   // A rider may go out and come back. Age absent riders' memories too.
@@ -30,7 +32,8 @@ export function circuitFeelings(event) {
           persona.allies?.includes(id) ||
           persona.mentors?.includes(id) ||
           other?.mentors?.includes(persona.id)
-        const rival = persona.rivals?.includes(id)
+        // The player has no persona. A grudge from the start has no event behind it, and so no cause.
+        const rival = persona.rivals?.includes(id) || (!other && resents(persona, difficulty))
         let respect = ally ? 0.68 : mate ? 0.66 : 0.5
         let grudge = rival ? 0.35 : 0
         for (const e of causes)

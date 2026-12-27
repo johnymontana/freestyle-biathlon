@@ -89,7 +89,7 @@ test('every line matches its claims in the paddock, and the snow; without the de
         for (const spot of line.spots) {
           const cell = snow.get(spot)
           assert.equal(cell.line, line.fork ?? -1, line.text)
-          // Nobody in a Quick Run has a reason to lie to the player.
+          // Nobody in a Quick Run lies to the player: that takes more than the grudge some start with.
           assert.ok(claims.every((c) => c.source !== 'bluff'))
           assert.ok(line.kind === 'ice' ? cell.ice > 0.3 : cell.well > 0.2, spot)
         }
@@ -119,7 +119,7 @@ test('on a course with no ice and no wells the rivals say nothing to show', asyn
   }
 })
 
-// A grudge comes with a Circuit's earlier heats, so give a rider one here.
+// A grudge as strong as this comes with a Circuit's earlier heats, so give a rider one here.
 test('a rival that bears a grudge sends the player to the wrong place, and the line does not say so', async () => {
   const rider = entries(1)[0]
   rider.persona = { ...rider.persona, aggression: 0.9 }
@@ -142,6 +142,7 @@ test('a rival that bears a grudge sends the player to the wrong place, and the l
     assert.deepEqual(more, [])
     assert.equal(claim.source, 'bluff')
     assert.notEqual(tips[0].spot, spot)
+    assert.deepEqual(gate.silent, [], 'a liar has said something')
     const [line] = tipLines(tips, { course: wolf, riders: heat.riders })
     assert.match(line.text, /^Ice on the (left|right) at 500 m: \w+$/)
     assert.ok(!('source' in tips[0]))
@@ -307,7 +308,7 @@ test('lines that come late in the countdown stay for five seconds, and leave not
   const ice = { kind: 'ice', spot: 'r13:s50:l4', station: 50, lane: 4, tellers: ['rider-02'] }
   const field = { told: false, tips: async () => [ice] }
   // As the line-up card left it, on the panel that the results have next.
-  const lifted = new Set(['--lift'])
+  const lifted = new Set(['--lift', '--tall'])
   const panel = { style: { removeProperty: (name) => lifted.delete(name) } }
   const tips = gateTips({ field, heat: { player: { race: { course: wolf } }, riders }, hud, panel })
   // A quarter of a second.
@@ -323,7 +324,7 @@ test('lines that come late in the countdown stay for five seconds, and leave not
   // The frame that drew them was the first of twenty.
   for (let i = 1; i < 20; i++) {
     assert.equal(over.gone, false, `gone after ${i / 4} s`)
-    assert.equal(lifted.size, 1)
+    assert.equal(lifted.size, 2)
     await frame('ski')
   }
   assert.deepEqual([over.gone, style.gone, lifted.size], [true, true, 0])

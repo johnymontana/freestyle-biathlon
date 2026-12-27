@@ -53,6 +53,13 @@ export function validateCast(riders) {
   }
 }
 
+// Whether a rider starts a heat with a grudge against the player (#457, ADR 0066): one whose note gives them
+// the stance 'rival', unless the player rides at Relaxed. difficulty: the player's own, 'easy', 'normal' or
+// 'hard' (fromSetting in ./director.js), not the band that a Circuit's stage races, which is 'easy' at
+// Standard. Without one nobody has a grudge.
+export const resents = (p, difficulty) =>
+  p.stance === 'rival' && (difficulty === 'normal' || difficulty === 'hard')
+
 // n distinct riders from the cast, a seeded draw keyed by the course's permanent run number,
 // so a course and seed always give the same field in the same order.
 export function lineup(course, n, seed, riders = cast) {

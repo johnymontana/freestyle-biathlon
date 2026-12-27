@@ -8,7 +8,8 @@ import { crews, PALETTE } from '../rivals/personas.js'
 // Three seams wait on other issues. Each is optional, and a card without it still looks
 // finished: `portrait` (an image URL, from the rendered portraits in #169; until then the card
 // shows the rider's initial on their livery), `locked` (from rider unlocks in #194) and `stance`
-// (a line on how the rival sees the player, from the career store in #72).
+// (a line on how the rival sees the player, from the career store in #72). On the line-up card the riders'
+// minds fill that line themselves (src/relate/gate-tips.js).
 
 const escape = (text) => String(text).replace(/[&<>"]/g, (c) => '&#' + c.charCodeAt(0) + ';')
 const crewName = new Map(crews.map((c) => [c.id, c.name]))
@@ -154,16 +155,14 @@ export function courseCard(course, { par = null, event = 'Race', time = (s) => s
 
 // The line-up card: every rider in the heat with crew and form, the player marked. riders: heat
 // riders; player: the player's heat rider; rider: the persona the player rides as, or null.
-// stance(persona): the seam for #72, a line or nothing.
-export function lineupCard(riders, player, rider = null, stance = () => null) {
+export function lineupCard(riders, player, rider = null) {
   const rows = riders
     .map((r) => {
       const you = r === player
       const p = you ? (rider ?? YOU) : r.persona
-      const line = you ? null : stance(p)
       return (
         '<li' +
-        (you ? ' class="you"' : '') +
+        (you ? ' class="you"' : ' data-rider="' + escape(r.id) + '"') +
         ' style="--livery:' +
         p.colour +
         '">' +
@@ -174,7 +173,6 @@ export function lineupCard(riders, player, rider = null, stance = () => null) {
         '</small><small>' +
         (you ? '' : formWord(p.form)) +
         '</small>' +
-        (line ? '<small class="stance">' + escape(line) + '</small>' : '') +
         '</li>'
       )
     })

@@ -1,7 +1,8 @@
 // Shows the player what the rivals told them at the start (#455): on the line-up card, which holds the
-// countdown, and then over the countdown for a player who had no card or was quick to press Start.
+// countdown, and then over the countdown for a player who had no card or was quick to press Start. The card
+// also says who tells them nothing, for a grudge (#457).
 // Loaded with the riders' minds. The words are in ./tips.js.
-import { tipLines } from './tips.js'
+import { GRUDGE, tipLines } from './tips.js'
 
 // The look of a box of lines, also of the results' (./knew-card.js).
 const styles = import.meta.env
@@ -18,6 +19,8 @@ const HEADING = 'Your rivals say'
 
 // The least pixels between the card and the top of the screen.
 const EDGE = 8
+// The least height of the riders' list, two rows, in pixels.
+const ROWS = 64
 
 export const el = (tag, text = '') => {
   const item = document.createElement(tag)
@@ -49,6 +52,7 @@ export function gateTips({ field, heat, hud, panel }) {
   const style = over.previousSibling
   let card = null
   let lines = null
+  let drawn = false
   let asked = false
   let kept = false
   let seen = 0
@@ -58,7 +62,7 @@ export function gateTips({ field, heat, hud, panel }) {
     style.remove()
     over.remove()
     // The results have the panel next.
-    panel.style.removeProperty('--lift')
+    drop()
   }
   async function read() {
     asked = true
@@ -66,17 +70,39 @@ export function gateTips({ field, heat, hud, panel }) {
     if (rows) lines = tipLines(rows, { course, riders: heat.riders })
   }
 
-  // The card grows upwards as far as there is room, so that Start stays under a finger about to press it.
+  // The card grows upwards, so that Start stays under a finger about to press it. Where there is no room
+  // above for all of it, the riders scroll in fewer rows, and on the smallest screens the whole card does.
   function lift() {
+    if (!lines.length && !field.silent.length) return
+    const list = panel.querySelector('.lineupCard')
     // Unrounded, as the height after it: half of what is off here moves Start.
-    const before = panel.getBoundingClientRect().height
-    fill(card, el('small', HEADING), lines)
-    const { top, height } = panel.getBoundingClientRect()
-    const by = Math.min(height - before, 2 * (top - EDGE))
-    panel.style.setProperty('--lift', Math.max(0, by) + 'px')
+    const before = panel.getBoundingClientRect()
+    const content = () =>
+      panel.getBoundingClientRect().height + Math.max(0, panel.scrollHeight - panel.clientHeight)
+    const old = content()
+    if (lines.length) fill(card, el('small', HEADING), lines)
+    for (const id of field.silent) {
+      const line = el('small', GRUDGE)
+      line.className = 'stance'
+      list.querySelector(`[data-rider="${id}"]`)?.append(line)
+    }
+    const room = Math.max(before.height, before.bottom - EDGE)
+    const over = Math.ceil(content() - Math.max(old, room))
+    if (over > 0) list.style.maxHeight = Math.max(ROWS, list.getBoundingClientRect().height - over) + 'px'
+    const height = Math.min(panel.getBoundingClientRect().height, room)
+    panel.style.setProperty('--tall', height + 'px')
+    panel.style.setProperty('--lift', height - before.height + 'px')
+  }
+  function drop() {
+    panel.style.removeProperty('--tall')
+    panel.style.removeProperty('--lift')
   }
   // The room is another once the screen is turned.
-  addEventListener('resize', () => panel.style.removeProperty('--lift'), { signal: gone.signal })
+  const turned = () => {
+    drop()
+    panel.querySelector('.lineupCard')?.style.removeProperty('max-height')
+  }
+  addEventListener('resize', turned, { signal: gone.signal })
 
   return {
     // Once a frame while the game runs. waiting: the card holds the countdown. phase: the player's.
@@ -94,10 +120,13 @@ export function gateTips({ field, heat, hud, panel }) {
         kept = true
         field.knowledge().catch(() => {})
       }
-      if (!lines?.length) return
-      if (waiting) {
-        if (!card.firstChild) lift()
-      } else if (!over.firstChild) {
+      if (!lines) return
+      if (waiting && !drawn) {
+        drawn = true
+        lift()
+      }
+      if (!lines.length) return
+      if (!waiting && !over.firstChild) {
         // Read out once, on the card or here.
         if (card?.firstChild) over.removeAttribute('role')
         fill(over, el('small', HEADING), lines)

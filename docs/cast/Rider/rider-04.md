@@ -17,7 +17,7 @@ headwear_style: "beanie"
 pack: "none"
 signature: "spin"
 voice: "Eager and fast; his voice cracks when he gets excited."
-stance: "rival"
+stance: "wary"
 stance_reason: "Was the new kid last season and wants that to count for something."
 skill: 0.5
 risk: 0.35
@@ -57,7 +57,7 @@ Silhouette: standard build, beanie, no pack.
 
 ## Riding
 
-Role: novice. Signature trick: spin. Toward the player: rival. Was the new kid last season and wants that to count for something.
+Role: novice. Signature trick: spin. Toward the player: wary. Was the new kid last season and wants that to count for something.
 
 ## Voice
 

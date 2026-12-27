@@ -338,6 +338,9 @@ export async function openMinds(
     // teach or luck.
     perRider,
     event,
+    // The player's own, 'easy', 'normal' or 'hard': who starts with a grudge against them (resents() in
+    // ../rivals/personas.js). Nobody does without one.
+    difficulty = null,
     budgetMs,
     callMs = Infinity,
     brains = brainsOf(heat),
@@ -358,7 +361,7 @@ export async function openMinds(
   }
   if (!engine || !riders.length) return null
   const seeds = riders.map((r, i) => mindSeed(heat.seed ^ switches[i].luck, r.id))
-  const feelings = circuitFeelings(event)
+  const feelings = circuitFeelings(event, difficulty)
   const create = (rider, i) => {
     const persona = { ...rider.persona, id: rider.id, name: rider.name }
     const social = feelings.seed(
@@ -1027,6 +1030,10 @@ export async function openMinds(
       return gate.told
     },
     tips: () => gate.tips(),
+    // The ids of those who tell the player nothing because they bear them a grudge (#457).
+    get silent() {
+      return gate.silent
+    },
     // Whether the riders have no more to tell each other and are still at the start, and the rows behind the
     // results' card of who knew (#456): knowledge() of ./paddock.js, or null.
     get settled() {

@@ -125,7 +125,7 @@ async function site({ relate = () => null, lines = () => null } = {}) {
 }
 
 // drawn: false leaves the scene black, for tests that wait many frames: software drawing is slow.
-async function visitor({ saveData = false, alone = false, drawn = true } = {}) {
+async function visitor({ saveData = false, alone = false, drawn = true, difficulty = 'standard' } = {}) {
   const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
   if (!drawn)
     await context.addInitScript(() => {
@@ -134,12 +134,12 @@ async function visitor({ saveData = false, alone = false, drawn = true } = {}) {
         gl[draw] = () => {}
     })
   await context.addInitScript(
-    ([key, saving, alone]) => {
-      localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false, field: '4' }))
+    ([key, saving, alone, difficulty]) => {
+      localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false, field: '4', difficulty }))
       if (alone) localStorage.setItem('glacier.alone.v1', '1')
       if (saving) Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
     },
-    [STORAGE, saveData, alone],
+    [STORAGE, saveData, alone, difficulty],
   )
   return context
 }
@@ -308,6 +308,16 @@ async function toldRight(page, box) {
   return lines
 }
 
+// Who has it in for the player (#457), by the rows of the line-up card.
+const grudges = (page) =>
+  page
+    .locator('#panel .lineupCard li')
+    .evaluateAll((all) =>
+      all
+        .filter((li) => li.querySelector('.stance'))
+        .map((li) => li.querySelector('strong').textContent + ': ' + li.querySelector('.stance').textContent),
+    )
+
 // The countdown a little at a time, as frames would: the riders' answers come in between.
 async function countdown(page, until) {
   for (let i = 0; i < 150 && !(await until()); i++) {
@@ -355,6 +365,9 @@ test('on a quick device a plain race gives every rival a mind and the player the
     const card = page.locator('#panel > .gateTips')
     await card.locator('li').first().waitFor()
     const lines = await toldRight(page, card)
+    // One of the three starts with a grudge (#457). They told the player nothing, and the card says so.
+    assert.deepEqual(await grudges(page), ['Bram Kettle: Has it in for you and will tell you nothing.'])
+    assert.doesNotMatch(lines.join(), /Bram/)
     assert.ok((await height()) > before)
     // Unrounded, for a position may lie beside a half. The browser itself lays out in 64ths of a pixel.
     const now = await button.boundingBox()
@@ -446,6 +459,87 @@ test('on a quick device a plain race gives every rival a mind and the player the
   } finally {
     await context.close()
     await from.close()
+  }
+})
+
+// The lines take room above Start: tips, the lines under the names of those with a grudge, or both. The last
+// screens have too little for all of it.
+test('Start stays exactly in place as the rivals’ lines come, on a course with ice or without', async () => {
+  const wide = [1280, 720]
+  const from = await site()
+  try {
+    // All three with a grudge are in each field.
+    for (const { query, tips, sizes } of [
+      { query: '?run=1&seed=1&rivals=5', tips: false, sizes: [wide, [390, 844], [360, 640]] },
+      { query: '?run=13&seed=11&rivals=3', tips: false, sizes: [wide] },
+      { query: '?run=13&seed=11&rivals=5', tips: true, sizes: [wide, [390, 664], [360, 560]] },
+    ]) {
+      const context = await visitor({ drawn: false })
+      await context.addInitScript(raceLine, false)
+      try {
+        const { page, errors } = await visit(context, from.origin + query + '&e2e&prerace&relate=1')
+        await fetched(page)
+        for (const [width, height] of sizes) {
+          const at = `${query} at ${width} by ${height}`
+          await page.setViewportSize({ width, height })
+          await page.evaluate(() => (window.__race.held = true))
+          await toCard(page)
+          await page.mouse.move(0, 0)
+          const button = page.locator('#panel > .primary')
+          await button.evaluate((el) => Promise.allSettled(el.getAnimations().map((it) => it.finished)))
+          const before = await button.boundingBox()
+          assert.deepEqual(await grudges(page), [], at)
+          await page.evaluate(() => window.__race.release())
+          await page.locator('#panel .stance').first().waitFor()
+          const now = await button.boundingBox()
+          const moved = Math.max(...['x', 'y', 'width', 'height'].map((k) => Math.abs(now[k] - before[k])))
+          assert.ok(moved < 0.1, `Start moves by ${moved} px: ${at}`)
+          assert.equal((await grudges(page)).length, 3, at)
+          assert.equal((await page.locator('#panel > .gateTips li').count()) > 0, tips, at)
+          const { y, height: tall } = await page.locator('#panel').boundingBox()
+          assert.ok(y >= 0 && y + tall <= height, `the card is on the screen: ${at}`)
+          // Whoever scrolls sees the last rider whole, above Start.
+          const last = page.locator('#panel .lineupCard li').last()
+          await last.scrollIntoViewIfNeeded()
+          const row = await last.boundingBox()
+          assert.ok(row.y >= y && row.y + row.height <= now.y + 0.5, `the last rider can be seen: ${at}`)
+          await fromCard(page)
+          await toTitle(page)
+        }
+        assert.deepEqual(errors, [])
+      } finally {
+        await context.close()
+      }
+    }
+  } finally {
+    await from.close()
+  }
+})
+
+test('no rival has it in for the player at Relaxed, nor without minds', async () => {
+  for (const { difficulty, query, minds } of [
+    { difficulty: 'relaxed', query: '&device=quick', minds: true },
+    { query: '&device=slow', minds: false },
+    { query: '&relate=0' },
+  ]) {
+    const from = await site()
+    const context = await visitor({ drawn: false, difficulty })
+    try {
+      const { page, errors } = await visit(context, from.origin + HEAT + '&prerace' + query)
+      if (minds !== undefined) assert.equal(await known(page), minds)
+      await toCard(page)
+      if (minds) {
+        await minded(page)
+        await page.locator('#panel > .gateTips li').first().waitFor()
+        await toldRight(page, page.locator('#panel > .gateTips'))
+      } else await pause(3000)
+      assert.match(await page.locator('#panel .lineupCard').textContent(), /Bram/)
+      assert.deepEqual(await grudges(page), [])
+      assert.deepEqual(errors, [])
+    } finally {
+      await context.close()
+      await from.close()
+    }
   }
 })
 

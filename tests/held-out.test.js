@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parse } from 'yaml'
 import { GATE, HELD_OUT, guardSeed } from '../scripts/relate/held-out.mjs'
+import { open } from '../scripts/relate/grudge.mjs'
 import { runHeat, startFor } from '../scripts/relate/heat-runner.mjs'
 import { dispatchPlan, planCells } from '../scripts/relate/measure-plan.mjs'
 import { runMindHeat } from '../scripts/relate/minds-runner.mjs'
@@ -80,6 +81,11 @@ test('runMindHeat builds nothing for a held-out seed', async () => {
   await assert.rejects(race(HELD_OUT - 1), /something was built/)
 })
 
+test('grudge.mjs opens nothing for a held-out seed', async () => {
+  await assert.rejects(open(trap, { seed: HELD_OUT }, trap), refused(HELD_OUT))
+  await assert.rejects(open(trap, { seed: HELD_OUT - 1 }, trap), /something was built/)
+})
+
 test('raceStrategy builds nothing for a held-out seed', () => {
   const race = (seed) => () => raceStrategy(trap, 'none', { seed, rules: '2' })
   assert.throws(race(HELD_OUT), refused(HELD_OUT))
@@ -101,6 +107,7 @@ test('every tool that builds a heat is known', () => {
   const guarded = {
     'scripts/relate/explore-store.js': 2,
     'scripts/relate/frozen-policies.mjs': 1,
+    'scripts/relate/grudge.mjs': 1,
     'scripts/relate/heat-runner.mjs': 1,
     'scripts/relate/minds-runner.mjs': 1,
     'scripts/relate/strategies.mjs': 1,

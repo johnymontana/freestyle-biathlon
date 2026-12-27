@@ -80,7 +80,7 @@ export function riderSelect({ panel, el, chosen, onRide, onBack, seams, company 
 // The course and line-up card. heat: the run's heat; rider: the persona the player rides as, or
 // null; par: seconds or null; event: the event's name; time: formats seconds. bests: see bestNote, or
 // null. onStart(): the countdown may begin. Returns { active, key(code), close() }.
-export function lineupHold({ panel, heat, rider, par, event, time, bests = null, onStart, stance }) {
+export function lineupHold({ panel, heat, rider, par, event, time, bests = null, onStart }) {
   let open = true
   const start = () => {
     if (!open) return
@@ -92,7 +92,7 @@ export function lineupHold({ panel, heat, rider, par, event, time, bests = null,
     'Quick Run · ' + event,
     'The line-up',
     courseCard(course, { par, event, time }) +
-      lineupCard(heat.riders, heat.player, rider, stance) +
+      lineupCard(heat.riders, heat.player, rider) +
       (bests ? bestNote(bests) : ''),
     [['Start', start]],
   )
