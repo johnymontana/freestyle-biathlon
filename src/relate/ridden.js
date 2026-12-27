@@ -5,12 +5,9 @@ import { skierIndex, snowIndex } from '../replay/frames.js'
 import { UNDERFOOT } from '../ski-contact.js'
 import { STEP } from '../terrain.js'
 import { LANES } from './lanes.js'
-import { GLADE_LANES, firstLane, forkLane, forkStation, laneAt, stationAt } from './lattice.js'
-import { HAZARDS } from './mind.js'
+import { GLADE_LANES, HAZARD, firstLane, forkLane, forkStation, laneAt, stationAt } from './lattice.js'
 
 const KINDS = Object.keys(UNDERFOOT)
-// How much ice or well a patch has, up to its edge: as much as a rival has to find at a spot to know of it.
-export const EDGE = Object.fromEntries(HAZARDS.map(({ kind, min }) => [kind, min]))
 // A patch is found on a grid of cells a metre long and half a metre wide, each a number: ROW cells in a row,
 // from the left, and the rows down the course.
 const HALF = 0.5
@@ -44,7 +41,7 @@ function patchAt(course, kind, line, cell, under) {
   function snowy(at) {
     const [d, x] = [rowOf(at), acrossOf(at)]
     if (d < 0 || d > course.length || Math.abs(x) > width) return false
-    return course.snow.sample(d, x + (line?.offset(d) ?? 0))[kind] > EDGE[kind]
+    return course.snow.sample(d, x + (line?.offset(d) ?? 0))[kind] > HAZARD[kind]
   }
   const patch = new Set([cell])
   const passed = new Set()

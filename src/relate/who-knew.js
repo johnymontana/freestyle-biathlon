@@ -3,7 +3,7 @@
 // and who told are the rows of knowledge() in ./paddock.js. Only here is a bluff named, from its source.
 import { STEP } from '../terrain.js'
 import { LANES } from './lanes.js'
-import { EDGE } from './ridden.js'
+import { HAZARD } from './lattice.js'
 import { down, nameOf, people, placed, side, start, tipLines } from './tips.js'
 
 const COUNT = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']
@@ -29,7 +29,7 @@ function clear({ kind, station, fork, where }, course) {
   if (fork !== null) return false
   for (let d = (station - 1) * STEP; d <= (station + 1) * STEP; d++)
     for (let x = LANES[0]; x <= LANES.at(-1); x += 0.5)
-      if (side(x) === where && course.snow.sample(d, x)[kind] > EDGE[kind]) return false
+      if (side(x) === where && course.snow.sample(d, x)[kind] > HAZARD[kind]) return false
   return true
 }
 

@@ -4,7 +4,7 @@
 // src/relate/engine.js and resolves to null once the engine has failed, including when it is
 // given the null mind that createMind resolves to then.
 import { randomFrom } from '../botany.js'
-import { round } from './lattice.js'
+import { HAZARD, round } from './lattice.js'
 import { STEP, clamp } from '../terrain.js'
 import { lineSteps } from './lines.js'
 import { closeOnce, isOpen, openSeeded } from './seed.js'
@@ -43,9 +43,9 @@ export const scoutingFor = (persona) => round(0.15 + 0.75 * clamp01(persona.skil
 // The lattice cell fields a rider scouts, in draw order: a cell counts above `min`, and the rider
 // recalls it with `recall` times its scouting. Deep powder is everywhere on some runs, so a rider
 // recalls only the deepest, and less of it.
-export const HAZARDS = [
-  { kind: 'ice', min: 0.3, recall: 1 },
-  { kind: 'well', min: 0.2, recall: 1 },
+const HAZARDS = [
+  { kind: 'ice', min: HAZARD.ice, recall: 1 },
+  { kind: 'well', min: HAZARD.well, recall: 1 },
   { kind: 'powder', min: 0.6, recall: 0.25 },
 ]
 

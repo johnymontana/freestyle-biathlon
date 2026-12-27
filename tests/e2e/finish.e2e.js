@@ -173,13 +173,13 @@ async function toldAtTheLine(viewport = SMALL, course = 13) {
   const { page } = visited
   await page.waitForFunction(() => window.__rush.fetched(), null, { polling: 100 })
   await page.locator('#start').click()
+  await page.locator('#panel > .riderCard').first().waitFor()
+  await page.keyboard.press('Enter')
   await toTheLine(page)
   return visited
 }
-// From the choice of a rider on. snow: whether the course has any that the rivals speak of.
+// From the line-up on. snow: whether the course has any that the rivals speak of.
 async function toTheLine(page, { snow = true } = {}) {
-  await page.locator('#panel > .riderCard').first().waitFor()
-  await page.keyboard.press('Enter')
   await page.locator('#panel > .lineupCard').waitFor()
   await page.waitForFunction(() => window.__rush.state()?.minds === 5, null, { polling: 50 })
   await page.waitForFunction(async () => (await window.__rush.tips())?.length >= 0, null, { polling: 50 })

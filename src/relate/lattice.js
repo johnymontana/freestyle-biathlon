@@ -16,6 +16,9 @@ export const PROFILES = ['fast', 'safe', 'show']
 // src/relate/statements/course.js applies the same rounding in Cypher.
 export const stationAt = (d, stations = Infinity) => clamp(Math.round(d / STEP), 0, stations - 1)
 
+// From how much ice or tree well on a rider scouts a cell, and a patch of the snow counts as one.
+export const HAZARD = { ice: 0.3, well: 0.2 }
+
 // Race.x is relative to the current line. Each fork has its own five lattice lanes.
 const nearest = (lanes, x) =>
   lanes.reduce((best, offset, i) => (Math.abs(offset - x) < Math.abs(lanes[best] - x) ? i : best), 0)
