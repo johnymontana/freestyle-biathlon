@@ -144,6 +144,19 @@ export const playerBlind = statement(
   2,
 )
 
+// What the rivals told the player of the snow (#455): a row for each patch of ice or tree well they
+// named and each rival who named it. Offers are left out, and so is whether a claim is a bluff.
+// ../paddock.js groups the rows by patch: collect() here doubles the time of a visit's first read.
+export const playerTips = statement(
+  'paddock.playerTips',
+  `MATCH (:Rider {player: true})<-[:SHARED_WITH]-(c:Claim)-[:ABOUT]->(s:Spot)
+   WHERE c.kind IN ['ice', 'well']
+   RETURN c.kind AS kind, s.key AS spot, s.station AS station, s.lane AS lane, c.rider AS teller
+   ORDER BY station, lane, kind, teller`,
+  'read',
+  2,
+)
+
 // Offers are private to the countdown exchange. Only an acknowledged
 // delivery may be observed as SHARED_WITH by any of the public reads.
 export const loadOffers = statement(
@@ -193,4 +206,13 @@ export const delivered = statement(
   'write',
   4,
 )
-export const reads = { disputed, tipChain, whoKnows, crewKnowledge, feudTriangles, playerBlind, offers }
+export const reads = {
+  disputed,
+  tipChain,
+  whoKnows,
+  crewKnowledge,
+  feudTriangles,
+  playerBlind,
+  playerTips,
+  offers,
+}

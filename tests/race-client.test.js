@@ -727,10 +727,10 @@ test('worker paddock delivers a tip or rolls the pair back if the countdown ends
     try {
       for (let i = 0; i < 10 && !gate.done; i++) await gate.frame()
       assert.ok(gate.done && attempted)
-      assert.deepEqual(
-        snapshots,
-        minds.map(() => ['mind.publishClaims', 'mind.publishFeelings']),
-      )
+      assert.deepEqual(snapshots, [
+        ...minds.map(() => ['mind.publishClaims', 'mind.publishFeelings']),
+        ['paddock.offers'],
+      ])
       assert.equal(riders[0].race.phase, timing === 'normal' ? 'count' : 'ski')
       assert.deepEqual(afterStart, [])
       const who = await ask(engine, gate.paddock, 'whoKnows', { spot })

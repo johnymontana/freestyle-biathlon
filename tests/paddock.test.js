@@ -15,6 +15,7 @@ import {
   linkPaddock,
   openPaddock,
   opening,
+  playerTips,
   publication,
   publish,
   publishTo,
@@ -69,8 +70,8 @@ const data = [
     shows: [{ id: 'c', respect: 0.1, grudge: 0.9, t: 2 }],
     claims: [
       claim(4, 'ice', 0.7, ['c'], 'a'),
-      claim(6, 'well', 0.7),
-      claim(7, 'goodLine', 0.1),
+      claim(6, 'well', 0.7, ['you']),
+      claim(7, 'goodLine', 0.1, ['you']),
       claim(22, 'well', 0.1),
     ],
   },
@@ -132,9 +133,13 @@ const expected = {
       .filter((group) => group.length >= 3 && !group.some((c) => c.to.includes('you')))
       .map((group) => ({ spot: group[0].spot, kind: group[0].kind, n: group.length }))
   },
+  playerTips() {
+    const told = claims.filter((c) => c.to.includes('you') && ['ice', 'well'].includes(c.kind))
+    return told.map(({ kind, spot, station, lane, id }) => ({ kind, spot, station, lane, teller: id }))
+  },
 }
 
-test('six public reads agree with the published rows, including doubts and the player without a crew', async (t) => {
+test('the public reads agree with the published rows, including doubts and the player without a crew', async (t) => {
   const graph = await openPaddock(engine, riders)
   t.after(() => closePaddock(engine, graph))
   for (const r of data.toReversed()) await publishTo(engine, graph, { id: r.id, run: runNumber }, r)
@@ -152,7 +157,11 @@ test('six public reads agree with the published rows, including doubts and the p
     crewKnowledge: [{ crew: 'red' }, { crew: 'teal' }],
     feudTriangles: [{ g: 0.7 }, { g: 0.8 }],
     playerBlind: windows,
+    playerTips: [{}],
   }
+  assert.deepEqual(await playerTips(engine, graph), [
+    { kind: 'well', spot: spot(6), station: 6, lane: 4, tellers: ['a', 'b'] },
+  ])
   for (const [name, inputs] of Object.entries(cases))
     for (const params of inputs)
       assert.deepEqual(
@@ -161,6 +170,18 @@ test('six public reads agree with the published rows, including doubts and the p
         name + ' ' + JSON.stringify(params),
       )
   await assert.rejects(ask(engine, graph, 'constructor'), /unknown paddock/)
+})
+
+test('ice and a tree well at one spot are two tips to the player', async (t) => {
+  const graph = await openPaddock(engine, riders)
+  t.after(() => closePaddock(engine, graph))
+  const claims = [claim(6, 'ice', 0.9, ['you']), claim(6, 'well', 0.8, ['you'])]
+  await publishTo(engine, graph, { id: 'a', run: runNumber }, { shows: [], claims })
+  const place = { spot: spot(6), station: 6, lane: 4, tellers: ['a'] }
+  assert.deepEqual(await playerTips(engine, graph), [
+    { kind: 'ice', ...place },
+    { kind: 'well', ...place },
+  ])
 })
 
 test('two listeners can repeat one source while an unpublished source stays missing', async (t) => {
