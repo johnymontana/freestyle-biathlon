@@ -14,13 +14,13 @@ const { relateWorld } = await import('../src/relate/world.js')
 
 // Each load of the module reads the address and the connection, so each case needs a copy of its own.
 let copies = 0
-async function switched(search, connection) {
+async function switched(search, connection, what = 'enabled') {
   const { location } = globalThis
   const navigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
   try {
     globalThis.location = { search }
     Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { connection } })
-    return (await import('../src/relate/engine.js?copy=' + copies++)).enabled
+    return (await import('../src/relate/engine.js?copy=' + copies++))[what]
   } finally {
     globalThis.location = location
     Object.defineProperty(globalThis, 'navigator', navigator)
@@ -56,6 +56,11 @@ test('Relate is on by default, and only a relate value of exactly 0 turns it off
 
 test('a browser that saves data turns Relate off, unless the address asks for it', async () => {
   for (const [search, , on] of cases) assert.equal(await switched(search, { saveData: true }), on, search)
+})
+
+test('minds on a device of any speed are for an address that asks for them', async () => {
+  for (const [search, , asked] of cases)
+    assert.equal(await switched(search, undefined, 'asked'), asked, search)
 })
 
 test('the offline file has it off whatever the address says', async () => {

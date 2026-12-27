@@ -1,6 +1,6 @@
-// Frame budget for rider minds (#63): a Quick Run with seven rivals on Rising Wolf, on the page every
-// visitor gets (ADR 0062), the page thread slowed through the DevTools protocol, for 60 s of race
-// time. Hold the monitor's median and 95th percentile to the budget. Also report the full cost
+// Frame budget for rider minds (#63): a Quick Run with seven rivals on Rising Wolf, the page thread
+// slowed through the DevTools protocol, for 60 s of race time. The address asks for Relate, since a page
+// slowed this far would otherwise race without minds (ADR 0062). Hold the monitor's median and 95th percentile to the budget. Also report the full cost
 // between draws, including asynchronous writes. Run `pnpm build`, then `pnpm test:browser`.
 // THROTTLE=1, 4 (the default) or 6 slows the page only. Repeat with SLOW_RACE_WORKER=1 to slow the
 // race module in a separate renderer too. Not part of `pnpm test`: it needs a browser and takes
@@ -225,7 +225,7 @@ async function raceSample() {
   page.on('pageerror', (error) => errors.push(error.message))
   page.on('console', (message) => message.type() === 'error' && errors.push(message.text()))
   try {
-    await page.goto(origin + `?rivals=7&run=${RUN}&perf=1&capture=1`)
+    await page.goto(origin + `?rivals=7&run=${RUN}&relate=1&perf=1&capture=1`)
     // The title has fetched what the minds need before anything is slowed or measured, as it has for a
     // player who takes a few seconds to choose a rider.
     await page.waitForFunction(

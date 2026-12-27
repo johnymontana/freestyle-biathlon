@@ -5,9 +5,10 @@ import { execute, now as performanceNow, withDb } from './execute.js'
 const boot = __RELATE__ ? () => import('./boot.js') : null
 
 // On in every web build (ADR 0062) unless the address says ?relate=0 or the browser asks to save
-// data. ?relate=1 turns it on there too.
-const asked = __RELATE__ ? new URLSearchParams(location.search).get('relate') : '0'
-export const enabled = asked === '1' || (asked !== '0' && !navigator.connection?.saveData)
+// data. ?relate=1 asks for it there too, and for minds in every heat of a slow device.
+const flag = __RELATE__ ? new URLSearchParams(location.search).get('relate') : '0'
+export const asked = flag === '1'
+export const enabled = asked || (flag !== '0' && !navigator.connection?.saveData)
 
 // Statements on race handles end after this many ms. Loading work clears it.
 const raceTimeoutMs = 8
