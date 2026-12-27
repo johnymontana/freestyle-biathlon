@@ -8,35 +8,36 @@ import { LANES } from './lanes.js'
 // The most lines a player gets.
 export const MOST = 3
 // How many stations of 10 m apart along the course two spots of one kind may be, and still be one place to
-// the player, and on the piste how many lanes apart across it. A shortcut is a narrow strip, on which 30 m
-// pass in a second or two.
-const NEAR = { piste: 2, lanes: 2, shortcut: 3 }
+// the player. They must also lie in one shortcut, or on one side of the piste, so that nobody is quoted for
+// a side that they did not name. A shortcut is a narrow strip, on which 30 m pass in a second or two.
+const NEAR = { piste: 2, shortcut: 3 }
 // Farther than this many metres from the middle of the piste is its left or right.
 const MIDDLE = 4
 
 // The index of the fork that a lattice lane belongs to, or null on the piste.
 const forkOf = (lane) => (lane < LANES.length ? null : Math.floor((lane - LANES.length) / GLADE_LANES.length))
 
+function side(lane) {
+  const x = LANES[lane]
+  return x < -MIDDLE ? 'on the left' : x > MIDDLE ? 'on the right' : 'in the middle'
+}
+
 const near = (a, b) =>
   a.kind === b.kind &&
-  a.fork === b.fork &&
-  Math.abs(a.station - b.station) <= (a.fork === null ? NEAR.piste : NEAR.shortcut) &&
-  (a.fork !== null || Math.abs(a.lane - b.lane) <= NEAR.lanes)
+  a.where === b.where &&
+  Math.abs(a.station - b.station) <= (a.fork === null ? NEAR.piste : NEAR.shortcut)
 
 // The rows as places, each of neighbouring spots.
-function places(rows) {
+function places(rows, glades) {
   let found = []
   for (const row of rows) {
-    const spot = { ...row, fork: forkOf(row.lane) }
+    const fork = forkOf(row.lane)
+    const where = fork === null ? side(row.lane) : `in the ${glades[fork].name} shortcut`
+    const spot = { ...row, fork, where }
     const touching = found.filter((spots) => spots.some((s) => near(s, spot)))
     found = [...found.filter((spots) => !touching.includes(spots)), [...touching.flat(), spot]]
   }
   return found
-}
-
-function side(spots) {
-  const x = spots.reduce((sum, s) => sum + LANES[s.lane], 0) / spots.length
-  return x < -MIDDLE ? 'on the left' : x > MIDDLE ? 'on the right' : 'in the middle'
 }
 
 // How far down the course: "220 m", and from a kilometre on "1.22 km", as the card gives its length.
@@ -53,13 +54,12 @@ function people(names) {
 // in the order of the line-up. -> up to MOST of { text, kind, fork, d, spots, tellers }: a fork's index or
 // null, the metres to its first spot, the lattice keys and the rider ids. Most tellers first, then nearest.
 export function tipLines(rows, { course, riders }) {
-  const lines = places(rows).map((spots) => {
-    const [{ kind, fork }] = spots
+  const lines = places(rows, course.glades).map((spots) => {
+    const [{ kind, fork, where }] = spots
     const d = Math.min(...spots.map((s) => s.station)) * STEP
     const told = new Set(spots.flatMap((s) => s.tellers))
     const tellers = riders.filter((r) => told.has(r.id))
     const what = kind === 'ice' ? 'Ice' : spots.length > 1 ? 'Tree wells' : 'Tree well'
-    const where = fork === null ? side(spots) : `in the ${course.glades[fork].name} shortcut`
     const who = people(tellers.map((r) => r.persona?.short ?? r.name))
     return {
       text: `${what} ${where} at ${down(d)}: ${who}`,

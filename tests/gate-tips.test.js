@@ -6,13 +6,16 @@ import { rows, run } from '../scripts/relate/engine.mjs'
 import { linesFor } from '../scripts/relate/heat-runner.mjs'
 import { makeCourse } from '../src/geo.js'
 import { Heat, human } from '../src/heat.js'
+import { circuitFeelings } from '../src/relate/feelings.js'
 import { startGate } from '../src/relate/gossip.js'
+import { LANES } from '../src/relate/lanes.js'
 import { courseLattice } from '../src/relate/lattice.js'
 import { beliefKey, createMind, freeMind, observe } from '../src/relate/mind.js'
 import { openMinds } from '../src/relate/minds.js'
 import { claimKey } from '../src/relate/paddock.js'
 import { MOST, tipLines } from '../src/relate/tips.js'
 import { mindedField } from '../src/rivals/minded.js'
+import { cast } from '../src/rivals/personas.js'
 import { startHeat } from '../src/rivals/field.js'
 import { grid } from './grid.js'
 import {
@@ -47,8 +50,9 @@ async function gather(field) {
 
 const told = {
   name: 'test.told',
-  text: `MATCH (c:Claim)-[:SHARED_WITH]->(p:Rider) WHERE p.player
-         RETURN c.key AS key, c.rider AS teller, c.kind AS kind, c.station AS station, c.source AS source`,
+  text: `MATCH (p:Rider)<-[:SHARED_WITH]-(c:Claim)-[:ABOUT]->(s:Spot) WHERE p.player
+         RETURN c.key AS key, c.rider AS teller, c.kind AS kind, c.station AS station, s.lane AS lane,
+                s.key AS spot, c.source AS source`,
   kind: 'read',
   budgetMs: 5,
 }
@@ -144,6 +148,62 @@ test('a rival that bears a grudge sends the player to the wrong place, and the l
     await gate.close()
     await freeMind(engine, mind)
   }
+})
+
+// Two riders whom the player shoved in an event's earlier heat, so that each may lie once at the start.
+function shoved(names) {
+  const event = {}
+  const shove = { heat: 1, kind: 'shove', t: 1, d: 1, rider: 'player', anger: 0.3, respect: 0 }
+  const minds = cast
+    .filter((p) => names.includes(p.short))
+    .map(({ id }) => ({
+      id,
+      social: { causes: [], fresh: [0, 1, 2, 3, 4].map((seq) => ({ ...shove, seq, other: id })) },
+    }))
+  circuitFeelings(event).finish(minds)
+  return event
+}
+
+// Heats in which a lie lies beside the ice that others tell of, once told as one place with it.
+test('with liars in the field no rival is quoted for a place that they did not name', async () => {
+  const heats = { 'numa-woods': [22, 31, 34, 39], 'piegan-shoulder': [23, 34, 37], 'garden-wall': [32] }
+  const side = ({ lane }) =>
+    LANES[lane] < -4 ? 'on the left' : LANES[lane] > 4 ? 'on the right' : 'in the middle'
+  for (const [id, seeds] of Object.entries(heats))
+    for (const seed of seeds) {
+      const { course, heat, field } = await start(id, 5, seed, { event: shoved(['Ilse', 'Bram']) })
+      try {
+        await gather(field)
+        const claims = rows(field.paddock.handle, told)
+        const lines = tipLines(await field.tips(), { course, riders: heat.riders })
+        assert.ok(
+          claims.some((c) => c.source === 'bluff'),
+          id + ' ' + seed,
+        )
+        for (const { text, kind, fork, spots, tellers } of lines) {
+          const said = claims.filter((c) => c.kind === kind && spots.includes(c.spot))
+          assert.deepEqual(new Set(said.map((c) => c.teller)), new Set(tellers), text)
+          for (const claim of said) {
+            const place = fork === null ? side(claim) : `in the ${course.glades[fork].name} shortcut`
+            assert.ok(
+              text.includes(` ${place} at `),
+              `${id} ${seed}: ${claim.teller} said ${place}, not ${text}`,
+            )
+          }
+        }
+        if (id === 'numa-woods' && seed === 39)
+          assert.deepEqual(
+            lines.filter((line) => line.fork === null).map((line) => line.text),
+            [
+              'Ice in the middle at 1.02 km: Lio, Elias and Kestrel',
+              // The lie, and what Kestrel says of a second spot, at 1.04 km.
+              'Ice on the right at 1.02 km: Ilse and Kestrel',
+            ],
+          )
+      } finally {
+        await field.close()
+      }
+    }
 })
 
 test('a device too slow for the timeout of the race still hears everything', async () => {
