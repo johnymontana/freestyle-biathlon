@@ -292,16 +292,17 @@ function page(t, riders) {
     'every rider but the player',
   )
   let box = null
+  const tall = () => 400 + 14 * [...rowOf.values()].filter((row) => row.children.length).length
+  const list = {
+    querySelector: (selector) => rowOf.get(selector.match(/^\[data-rider="(.+)"\]$/)[1]) ?? null,
+  }
   const panel = {
-    get offsetHeight() {
-      return 400 + 14 * [...rowOf.values()].filter((row) => row.children.length).length
-    },
-    getBoundingClientRect: () => ({ top: 100, height: panel.offsetHeight }),
-    style: { setProperty: (_, value) => (panel.lifted = value), removeProperty() {} },
-    querySelector(selector) {
-      if (selector === '.courseCard') return { after: (added) => (box = added) }
-      return rowOf.get(selector.match(/^\.lineupCard \[data-rider="(.+)"\]$/)[1]) ?? null
-    },
+    scrollHeight: 0,
+    clientHeight: 0,
+    getBoundingClientRect: () => ({ bottom: 600, height: tall() }),
+    style: { setProperty: (name, value) => (panel[name] = value), removeProperty() {} },
+    querySelector: (selector) =>
+      selector === '.courseCard' ? { after: (added) => (box = added) } : selector === '.lineupCard' && list,
   }
   const hud = { append: (style, over) => (over.previousSibling = style) }
   const said = () =>
@@ -334,7 +335,7 @@ test('the line-up card says it of these riders, once and no other, with tips to 
     assert.deepEqual([line.textContent, line.className, more], [GRUDGE, 'stance', []])
   }
   assert.equal(some.box().children[0].textContent, 'Your rivals say')
-  assert.equal(some.panel.lifted, '42px', 'Start stays where it is')
+  assert.equal(some.panel['--lift'], '42px', 'Start stays where it is')
   // Nobody has a tip for the player, and the card has no empty heading.
   const none = await show(alone)
   assert.deepEqual(none.said(), THREE)
