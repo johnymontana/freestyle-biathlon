@@ -230,13 +230,14 @@ export function challengeHtml(result, time) {
   )
 }
 
-// How many rivals a run races (#193): a circuit heat its line-up, a Time Challenge and the tour
-// none, a Quick Run ?rivals=N, else none for a Race and a field of the Field size setting (size
-// riders) for any other format.
-export function rivalsFor({ format, lineup = null, tour = false, rivals = 0, size }) {
+// How many rivals a run races (#193, ADR 0063): a circuit heat its line-up, a Time Challenge and the
+// tour none, a Quick Run ?rivals=N, else a field of the Field size setting (size riders). alone: the
+// player rides a Race alone. The other formats need a field, so it never empties theirs.
+export function rivalsFor({ format, lineup = null, tour = false, rivals = null, alone = false, size }) {
   if (tour || formatOf(format).solo) return 0
   if (lineup) return lineup.rivals.length
-  return rivals || (format === 'race' ? 0 : size - 1)
+  if (alone && format === 'race') return 0
+  return rivals || size - 1
 }
 
 // The record a run's best score is kept under (course-identity.js personalBest, #259): a rules 1

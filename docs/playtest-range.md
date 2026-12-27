@@ -16,7 +16,7 @@ Use this list for the human playtest of the [graded range](gameplay.md#graded-ra
 ## Session order
 
 - [ ] **Practice, new players only.** One set of five prone at grade 1 from **Practice** on the title screen. Practice is not logged, so write down the hits.
-- [ ] **Courses 1 to 13 alone, in order** (`?playtest=P1&run=1` to `?playtest=P1&run=13`). One finished run each; the player may retry. Split over two sittings if needed, breaking after Lake McDonald (7). Leave out Iceberg Lake (14): it shares grade 8 with Piegan Shoulder, so it adds no new idea, and after Rising Wolf it would answer “easier” to the first question.
+- [ ] **Courses 1 to 13 alone, in order** (`?playtest=P1&run=1&rivals=0` to `?playtest=P1&run=13&rivals=0`). One finished run each; the player may retry. Split over two sittings if needed, breaking after Lake McDonald (7). Leave out Iceberg Lake (14): it shares grade 8 with Piegan Shoulder, so it adds no new idea, and after Rising Wolf it would answer “easier” to the first question.
 - [ ] **Three heats with seven rivals:** Logan Pass, Lake McDonald and Rising Wolf (`?playtest=P1&run=1&rivals=7`, then `run=7` and `run=13`), at Standard difficulty.
 - [ ] **Time Challenge, regulars only.** One each on Logan Pass, Hidden Lake and Reynolds Creek (`?playtest=P1&run=1&format=time`, then `run=2` and `run=3`), and one on a course from Numa Woods on. Only a Time Challenge gives a medal for time. Write down the medal.
 - [ ] Export the log file after the last run.

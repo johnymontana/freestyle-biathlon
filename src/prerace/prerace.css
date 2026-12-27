@@ -15,7 +15,7 @@
   margin-bottom: 8px;
 }
 /* The actions sit above the cards, so they stay in view however many cards scroll. */
-.panel:has(> .riderCard) > :is(small, h2) {
+.panel:has(> .riderCard) > :is(small, h2, .company) {
   order: -2;
 }
 .panel:has(> .riderCard) > :is(.primary, .secondary) {
@@ -127,9 +127,54 @@
   text-transform: uppercase;
 }
 
+/* Rivals or alone (ADR 0063): two halves of one switch above the actions, the chosen one ticked. */
+.company {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.panel > .company > button.watch {
+  width: auto;
+  height: 44px;
+  margin: 0;
+  border: 1px solid #ffffff25;
+  border-radius: 8px;
+  background: #13304a;
+  color: #c0d5ec;
+  font: 700 18px var(--head);
+}
+.panel > .company > button.watch:is(:hover, :focus-visible) {
+  background: #1b4366;
+}
+.panel > .company > button.watch:focus {
+  outline: 3px solid white;
+  outline-offset: 2px;
+}
+.panel > .company > button.watch[aria-pressed='true'] {
+  border-color: var(--acid);
+  color: white;
+}
+.company [aria-pressed='true']::before {
+  /* A tick that is drawn, not written, so a screen reader does not add it to the name. */
+  content: '';
+  display: inline-block;
+  width: 0.34em;
+  height: 0.66em;
+  margin-right: 0.5em;
+  border: solid var(--acid);
+  border-width: 0 3px 3px 0;
+  transform: translateY(-0.08em) rotate(45deg);
+}
+
 /* The course and line-up card. */
 .panel:has(> .courseCard) {
   width: min(94vw - 2 * var(--safeX, 0px), 760px);
+}
+/* Start stays in view when the card is taller than the screen. */
+.panel:has(> .courseCard) > .primary {
+  position: sticky;
+  bottom: 0;
 }
 .courseCard {
   display: grid;
@@ -195,6 +240,32 @@
   grid-column: 2/-1;
   text-transform: none;
 }
+.bestNote {
+  margin: 10px 0 0;
+  color: #d3e4f6;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+/* Five facts in a row on a phone held upright, or two rows on the narrowest. */
+@media (max-width: 480px) {
+  .courseCard {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .courseCard h3 {
+    flex-basis: 100%;
+  }
+  .courseCard div {
+    flex: 1 0 auto;
+    padding: 6px 5px;
+  }
+  .courseCard b {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+}
 
 /* Landscape phones (#126): smaller cards and the actions in view. */
 @media (max-height: 580px) and (orientation: landscape) {
@@ -203,6 +274,10 @@
     padding: 12px 18px 14px;
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
     gap: 6px;
+  }
+  .panel:has(> .courseCard) {
+    max-height: 96dvh;
+    padding: 12px 24px 16px;
   }
   .panel:has(> .riderCard) h2,
   .panel:has(> .courseCard) h2 {
@@ -221,7 +296,14 @@
     margin-top: 4px;
     font-size: 15px;
   }
+  .panel > .company > button.watch {
+    height: 40px;
+  }
   .lineupCard {
     max-height: 30dvh;
+  }
+  .bestNote {
+    margin: 6px 0 10px;
+    font-size: 12px;
   }
 }

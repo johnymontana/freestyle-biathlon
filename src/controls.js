@@ -74,6 +74,8 @@ export function padState(pad, range, menu = false, buttons = defaultBindings().p
   if (menu) {
     if (down(12) || pad.axes[1] < -0.65) held.add('MenuUp')
     if (down(13) || pad.axes[1] > 0.65) held.add('MenuDown')
+    if (down(14) || pad.axes[0] < -0.65) held.add('MenuLeft')
+    if (down(15) || pad.axes[0] > 0.65) held.add('MenuRight')
   } else if (range) {
     add(buttons.tuck, 'Space')
     add(buttons.brake, 'ShiftLeft')
@@ -103,7 +105,14 @@ export function padState(pad, range, menu = false, buttons = defaultBindings().p
   }
 }
 
+// The rider select's switch between rivals and riding alone (ADR 0063), whose halves stand side by side.
+const SWITCH = '.company'
+
 export function panelControls(panel, pressed) {
+  const side = Number(pressed('MenuRight')) - Number(pressed('MenuLeft'))
+  const at = side && panel.ownerDocument.activeElement
+  if (at && at.closest?.(SWITCH))
+    return (side > 0 ? at.nextElementSibling : at.previousElementSibling)?.focus()
   const step = Number(pressed('MenuDown')) - Number(pressed('MenuUp'))
   if (!step && !pressed('Space')) return
   // The panel's own buttons and, in document order, any marked to join them, such as the results
@@ -434,11 +443,15 @@ export const latches = (options, code) =>
     ([id, key]) => key === code && options['toggle' + id[0].toUpperCase() + id.slice(1)],
   )
 
-// Menu arrows for players without a mouse. Sliders and fields keep their own arrows.
+// Menu arrows for players without a mouse. Sliders and fields keep their own arrows, and left and
+// right mean something only in a switch.
+const menuKeys = { ArrowUp: 'MenuUp', ArrowDown: 'MenuDown', ArrowLeft: 'MenuLeft', ArrowRight: 'MenuRight' }
 export function menuKey(panel, code) {
-  if (code !== 'ArrowUp' && code !== 'ArrowDown') return false
-  if (panel.ownerDocument.activeElement?.matches?.('input, select, textarea')) return false
-  panelControls(panel, (c) => c === (code === 'ArrowUp' ? 'MenuUp' : 'MenuDown'))
+  const key = menuKeys[code]
+  const at = panel.ownerDocument.activeElement
+  if (!key || at?.matches?.('input, select, textarea')) return false
+  if ((code === 'ArrowLeft' || code === 'ArrowRight') && !at?.closest?.(SWITCH)) return false
+  panelControls(panel, (c) => c === key)
   return true
 }
 

@@ -2235,6 +2235,7 @@ kbd + kbd {
   }
   .panel:has(.result) {
     column-gap: 6px;
+    padding-inline: 18px;
   }
   .panel:has(.result) button.secondary {
     font-size: 15px;
@@ -3087,14 +3088,14 @@ kbd + kbd {
   color: var(--acid);
 }
 /* On a phone the results table fits its panel without scrolling sideways, falls column included
-   (#264): tighter cells, names on two lines and the hold under the time. The Circuit line-up
-   keeps its own look. */
+   (#264) and shooting column (#326): tighter cells, long names on two lines and the hold under the
+   time. The Circuit line-up keeps its own look. */
 @media (max-width: 480px) {
   .standings:not(.lineup) table {
-    font-size: 12px;
+    font-size: 11.5px;
   }
   .standings:not(.lineup) :is(th, td) {
-    padding: 5px 3px;
+    padding: 5px 2px;
   }
   .standings:not(.lineup) :is(th, td):first-child {
     padding-left: 6px;
@@ -3106,6 +3107,7 @@ kbd + kbd {
     white-space: normal;
   }
   .standings:not(.lineup) td small {
+    font-size: 9px;
     letter-spacing: 0;
   }
   .standings:not(.lineup) i {

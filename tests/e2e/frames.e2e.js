@@ -115,7 +115,7 @@ test('ten heats in one page leave heap, geometries and textures where the second
 test('the offline file passes the same soak with the network blocked', () =>
   soak(offline + SOAK, { blockNetwork: true }))
 
-// Starts a Quick Run and holds tuck until the skier moves.
+// Starts a Quick Run alone (?rivals=0) and holds tuck until the skier moves.
 async function ski(page) {
   await page.locator('#start').click()
   // The rider select (#185): ride in your own kit.
@@ -130,7 +130,7 @@ async function ski(page) {
 }
 
 test('?perf=1 exposes draw counts and phase times to tests', async () => {
-  const { page, errors, close } = await open(origin + '?run=1&perf=1')
+  const { page, errors, close } = await open(origin + '?run=1&rivals=0&perf=1')
   try {
     await ski(page)
     await page.waitForFunction(() => window.glacierPerf?.counts.calls > 0, null, { timeout: WAIT })
@@ -146,7 +146,7 @@ test('?perf=1 exposes draw counts and phase times to tests', async () => {
 })
 
 test('a lost WebGL context pauses the run, and the run resumes once it is restored', async () => {
-  const { page, errors, close } = await open(origin + '?run=1')
+  const { page, errors, close } = await open(origin + '?run=1&rivals=0')
   try {
     await ski(page)
     await page.evaluate(() => {
@@ -183,7 +183,7 @@ test('a lost WebGL context pauses the run, and the run resumes once it is restor
 })
 
 test('a context that never returns leaves the page usable through the main menu', async () => {
-  const { page, close } = await open(origin + '?run=1')
+  const { page, close } = await open(origin + '?run=1&rivals=0')
   try {
     await ski(page)
     await page.evaluate(() =>

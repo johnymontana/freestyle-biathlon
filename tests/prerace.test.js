@@ -1,7 +1,16 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { makeCourse } from '../src/geo.js'
-import { courseCard, formWord, lineupCard, riderCard, riderCards, YOU } from '../src/prerace/cards.js'
+import {
+  bestNote,
+  companyChoice,
+  courseCard,
+  formWord,
+  lineupCard,
+  riderCard,
+  riderCards,
+  YOU,
+} from '../src/prerace/cards.js'
 import { cast } from '../src/rivals/personas.js'
 import { startHeat, rivals } from '../src/rivals/field.js'
 import { grid } from './grid.js'
@@ -46,6 +55,21 @@ test('the seams: a portrait image (#169), a lock (#194) and a stance line (#72)'
 
 test('names and stances are escaped', () => {
   assert.match(riderCard(juno, { stance: '<b>"x"</b>' }), /&#60;b&#62;&#34;x&#34;&#60;\/b&#62;/)
+})
+
+test('a Race against rivals or alone is one choice of two, the current one pressed (ADR 0063)', () => {
+  const pressed = (html) => html.match(/aria-pressed="true">[^<]*/g).map((s) => s.split('>')[1])
+  const field = companyChoice(5, false)
+  assert.equal(field.match(/<button/g).length, 2)
+  assert.deepEqual(pressed(field), ['Race 5 rivals'])
+  assert.deepEqual(pressed(companyChoice(5, true)), ['Ride alone'])
+  assert.deepEqual(pressed(companyChoice(1, false)), ['Race 1 rival'])
+})
+
+test('the line-up card says where a best alone is until there is one against rivals', () => {
+  assert.match(bestNote({ alone: 9350, rivals: 0 }), /9,350, is safe\..*<b>Ride alone<\/b>/)
+  assert.equal(bestNote({ alone: 9350, rivals: 4100 }), '')
+  assert.equal(bestNote({ alone: 0, rivals: 0 }), '')
 })
 
 test('the course card shows length, par, forks, shortcuts and the event', () => {

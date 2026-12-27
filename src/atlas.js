@@ -12,7 +12,7 @@ import { furniture, key as keyStyle, legacy, scene as sceneStyle, skiMini } from
 import { skiMiniView } from './carto/minimap.js'
 import { clearFit, fit, makeView } from './carto/view.js'
 import { compass } from './compass.js'
-import { bestOf, courseFromSearch } from './course-identity.js'
+import { courseFromSearch } from './course-identity.js'
 import {
   DISTRICTS,
   districtById,
@@ -48,6 +48,7 @@ import {
   zoneLine,
 } from './atlas-ecology.js'
 import { zoneNote } from './carto/zones.js'
+import { courseDone } from './profile.js'
 import { dateOf, sight, sightingsOn } from './sightings.js'
 import { sightingAt } from './carto/layers/sightings.js'
 import { guideRange, guideRangeHtml } from './guide-range.js'
@@ -80,13 +81,6 @@ const NARROW = furniture.narrow
 const seaName = (park, x, z) => SEA_NAMES[watershed(park, x, z)]
 // Room the narrow course map keeps for its menu, tools and readout: top, right, bottom, left.
 const PHONE_FRAME = [44, 50, 30, 0]
-const safeBest = (l) => {
-  try {
-    return bestOf(l)
-  } catch {
-    return 0
-  }
-}
 export { arrow, runNumber } from './carto/draw.js'
 export { flightGuide } from './flight-sites.js'
 // main.js loads this module lazily, with the park pack and the relief painter it needs.
@@ -422,7 +416,7 @@ export class Atlas {
   open({ course = this.selected, distance = null, lateral = 0, onClose, air = null } = {}) {
     this.air = air
     // Courses with a best on record get a tick on their pins (#287).
-    this.done = new Set(this.courses.filter((l) => safeBest(l) > 0).map((l) => l.id))
+    this.done = new Set(this.courses.filter((l) => courseDone(l)).map((l) => l.id))
     this.keyFocus = null
     this.mode = air ? 'flight' : distance === null ? 'course' : 'run'
     this.ruler = null

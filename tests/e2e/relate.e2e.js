@@ -11,14 +11,16 @@ import { promisify } from 'node:util'
 import { brotliCompress, constants } from 'node:zlib'
 import { after, before, test } from 'node:test'
 import { chromium } from 'playwright'
+import { QUICK_MS } from '../../src/relate/quick.js'
 
 const dist = fileURLToPath(new URL('../../dist/', import.meta.url))
 // Software WebGL so the test runs on CI machines with no GPU.
 const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 const STORAGE = 'glacier.controls.v1'
 const WAIT = 180_000
+// A plain Quick Run on Rising Wolf (ADR 0063), against the rivals of the field size in visitor().
 const RIVALS = 3
-const HEAT = `?run=13&rivals=${RIVALS}&e2e`
+const HEAT = '?run=13&e2e'
 // Whether this machine is quick enough for minds must not decide a test (src/relate/quick.js). QUICK takes
 // it for a quick one once the practice is over, and goes by the rider select. An address that asks for
 // Relate has minds on any device, practice or not.
@@ -63,8 +65,8 @@ after(() => browser?.close())
 // relate(path) says what happens to a file under assets/relate/: null for nothing, 'silent' for no
 // answer at all, 'drop' for a cut connection, 'missing' for a 404, 'cut' for a connection that ends
 // halfway through the file, and 'short' for an answer that ends well with half of it. The server waits if
-// it says so later. slow(rate) sets what all answers together may send, in bytes a second.
-async function site({ relate = () => null } = {}) {
+// it says so later. lines() says it of the baked lines of Rising Wolf. slow(rate) sets what all answers together may send, in bytes a second.
+async function site({ relate = () => null, lines = () => null } = {}) {
   const asked = []
   let rate = Infinity
   let free = 0
@@ -83,7 +85,9 @@ async function site({ relate = () => null } = {}) {
     let path = decodeURIComponent(new URL(req.url, 'http://site').pathname).slice(1)
     if (path === '') path = 'index.html'
     if (path.startsWith('assets/relate/')) asked.push(path)
-    const fault = path.startsWith('assets/relate/') ? await relate(path) : null
+    const fault = path.startsWith('assets/relate/')
+      ? await relate(path)
+      : /^assets\/rising-wolf-[\w-]+\.js$/.test(path) && (await lines())
     if (fault === 'silent') return
     if (fault === 'drop') return req.socket.destroy()
     const file = fault === 'missing' ? null : await load(path)
@@ -116,14 +120,15 @@ async function site({ relate = () => null } = {}) {
   }
 }
 
-async function visitor({ saveData = false } = {}) {
+async function visitor({ saveData = false, alone = false } = {}) {
   const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
   await context.addInitScript(
-    ([key, saving]) => {
-      localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false }))
+    ([key, saving, alone]) => {
+      localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false, field: '4' }))
+      if (alone) localStorage.setItem('glacier.alone.v1', '1')
       if (saving) Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
     },
-    [STORAGE, saveData],
+    [STORAGE, saveData, alone],
   )
   return context
 }
@@ -232,8 +237,34 @@ async function toTitle(page) {
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Main menu' }).click()
 }
+// Skis on to the results, which a race shows as a table of its riders.
+async function toResults(page, results = '#standings') {
+  let s
+  for (let i = 0; i < 200 && s?.phase !== 'done'; i++)
+    s = await page.evaluate(() => window.__rush.advance(2, { pilot: true }))
+  assert.equal(s.phase, 'done')
+  await page.locator(results).waitFor({ state: 'visible' })
+  return s
+}
+// The workers that run, by address: the race worker, and after a visit's first results the career's.
+const workers = (page) => page.workers().map((worker) => worker.url())
+const raceWorkers = (page) => workers(page).filter((url) => /race-worker/.test(url))
+// How many race workers the page has made (raceLine).
+const made = (page) => page.evaluate(() => window.__race.workers)
+const makes = (page, n) =>
+  page.waitForFunction((n) => window.__race.workers === n, n, { polling: 50, timeout: 30_000 })
+// Waits until the last worker is gone, which takes a moment to show.
+async function noWorkers(page, why) {
+  for (const end = Date.now() + 10_000; page.workers().length && Date.now() < end;) await pause(50)
+  assert.deepEqual(workers(page), [], why)
+}
+const hide = (page, hidden) =>
+  page.evaluate((hidden) => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
+    document.dispatchEvent(new Event('visibilitychange'))
+  }, hidden)
 
-test('on a quick device a heat gives every rival a mind, with nothing about Relate in the address', async () => {
+test('on a quick device a plain race gives every rival a mind, with nothing about either in the address', async () => {
   const from = await site()
   const context = await visitor()
   await context.addInitScript(raceLine, false)
@@ -292,22 +323,32 @@ test('on a quick device a heat gives every rival a mind, with nothing about Rela
 })
 
 // Opening the minds takes a slow device seconds of its start (ADR 0062), so it gets none in the whole visit.
-test('on a slow device nothing of Relate runs once it has shown itself slow', async () => {
+// A quick one may have been busy with something else, so there is a second trial at the first results.
+test('a slow device practises once more at the results, and nothing else of Relate runs', async () => {
   const from = await site()
   const context = await visitor()
   await context.addInitScript(raceLine, false)
   try {
     const { page, errors } = await visit(context, from.origin + HEAT + '&prerace&device=slow')
     assert.equal(await known(page), false)
+    await makes(page, 1)
     for (let heat = 0; heat < 2; heat++) {
-      if (heat) await toTitle(page)
       await toCard(page)
       await fromCard(page)
       assert.equal((await races(page)).minds, 0)
-      assert.deepEqual(page.workers(), [])
+      assert.deepEqual(raceWorkers(page), [])
+      assert.equal(await made(page), heat + 1)
+      await toResults(page)
+      await makes(page, 2)
+      assert.equal(await known(page), false)
+      await pause(1000)
+      assert.deepEqual(raceWorkers(page), [])
+      await page.getByRole('button', { name: 'Main menu' }).click()
     }
+    await pause(1000)
+    assert.equal(await made(page), 2)
     const { created, minds } = await page.evaluate(() => window.__race)
-    assert.ok(created <= 1, `${created} graphs`)
+    assert.ok(created <= 2, `${created} graphs`)
     assert.equal(minds.asked, 0)
     assert.deepEqual(errors, [])
   } finally {
@@ -331,16 +372,13 @@ test('a player who goes on before the device has shown itself quick has minds in
     await page.evaluate(() => window.__race.release())
     await fromCard(page)
     assert.equal((await races(page)).minds, 0)
-    let s
-    for (let i = 0; i < 200 && s?.phase !== 'done'; i++) {
-      assert.deepEqual(page.workers(), [])
-      s = await page.evaluate(() => window.__rush.advance(2, { pilot: true }))
-    }
-    assert.equal(s.phase, 'done')
-    await page.locator('#standings').waitFor({ state: 'visible' })
+    assert.equal(await made(page), 1)
+    assert.deepEqual(workers(page), [])
+    await toResults(page)
     assert.equal(await page.locator('#heatStory').textContent(), '')
     // It practises behind the results.
     assert.equal(await known(page), true)
+    assert.equal(await made(page), 2)
     await page.getByRole('button', { name: 'Main menu' }).click()
     await toCard(page)
     await minded(page)
@@ -358,23 +396,173 @@ test('a page that is hidden in the middle of the practice begins it again', asyn
   const context = await visitor()
   // No answer comes, so the practice lasts for as long as the test wants.
   await context.addInitScript(raceLine, true)
-  const hide = (page, hidden) =>
-    page.evaluate((hidden) => {
-      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
-      document.dispatchEvent(new Event('visibilitychange'))
-    }, hidden)
   try {
     const { page, errors } = await visit(context, from.origin + HEAT + '&prerace')
     await page.waitForFunction(() => window.__race.pending() > 0, null, { polling: 50 })
     await hide(page, true)
     // Longer than the practice may take.
     await pause(4000)
-    assert.deepEqual(page.workers(), [])
+    assert.deepEqual(workers(page), [])
     assert.equal(await page.evaluate(() => window.__rush.quick()), null)
     const back = page.waitForEvent('worker')
     await hide(page, false)
     await back
     assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
+test('a page that comes back in the middle of a race waits with the practice for the title', async () => {
+  const from = await site()
+  const context = await visitor()
+  await context.addInitScript(raceLine, true)
+  try {
+    const { page, errors } = await visit(context, from.origin + QUICK)
+    await makes(page, 1)
+    await toCard(page)
+    await fromCard(page)
+    await races(page)
+    // The race pauses for a hidden page.
+    await hide(page, true)
+    await hide(page, false)
+    await pause(1000)
+    assert.equal(await made(page), 1)
+    assert.deepEqual(workers(page), [])
+    await page.getByRole('button', { name: 'Main menu' }).click()
+    await makes(page, 2)
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
+// Ride alone on the rider select (ADR 0063) needs no engine.
+test('a player who rides alone gets no race worker, and has the practice with the rivals', async () => {
+  let arrive
+  const gate = new Promise((resolve) => (arrive = () => resolve(null)))
+  const from = await site({ relate: () => gate })
+  const context = await visitor({ alone: true })
+  await context.addInitScript(raceLine, true)
+  const choose = (page, alone) => page.locator(`.company [data-alone="${alone}"]`).click()
+  try {
+    const { page, errors } = await visit(context, from.origin + QUICK)
+    await page.locator('#start').click()
+    // A player who thinks better of the rivals before their files are in.
+    await choose(page, false)
+    await choose(page, true)
+    arrive()
+    await fetched(page)
+    await pause(1000)
+    assert.equal(await made(page), 0)
+    // Nor does the title start one.
+    await page.reload()
+    await fetched(page)
+    await pause(1000)
+    await page.locator('#start').click()
+    await page.locator('.company').waitFor()
+    await pause(500)
+    assert.equal(await made(page), 0)
+    // The rivals start the practice, and riding alone ends it in the middle.
+    await choose(page, false)
+    await makes(page, 1)
+    await choose(page, true)
+    await page.waitForFunction(() => window.__race.ended, null, { polling: 50 })
+    await pause(1000)
+    assert.equal(await made(page), 1)
+    await page.evaluate(() => window.__race.release())
+    // The rivals begin it anew. Riding alone frees the worker after the practice too, as often as the player
+    // changes their mind.
+    for (const worker of [2, 3]) {
+      await choose(page, false)
+      assert.equal(await known(page), true)
+      assert.equal(await made(page), worker)
+      await choose(page, true)
+      await noWorkers(page, 'riding alone frees it')
+    }
+    await page.locator('#panel > .primary').click()
+    await page.waitForFunction(() => window.__rush.state()?.phase === 'count')
+    const s = await races(page)
+    assert.deepEqual([s.rivals, s.minds, s.waited], [0, 0, 0])
+    const { created, freed, minds } = await page.evaluate(() => window.__race)
+    assert.deepEqual([created, freed, minds.asked], [6, 6, 0])
+    // After the run alone, a race with rivals has its minds.
+    await toTitle(page)
+    await page.locator('#start').click()
+    await choose(page, false)
+    assert.equal(await known(page), true)
+    assert.equal(await made(page), 4)
+    await page.locator('#panel > .primary').click()
+    await page.locator('#panel .lineupCard').waitFor()
+    await minded(page)
+    await fromCard(page)
+    assert.equal((await races(page)).minds, RIVALS)
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
+test('the results of a Time Challenge start no race worker', async () => {
+  const from = await site()
+  const context = await visitor()
+  await context.addInitScript(raceLine, false)
+  try {
+    const { page, errors } = await visit(context, from.origin + '?run=13&format=time&e2e&device=quick')
+    await fetched(page)
+    await start(page)
+    // It has no table: one line says the time against par.
+    await toResults(page, '#panel .outcome')
+    await pause(1000)
+    assert.equal(await made(page), 0)
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
+test('a slow or missing file with the lines of the course is no trial of the device', async () => {
+  let arrive
+  const gate = new Promise((resolve) => (arrive = () => resolve(null)))
+  for (const [name, lines] of [
+    ['slow', () => gate],
+    ['missing', () => 'missing'],
+  ]) {
+    const from = await site({ lines })
+    const context = await visitor()
+    await context.addInitScript(raceLine, false)
+    try {
+      const { page, errors } = await visit(context, from.origin + QUICK)
+      await fetched(page)
+      await pause(1000)
+      assert.deepEqual([await made(page), await page.evaluate(() => window.__rush.quick())], [0, null], name)
+      arrive()
+      if (name === 'slow') assert.equal(await known(page), true)
+      assert.deepEqual(errors, [])
+    } finally {
+      await context.close()
+      await from.close()
+    }
+  }
+})
+
+// No other test here has the real limit. A slower engine would go over it on every device, and nobody would
+// have minds. One run of GitHub's machines can take twice as long as the next for the same start, so a
+// practice over the limit is only printed, and three times the limit fails.
+test('the practice does not take far longer than a device has for it', async (t) => {
+  const from = await site()
+  const context = await visitor()
+  await context.addInitScript(raceLine, false)
+  try {
+    const { page } = await visit(context, from.origin + QUICK)
+    assert.equal(await known(page), true)
+    const ms = await page.evaluate(() => performance.now() - window.__race.since)
+    t.diagnostic(`the practice took ${ms.toFixed(0)} ms, and a device has ${QUICK_MS}`)
+    assert.ok(ms < 3 * QUICK_MS, `the practice took ${ms.toFixed(0)} ms`)
   } finally {
     await context.close()
     await from.close()
@@ -405,12 +593,11 @@ test('the race worker practises on the title when rivals are to come, and the to
     return { page, errors }
   }
   try {
-    for (const query of ['?run=13&rivals=3&e2e&prerace', '?run=13&format=pursuit&e2e&prerace']) {
+    for (const query of ['?run=13&e2e&prerace', '?run=13&format=pursuit&e2e&prerace']) {
       const { page, errors } = await title(query)
       await worker(page)
       await fly(page)
-      for (const end = Date.now() + 10_000; page.workers().length && Date.now() < end;) await pause(50)
-      assert.deepEqual(page.workers(), [], 'the tour frees it')
+      await noWorkers(page, 'the tour frees it')
       assert.deepEqual(errors, [])
       await page.close()
     }
@@ -419,21 +606,23 @@ test('the race worker practises on the title when rivals are to come, and the to
       let arrive
       const gate = new Promise((resolve) => (arrive = () => resolve(null)))
       const late = await site({ relate: () => gate })
-      const { page, errors } = await visit(context, late.origin + '?run=13&rivals=3&e2e&prerace')
+      const { page, errors } = await visit(context, late.origin + '?run=13&e2e&prerace')
       await fly(page)
       await page.locator('#flight').waitFor({ state: 'visible' })
       arrive()
       await fetched(page)
       await pause(1000)
-      assert.deepEqual(page.workers(), [])
+      assert.deepEqual(workers(page), [])
       assert.deepEqual(errors, [])
       await page.close()
       await late.close()
     }
-    // The Circuit's page starts it, and an event under way does on the title.
-    const { page, errors } = await title('?run=13&e2e&prerace')
+    // The Circuit's page starts it for a player who rides alone, and an event under way does on the title.
+    const alone = await visitor({ alone: true })
+    const { page, errors } = await visit(alone, from.origin + '?run=13&e2e&prerace')
+    await fetched(page)
     await pause(1000)
-    assert.deepEqual(page.workers(), [])
+    assert.deepEqual(workers(page), [])
     await page.locator('#circuit').click()
     await worker(page)
     await page.locator('#panel [data-course]').first().click()
@@ -441,10 +630,10 @@ test('the race worker practises on the title when rivals are to come, and the to
     await fetched(page)
     await worker(page)
     assert.deepEqual(errors, [])
-    await page.close()
+    await alone.close()
     for (const [query, button] of [
       ['?run=13&format=time&e2e&prerace', '#start'],
-      ['?run=13&rivals=3&relate=0', '#start'],
+      ['?run=13&relate=0', '#start'],
       ['?run=13&relate=0', '#circuit'],
     ]) {
       // A browser that has no event under way.
@@ -453,7 +642,7 @@ test('the race worker practises on the title when rivals are to come, and the to
       await pause(3000)
       await page.locator(button).click()
       await pause(500)
-      assert.deepEqual(page.workers(), [], query)
+      assert.deepEqual(workers(page), [], query)
       await other.close()
     }
   } finally {
@@ -526,12 +715,8 @@ test('a heat that starts before its files are in goes without Relate, and the ne
     assert.deepEqual(pack(requests), [], 'a heat without the engine asks for no course pack')
     // The download goes on beside the race.
     await fetched(page)
-    let s
-    for (let i = 0; i < 200 && s?.phase !== 'done'; i++)
-      s = await page.evaluate(() => window.__rush.advance(2, { pilot: true }))
-    assert.equal(s.phase, 'done')
+    const s = await toResults(page)
     assert.equal(s.minds, 0, 'minds never join a heat that has begun')
-    await page.locator('#standings').waitFor({ state: 'visible' })
     assert.equal(await page.locator('#heatStory').textContent(), '')
 
     assert.equal(await known(page), true)
@@ -574,6 +759,9 @@ const raceLine = (held) => {
     pending: () => ops.size,
     // Whether the browser had painted the line-up card, or the race, when each heat's graph was asked for.
     painted: [],
+    // How many race workers were made, when the last one was, and whether one was ended.
+    workers: 0,
+    since: 0,
     ended: false,
     held,
     release() {
@@ -604,6 +792,9 @@ const raceLine = (held) => {
     constructor(url, options) {
       super(url, options)
       this.race = String(url).includes('race-worker')
+      if (!this.race) return
+      race.workers++
+      race.since = performance.now()
     }
     set onmessage(hear) {
       super.onmessage = (event) => {
@@ -744,10 +935,15 @@ for (const [name, relate, heat = HEAT + '&device=quick'] of [
   test(`with its engine ${name} a heat races as before, and says nothing`, async () => {
     const from = await site({ relate })
     const context = await visitor()
+    await context.addInitScript(raceLine, false)
     try {
       const { page, errors, requests } = await visit(context, from.origin + heat)
+      if (heat === ASKED) await fetched(page)
       await pause(3000)
       await start(page)
+      // An address that asks for minds has no practice on the title: the race worker asks for the engine only
+      // once the course is drawn, and ends without it. A slow machine may take seconds over that.
+      if (heat === ASKED) await page.waitForFunction(() => window.__race.ended, null, { polling: 50 })
       const s = await races(page)
       assert.deepEqual([s.minds, s.rivals], [0, RIVALS])
       assert.deepEqual(errors, [])
@@ -756,9 +952,11 @@ for (const [name, relate, heat = HEAT + '&device=quick'] of [
       const times = Object.groupBy(requests, (path) => path)
       for (const [path, all] of Object.entries(times)) assert.ok(all.length <= 3, `${path}: ${all.length}`)
       const before = from.asked.length
+      const workers = await made(page)
       await advance(page, 10)
       await pause(1000)
       assert.deepEqual(from.asked.slice(before), [])
+      assert.equal(await made(page), workers)
       // The course's pack is for an engine that has started.
       const packs = from.asked.filter((path) => path.includes('.rl-'))
       assert.deepEqual(packs, [])

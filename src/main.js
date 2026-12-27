@@ -136,7 +136,15 @@ import { livePlaces } from './hud/field.js'
 import { RaceCamera } from './race-camera.js'
 import { finale } from './finish/finale.js'
 import { PlaceTrace } from './finish/awards.js'
-import { lineupHold, personaOf, riderSelect, savedRider, saveRider } from './prerace/prerace.js'
+import {
+  lineupHold,
+  personaOf,
+  riderSelect,
+  savedAlone,
+  savedRider,
+  saveAlone,
+  saveRider,
+} from './prerace/prerace.js'
 import { e2eOptions, installE2E, pilotPersona } from './e2e.js'
 import { Circuit, difficultyOf, eventHeat, fieldSize } from './circuit.js'
 import {
@@ -252,8 +260,11 @@ let finish = null,
 // kit), and the line-up card that holds the countdown.
 let rider = personaOf(savedRider()),
   hold = null
-// The run being skied: solo, or a Quick Run heat when ?rivals=N asks for AI riders. race is
-// run.race.
+// The rivals of a Quick Run Race (ADR 0063): the count the address asks for, or null, and whether the
+// player rides alone, by the address first and else by their last choice.
+const askedRivals = rivalCount(location.search)
+let alone = askedRivals === null ? savedAlone() : askedRivals === 0
+// The run being skied: solo, or a heat against rivals. race is run.race.
 let run = null
 // The practice range (#325): its setup { grade, stage, pulse, weather } while practising, else
 // null. Its module and the range cards load lazily.
@@ -708,6 +719,15 @@ $('how').onclick = () => {
         : 'W / S change lift, A / D turn, arrows pitch and bank. Use M to choose a run, Shift for cruise, T (pad X) for autopilot and C to change views. Settle inside a start ring to ski. Practise first in Flight school, in the tour menu.',
     ],
     [
+      'users',
+      'Race rivals or ride alone',
+      'Quick Run puts rivals beside you, and the first across the line wins. ' +
+        (touch
+          ? 'Tap ‹ or › beside Boost to shove, and Jump to get up after a fall.'
+          : 'Press , or . to shove, and Space to get up after a fall.') +
+        ' For the course to yourself, choose Ride alone when you pick your rider.',
+    ],
+    [
       'mountain-snow',
       'Carve through gates',
       touch
@@ -918,7 +938,7 @@ $('tour').onclick = tourMenu
 $('circuit').onclick = circuitMenu
 const courseNames = Object.fromEntries(lines.map((l) => [l.id, l.name]))
 function circuitMenu() {
-  warmRelate()
+  warmRelate(() => true)
   const event = circuit.event
   panel(
     'Glacier National Park',
@@ -1016,12 +1036,15 @@ function titleAction() {
 function board() {
   return loadScene('resume')
 }
-// How many rivals a Quick Run brings: none in a Race unless the address asks for them (#193).
-const quickRivals = () =>
+// The event format (#193) of a Quick Run, from ?format= or the settings, and how many rivals it brings.
+const quickFormat = () => formatFromSearch(location.search) ?? options.format
+const quickRivals = (given) =>
   rivalsFor({
-    format: formatFromSearch(location.search) ?? options.format,
-    rivals: rivalCount(location.search),
+    format: quickFormat(),
+    rivals: askedRivals,
+    alone,
     size: fieldSize(options.field, mobile()),
+    ...given,
   })
 function quickRun() {
   circuitHeat = null
@@ -1031,11 +1054,26 @@ function quickRun() {
 // straight to the start unless it asks for ?prerace.
 function chooseRider() {
   if (e2e && !e2e.prerace) return quickRun()
-  if (quickRivals()) warmRelate()
+  if (quickRivals()) warmRelate(quickRivals)
   riderSelect({
     panel,
     el: $('panel'),
     chosen: rider?.id ?? null,
+    company:
+      quickFormat() === 'race'
+        ? {
+            rivals: quickRivals({ alone: false }),
+            alone,
+            onChoose(value) {
+              alone = value
+              saveAlone(alone)
+              // The race worker is for rivals only. It is ended even after its practice, since it holds
+              // some 120 MB, and a player who takes the rivals back has another practice.
+              if (quickRivals()) warmRelate(quickRivals)
+              else quick?.leave()
+            },
+          }
+        : null,
     onRide(id) {
       rider = personaOf(id)
       saveRider(rider?.id)
@@ -1066,10 +1104,7 @@ async function loadScene(mode, course, drill = null) {
   loading = true
   relateFetch?.pause()
   if (mode === 'ski') quick?.go()
-  else {
-    quick?.leave()
-    mindsOpened = false
-  }
+  else quick?.leave()
   practice = mode === 'ski' ? drill : null
   closeCard()
   resetInput()
@@ -1415,9 +1450,11 @@ const relateFetch =
       })
     : null
 const atRest = (fn) => (window.requestIdleCallback ?? setTimeout)(fn, { timeout: 5000 })
+// Whether rivals are to come: in the next Quick Run, or in a Circuit event under way.
+const toRace = () => quickRivals() || circuit.event
 // A player may choose a rider faster than the practice takes, so it begins on the title. Where the address
 // asks for minds it decides nothing and waits for the riders.
-const restOnTitle = () => !quick.ready && (quickRivals() || circuit.event) && atRest(warmRelate)
+const restOnTitle = () => !quick.ready && toRace() && atRest(() => warmRelate())
 if (relateFetch)
   Promise.all([ready, worldModule]).then(() =>
     atRest(async () => loading || ((await relateFetch.load()) && restOnTitle())),
@@ -1443,10 +1480,13 @@ const quick =
         limit: e2e?.quickMs,
       })
     : null
-// Has the race worker practise while the player looks at the title, the riders, the Circuit or the results.
-async function warmRelate() {
-  if (!quick || quick.known || !(await relateFetch.load())) return
-  if (atlas && !loading && !air && !document.hidden && (!run || race.phase === 'done')) quick.rest()
+// Has the race worker practise while the player looks at the title, the riders, the Circuit or the results,
+// if rivals are still `wanted` once its files are in. They come first, with the lines of the course: one that
+// is slow or missing says nothing about the device.
+async function warmRelate(wanted = toRace) {
+  if (!quick || quick.known || !(await relateFetch.load()) || !atlas) return
+  if (!(await loadLines(atlas.selected).catch(() => null)) || !wanted()) return
+  if (!loading && !air && !document.hidden && (!run || race.phase === 'done')) quick.rest()
 }
 // A page nobody looks at may be held for any length of time, which says nothing about the device.
 if (quick)
@@ -1454,8 +1494,6 @@ if (quick)
     if (document.hidden) quick.go()
     else restOnTitle()
   })
-// Whether this worker has opened a field: it has then done all that a start asks of it.
-let mindsOpened = false
 // The Relate of the heat that starts or runs (src/relate/start.js), or null in a run without rivals.
 let relateIn = null
 const relateWorlds = __RELATE__
@@ -1470,7 +1508,7 @@ const relateWorlds = __RELATE__
 const openFieldMinds =
   __RELATE__ && relateOn
     ? async (heat, lines, brains, { engine: opening, asked, signal }, scene) => {
-        const opened = mindsOpened
+        const opened = quick.used
         const engine = await opening
         if (!engine) return
         const field = await Promise.all([import('./relate/minds.js'), import('./relate/scheduler.js')])
@@ -1495,7 +1533,7 @@ const openFieldMinds =
           })
         if (signal.aborted || run?.heat !== heat) return field?.close()
         riderMinds = run.minds = field
-        mindsOpened ||= !!field
+        if (field) quick.opened()
         if (__RELATE__ && field && (debugMinds || debugGraphs)) {
           try {
             const { raceDebug } = await import('./relate/debug.js')
@@ -1621,6 +1659,12 @@ function fieldDone(r) {
       console.warn('Career capture failed', error)
     }
 }
+// The player's bests alone and against rivals on the course of a Race, for its line-up card.
+function raceBests() {
+  if (eventFormat !== 'race') return null
+  const best = (rules) => personalBest(recordKey({ course: race.course, rules, assisted: !!race.assisted }))
+  return { alone: best(soloRules(eventRules)), rivals: best(eventRules) }
+}
 // The course and line-up card before a Quick Run heat with rivals (#185): the countdown waits for
 // Start. A Circuit heat has shown its own line-up, and the tour and a Time Challenge have none.
 function holdLineup() {
@@ -1632,6 +1676,7 @@ function holdLineup() {
     par: run.par,
     event: formatOf(eventFormat).name,
     time,
+    bests: raceBests(),
     onStart() {
       hold = null
       hideMenu()
@@ -1723,20 +1768,11 @@ async function startSki(course, signal) {
   signal.throwIfAborted()
   // The heli-ski tour runs alone until the career milestone. A circuit heat races its line-up.
   const lineup = !tour.active && circuitHeat?.course === course.id ? circuitHeat : null
-  // The event format (#193): a circuit heat's own, else Quick Run's from ?format= or the settings.
-  // A Race keeps Quick Run as it was, alone unless ?rivals=N; the other formats bring a field.
-  const format =
-    tour.active || drill ? 'race' : (lineup?.format ?? formatFromSearch(location.search) ?? options.format)
+  // The event format (#193): a circuit heat's own, else Quick Run's.
+  const format = tour.active || drill ? 'race' : (lineup?.format ?? quickFormat())
   const solo = format === 'time' && !drill
-  const field = drill
-    ? null
-    : rivalsFor({
-        format,
-        lineup,
-        tour: tour.active,
-        rivals: rivalCount(location.search),
-        size: fieldSize(options.field, mobile()),
-      })
+  // Every format but a Time Challenge brings a field, a Race unless the player rides alone.
+  const field = drill ? null : quickRivals({ format, lineup, tour: tour.active })
   eventFormat = format
   // The graded range by default (ADR 0050): a heat with rivals races rules 3, a run alone 1b, and
   // ?rules=1 keeps a heat on 1b. ?range=1 keeps the old range: 2 in a heat, 1 alone.
@@ -1857,7 +1893,7 @@ async function startSki(course, signal) {
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   // Without minds nothing reads a graph, so nothing of Relate starts.
   relateIn =
-    __RELATE__ && run.heat && thinking ? heatStart({ load: quick.load, signal, early: mindsOpened }) : null
+    __RELATE__ && run.heat && thinking ? heatStart({ load: quick.load, signal, early: quick.used }) : null
   relate = null
   // Stories read places from the order riders reach each mark, so only formats ranked by finish
   // order with riders on the road together tell them: a Race and a Pursuit.
@@ -2357,6 +2393,7 @@ function results() {
   resultsPanel(prev)
   if (__RELATE__ && run?.heat) {
     career?.afterHeat()
+    quick?.again()
     warmRelate()
   }
 }

@@ -37,12 +37,13 @@ after(async () => {
   server?.kill()
 })
 
-// The course map open on `run`, with the player's `options` stored.
+// The course map open on `run`, with the player's `options` and `bests` by record stored.
 async function openMap({
   url = origin,
   run = 13,
   query = '',
   options = {},
+  bests = null,
   context: more = {},
   block = false,
 } = {}) {
@@ -56,6 +57,10 @@ async function openMap({
     adaptive: false,
     ...options,
   })
+  if (bests)
+    await context.addInitScript((all) => {
+      for (const id in all) localStorage.setItem('rush.best.' + id, String(all[id]))
+    }, bests)
   if (block) await context.route(/^https?:/, (route) => route.abort())
   const page = await context.newPage()
   const errors = []
@@ -235,6 +240,31 @@ test('the course map and the park view draw the ground, water and the race line'
     assert.deepEqual(errors, [])
   } finally {
     await close()
+  }
+})
+
+// The key lists what the map in view draws, so it names the tick only when a pin has one.
+test('a course ticks on the park map after a race against rivals or a run alone', async () => {
+  for (const [record, ticks] of [
+    [null, 0],
+    ['.rules3', 1],
+    ['.rules1b', 1],
+  ]) {
+    const { page, errors, close } = await openMap({
+      run: 1,
+      bests: record && { ['logan-pass' + record]: 9350 },
+    })
+    try {
+      await page.locator('#explore').selectOption('district:divide')
+      await settled(page)
+      await page.locator('#keyToggle').click()
+      const done = page.locator('#mapKeyBody').getByText('Course completed', { exact: true })
+      assert.equal(await done.count(), ticks, record ?? 'no best')
+      if (ticks) await shot(page, 'map-tick' + record)
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
   }
 })
 

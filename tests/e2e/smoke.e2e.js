@@ -7,11 +7,13 @@ import { spawn } from 'node:child_process'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
+import { fileURLToPath } from 'node:url'
 import { chromium } from 'playwright'
 
 const port = 4179
 const origin = `http://127.0.0.1:${port}/`
 const offline = new URL('../../Glacier-Rush.html', import.meta.url).href
+const vite = fileURLToPath(new URL('../../node_modules/vite/bin/vite.js', import.meta.url))
 // Software WebGL so the test runs on CI machines with no GPU.
 const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist']
 // The older settings key, which src/controls.js migrates to glacier.controls.v2.
@@ -28,8 +30,8 @@ let server, browser
 
 before(async () => {
   server = spawn(
-    'pnpm',
-    ['exec', 'vite', 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
+    process.execPath,
+    [vite, 'preview', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
     {
       stdio: 'ignore',
     },
@@ -89,7 +91,7 @@ async function open(url, { blockNetwork = false, phone = false, tour } = {}) {
   return { page, errors, requests, close: () => context.close() }
 }
 
-// Starts a Quick Run, waits out the countdown, then holds tuck until the skier is moving
+// Starts a Quick Run alone, waits out the countdown, then holds tuck until the skier is moving
 // and the game has drawn ten more frames. Waits are on game state, not wall time: the
 // race clock advances at most 0.12 s per drawn frame, and software WebGL on a CI runner
 // can draw as slowly as one frame a second.
@@ -133,8 +135,8 @@ async function ski(page) {
 }
 
 // The one test of the real frame loop, which the field tests below step past: they cover Rising
-// Wolf and the offline file.
-for (const [name, query] of [['Logan Pass', '?run=1']]) {
+// Wolf and the offline file, and tests/e2e/quick-run.e2e.js covers a race with rivals.
+for (const [name, query] of [['Logan Pass', '?run=1&rivals=0']]) {
   test(`${name} starts a Quick Run and skis without page errors`, async () => {
     const { page, errors, close } = await open(origin + query)
     try {
@@ -153,7 +155,7 @@ for (const [name, query] of [['Logan Pass', '?run=1']]) {
 // Playtest log (#196): with ?playtest the run is logged on the device and exported as a file.
 // No request may carry the log: every request's address and body are checked for its session id.
 test('the playtest log is exported as a file and never leaves the page', async () => {
-  const { page, errors, requests, close } = await open(origin + '?run=1&playtest=E2E')
+  const { page, errors, requests, close } = await open(origin + '?run=1&rivals=0&playtest=E2E')
   try {
     const run = await ski(page)
     assert.ok(run.speed > 0, `skier should be moving, speed ${run.speed}`)
@@ -466,7 +468,7 @@ for (const [course, query] of [
 // race. The page that asks for Relate shows that the check can see those files.
 const RELATE_FILES = [/\/pack-[\w-]+\.js$/, /\/rising-wolf\.rl-[\w-]+\.gz$/, /\.wasm$/]
 for (const [name, query, wanted] of [
-  ['a run alone with ?relate=0', '?run=1&relate=0&e2e', []],
+  ['a run alone with ?relate=0', '?run=1&rivals=0&relate=0&e2e', []],
   ['a heat on Logan Pass with ?relate=0', '?run=1&rivals=3&relate=0&e2e', []],
   ['a heat on Rising Wolf with ?relate=0', '?run=13&rivals=3&relate=0&e2e', []],
   ['a Pursuit with ?relate=0', '?run=1&format=pursuit&relate=0&e2e', []],
@@ -577,6 +579,9 @@ for (const [label, extra, minds] of [
       const s = await pilotToFinish(page)
       // Touch holds the same tuck for the same race time as the keyboard did.
       same('Logan Pass', 'the phone' + label, s, await standings(page, s), minds)
+      const table = page.locator('#standings')
+      const hidden = await table.evaluate((el) => el.scrollWidth - el.clientWidth)
+      assert.equal(hidden, 0, 'the whole width of the results table is on the screen')
       await snap(page, 'logan-pass-phone' + label.replaceAll(' ', '-'))
       assert.deepEqual(errors, [])
     } catch (error) {
@@ -591,8 +596,8 @@ for (const [label, extra, minds] of [
 // arrow and the sight's clicks; Logan Pass under ?range=1, the old range, keeps the old panel, with
 // no arrow or clicks.
 for (const [query, graded] of [
-  ['?run=6', true],
-  ['?range=1&run=1', false],
+  ['?run=6&rivals=0', true],
+  ['?range=1&run=1&rivals=0', false],
 ]) {
   test(`the range panel on ${query} ${graded ? 'shows' : 'has no'} wind arrow and clicks`, async () => {
     const { page, errors, close } = await open(origin + query + '&e2e')

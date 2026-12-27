@@ -87,11 +87,11 @@ test('the shards number from one, and the coverage job merges the report of each
   assert.equal(merge.match(/coverage-\{(.*)\}/)[1], jobs['coverage-tests'].strategy.matrix.shard.join())
 })
 
-test('the required check verify always runs, and passes only when the checks, every unit shard and relate did', () => {
+test('the required check verify always runs, and passes only when the checks, every unit shard, relate and quick-run did', () => {
   const { needs, if: condition, steps, strategy } = jobs.verify
   // A job that is skipped because one it needs failed would count as passed.
   assert.equal(condition, 'always()')
-  assert.deepEqual(needs, ['checks', 'unit', 'relate'])
+  assert.deepEqual(needs, ['checks', 'unit', 'relate', 'quick-run'])
   assert.equal(strategy, undefined)
   // Nothing in the jobs it reads may turn a failure into a success, and the shards wait for nothing.
   for (const name of needs) {
@@ -101,22 +101,52 @@ test('the required check verify always runs, and passes only when the checks, ev
   assert.equal(steps.length, 1)
   const [{ run, if: stops }] = steps
   // The condition reads the same in JavaScript. Without a status function in it a first step still runs.
-  assert.equal(stops, needs.map((name) => `needs.${name}.result != 'success'`).join(' || '))
+  assert.equal(
+    stops,
+    needs
+      .map((name) => `needs${/-/.test(name) ? `['${name}']` : '.' + name}.result != 'success'`)
+      .join(' || '),
+  )
   const stopped = new Function('needs', 'return ' + stops)
   const results = ['success', 'failure', 'cancelled', 'skipped', '']
-  for (const checks of results)
-    for (const unit of results)
-      for (const relate of results)
-        assert.equal(
-          stopped({ checks: { result: checks }, unit: { result: unit }, relate: { result: relate } }),
-          [checks, unit, relate].some((result) => result !== 'success'),
-          `${checks}, ${unit}, ${relate}`,
-        )
+  // Every result of each job with every result of the others.
+  const rows = needs.reduce((rows) => rows.flatMap((row) => results.map((result) => [...row, result])), [[]])
+  for (const row of rows)
+    assert.equal(
+      stopped(Object.fromEntries(needs.map((name, i) => [name, { result: row[i] }]))),
+      row.some((result) => result !== 'success'),
+      row.join(),
+    )
   const { status, stdout } = spawnSync('bash', ['-e', '-c', run.replace(/\$\{\{.*?\}\}/g, 'failure')], {
     encoding: 'utf8',
   })
   assert.equal(status, 1)
-  assert.match(stdout, /^::error::checks: failure, unit shards: failure, relate: failure\./)
+  assert.match(
+    stdout,
+    /^::error::checks: failure, unit shards: failure, relate: failure, quick-run: failure\./,
+  )
+})
+
+test('the two halves of the relate job run each of its browser tests once', () => {
+  const { run, env } = jobs.relate.steps.at(-1)
+  assert.equal(
+    run,
+    'node --test --test-concurrency=1 --test-${{ matrix.half }}-pattern="$LINE" ${{ matrix.files }}',
+  )
+  const line = new RegExp(env.LINE)
+  const names = (file) =>
+    [...readFileSync(root + file, 'utf8').matchAll(/^ *test\((['`])(.*)\1, async/gm)].map(
+      ([, , name]) => name,
+    )
+  const { include } = jobs.relate.strategy.matrix
+  const halves = include.map(({ half, files }) =>
+    files.split(' ').map((file) => names(file).filter((name) => line.test(name) === (half === 'name'))),
+  )
+  // Node hangs on a file of which it runs no test.
+  assert.ok(halves.flat().every((tests) => tests.length))
+  const all = ['relate', 'finish'].flatMap((name) => names(`tests/e2e/${name}.e2e.js`))
+  assert.ok(all.length > 20)
+  assert.deepEqual(halves.flat(2).sort(), all.sort())
 })
 
 test('each shard is expected to finish in half its limit on a typical runner', () => {
