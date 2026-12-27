@@ -1,9 +1,10 @@
 // What Relate may cost a start (ADR 0062): the files it fetches from the title, held back while a scene
-// loads, and the wait until the riders' minds have been asked for. No browser and no engine;
-// tests/e2e/relate.e2e.js times both in the built game.
+// loads, the practice that shows whether the device is quick enough for minds, and the wait until they have
+// been asked for. No browser and no engine; tests/e2e/relate.e2e.js times them in the built game.
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { relateFiles, saveOffline } from '../src/relate/files.js'
+import { QUICK_MS, quickness } from '../src/relate/quick.js'
 import { SEND_MS, heatStart } from '../src/relate/start.js'
 
 const turn = () => new Promise((resolve) => setImmediate(resolve))
@@ -135,21 +136,264 @@ test('an installed game asks its service worker to save Relate, and a waiting on
   await saveOffline(undefined)
 })
 
+// A visit whose practice the test ends, on a clock it moves.
+function visit(t, given = {}) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  const workers = []
+  const practices = []
+  const quick = quickness({
+    open: async () => {
+      const lost = []
+      const end = () => {
+        worker.ended = true
+        for (const tell of lost) tell()
+      }
+      // A worker that is ended says so too, as the one that dies by itself does.
+      const worker = { ended: false, end, die: end, onFailure: (listener) => lost.push(listener) }
+      workers.push(worker)
+      return worker
+    },
+    practise: (engine, signal) =>
+      new Promise((resolve, reject) => practices.push({ engine, signal, resolve, reject })),
+    now: Date.now,
+    ...given,
+  })
+  return {
+    quick,
+    workers,
+    practices,
+    running: () => workers.filter((worker) => !worker.ended).length,
+    async after(ms) {
+      await turn()
+      t.mock.timers.tick(ms)
+      await turn()
+    },
+    // The practice that runs comes to its end.
+    async pass() {
+      await turn()
+      practices.at(-1).resolve(true)
+      await turn()
+    },
+  }
+}
+
+test('a device that ends its practice in time has minds, and keeps its one worker', async (t) => {
+  const v = visit(t)
+  assert.deepEqual([v.quick.ready, v.quick.known], [false, false])
+  assert.equal(v.workers.length, 0, 'nothing starts by itself')
+  v.quick.rest()
+  v.quick.rest()
+  await v.after(QUICK_MS)
+  assert.equal(v.practices.length, 1, 'one practice at a time')
+  assert.equal(v.quick.ready, false)
+  t.mock.timers.reset()
+
+  const w = visit(t)
+  w.quick.rest()
+  await w.after(QUICK_MS - 1)
+  w.practices[0].resolve(true)
+  await w.after(0)
+  assert.deepEqual([w.quick.ready, w.quick.known], [true, true])
+  w.quick.go()
+  await w.after(60_000)
+  assert.equal(w.running(), 1)
+  assert.equal(await w.quick.load(), w.workers[0])
+  w.quick.rest()
+  await w.after(0)
+  assert.equal(w.practices.length, 1, 'and needs no other practice')
+})
+
+test('a slow device has its worker ended at the limit, and none again before the results', async (t) => {
+  const v = visit(t)
+  v.quick.rest()
+  await v.after(QUICK_MS - 1)
+  assert.equal(v.running(), 1)
+  await v.after(1)
+  assert.deepEqual([v.quick.ready, v.quick.known, v.running()], [false, true, 0])
+  assert.equal(v.practices[0].signal.aborted, true)
+  // An end that comes in after it changes nothing.
+  v.practices[0].resolve(true)
+  await v.after(0)
+  assert.equal(v.quick.ready, false)
+  v.quick.go()
+  v.quick.rest()
+  await v.after(0)
+  assert.equal(v.workers.length, 1)
+  t.mock.timers.reset()
+
+  // The timer of a page that is held for seconds can come after the practice.
+  let at = 0
+  const held = visit(t, { now: () => at })
+  held.quick.rest()
+  await held.after(0)
+  at = QUICK_MS + 1
+  held.practices[0].resolve(true)
+  await held.after(0)
+  assert.deepEqual([held.quick.ready, held.quick.known, held.running()], [false, true, 0])
+})
+
+test('a player who goes on before the practice is over ends the worker, and it is tried again', async (t) => {
+  const v = visit(t)
+  v.quick.rest()
+  await v.after(10)
+  v.quick.go()
+  await v.after(0)
+  assert.deepEqual([v.quick.ready, v.quick.known, v.running()], [false, false, 0])
+  assert.equal(v.practices[0].signal.aborted, true)
+  // The limit of the first practice is not that of the second.
+  await v.after(QUICK_MS - 20)
+  v.quick.rest()
+  await v.after(20)
+  assert.equal(v.running(), 1)
+  v.practices[1].resolve(true)
+  await v.after(0)
+  assert.equal(v.quick.ready, true)
+  assert.equal(await v.quick.load(), v.workers[1])
+  t.mock.timers.reset()
+
+  // So does one who goes on while the worker is still being started.
+  let started
+  const early = visit(t, { open: () => new Promise((resolve) => (started = resolve)) })
+  early.quick.rest()
+  early.quick.go()
+  const worker = { end: t.mock.fn() }
+  started(worker)
+  await early.after(0)
+  assert.equal(worker.end.mock.callCount(), 1)
+})
+
+test('a device that was over the limit has one more trial at the results', async (t) => {
+  // It was busy with something else, and is quick after the first heat.
+  const v = visit(t)
+  v.quick.rest()
+  await v.after(QUICK_MS)
+  v.quick.go()
+  v.quick.again()
+  assert.equal(v.quick.known, false)
+  v.quick.rest()
+  await v.after(QUICK_MS - 1)
+  await v.pass()
+  assert.deepEqual([v.quick.ready, v.quick.known, v.running()], [true, true, 1])
+  t.mock.timers.reset()
+
+  // A player who goes on in the middle of the second ends it, and it is taken up again.
+  const w = visit(t)
+  w.quick.rest()
+  await w.after(QUICK_MS)
+  w.quick.again()
+  w.quick.rest()
+  await w.after(10)
+  w.quick.go()
+  await w.after(QUICK_MS)
+  assert.deepEqual([w.quick.ready, w.quick.known, w.running()], [false, false, 0])
+  w.quick.again()
+  w.quick.rest()
+  await w.after(0)
+  assert.equal(w.running(), 1)
+  // A second one over the limit ends the matter for the visit, the tour included.
+  await w.after(QUICK_MS)
+  for (const go of [w.quick.go, w.quick.leave, w.quick.go]) {
+    go()
+    w.quick.again()
+    w.quick.rest()
+    await w.after(0)
+    assert.deepEqual([w.quick.ready, w.quick.known, w.running()], [false, true, 0])
+  }
+  assert.equal(w.workers.length, 3)
+})
+
+test('the tour frees the worker, and the riders start it anew', async (t) => {
+  const v = visit(t)
+  v.quick.rest()
+  await v.pass()
+  v.quick.opened()
+  assert.equal(v.quick.used, true)
+  // The limit of a practice that was passed long ago means nothing.
+  await v.after(QUICK_MS)
+  v.quick.go()
+  assert.equal(v.quick.used, true, 'which a heat does not')
+  v.quick.leave()
+  await v.after(0)
+  assert.deepEqual([v.quick.ready, v.quick.known, v.running()], [false, false, 0])
+  assert.equal(v.quick.used, false, 'the next worker has opened no field')
+  v.quick.rest()
+  await v.after(0)
+  assert.deepEqual([v.workers.length, v.practices.length, v.running()], [2, 2, 1])
+  await v.pass()
+  assert.equal(v.quick.ready, true, 'and the end of the first counts for nothing')
+})
+
+test('a worker that is lost after its practice is replaced once', async (t) => {
+  const v = visit(t)
+  for (const worker of [0, 1]) {
+    v.quick.rest()
+    await v.pass()
+    v.quick.opened()
+    assert.equal(await v.quick.load(), v.workers[worker])
+    v.workers[worker].die()
+    assert.deepEqual([v.quick.ready, v.quick.known, v.quick.used], [false, worker === 1, false])
+    v.quick.again()
+  }
+  v.quick.rest()
+  await v.after(0)
+  assert.equal(v.workers.length, 2)
+  t.mock.timers.reset()
+
+  // An address that asks for Relate practises no second time for it: the next heat starts the worker.
+  const w = visit(t, { always: true })
+  for (const worker of [0, 1, 1]) {
+    assert.equal(await w.quick.load(), w.workers[worker])
+    if (!w.workers[worker].ended) w.workers[worker].die()
+    assert.equal(w.quick.ready, true)
+  }
+  assert.equal(w.workers.length, 2)
+})
+
+test('an engine that will not start, and a practice that fails, end the matter', async (t) => {
+  const warned = quiet(t)
+  for (const [open, end] of [
+    [async () => null, null],
+    [null, (practice) => practice.resolve(false)],
+    [null, (practice) => practice.reject(new Error('no memory'))],
+  ]) {
+    const v = visit(t, open ? { open } : {})
+    v.quick.rest()
+    await v.after(0)
+    end?.(v.practices[0])
+    await v.after(0)
+    assert.deepEqual([v.quick.ready, v.quick.known, v.running()], [false, true, 0])
+    // Nor do the results try it again.
+    v.quick.again()
+    assert.equal(v.quick.known, true)
+    t.mock.timers.reset()
+  }
+  assert.equal(warned.callCount(), 1)
+})
+
+test('an address that asks for Relate has minds however slow the device is', async (t) => {
+  const v = visit(t, { always: true })
+  assert.equal(v.quick.ready, true)
+  v.quick.rest()
+  await v.after(QUICK_MS * 10)
+  assert.equal(v.running(), 1)
+  v.quick.go()
+  await v.after(0)
+  assert.equal(v.practices[0].signal.aborted, true, 'the practice makes way for the heat')
+  assert.deepEqual([v.quick.ready, v.running()], [true, 1])
+  assert.equal(await v.quick.load(), v.workers[0])
+})
+
 // A start on a clock the test moves.
-function staged(t, { done = true, early = true, load = async () => 'engine' } = {}) {
+function staged(t, { early = true, load = async () => 'engine' } = {}) {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
   const scene = new AbortController()
-  let arrive
-  const files = { done, load: t.mock.fn(() => new Promise((resolve) => (arrive = resolve))) }
   const engine = t.mock.fn(load)
-  const start = heatStart({ load: engine, files, signal: scene.signal, early, now: Date.now })
+  const start = heatStart({ load: engine, signal: scene.signal, early, now: Date.now })
   let over = false
   return {
     start,
     scene,
-    files,
     engine,
-    arrive: (all) => arrive(all),
     send: (minds) => void start.send(minds).then(() => (over = true)),
     // Whether the course can load once `ms` more have passed.
     async after(ms) {
@@ -170,7 +414,6 @@ test('the course loads as soon as the engine has been asked for the minds', asyn
   s.start.asked()
   assert.equal(await s.after(0), true)
   assert.equal(s.start.waited, SEND_MS / 2)
-  assert.equal(s.files.load.mock.callCount(), 0)
   // However long the course and the player take, the minds may still open.
   await s.after(60_000)
   assert.equal(s.start.signal.aborted, false)
@@ -201,41 +444,17 @@ test("a visit's first heat asks nothing of the engine before the course is drawn
   assert.equal(s.start.signal.aborted, false)
 })
 
-test('files that are not in yet leave the line to the course, and may come in after it', async (t) => {
-  const s = staged(t, { done: false })
-  s.send(never)
-  assert.equal(await s.after(0), true, 'the course does not wait for them')
-  await s.after(10_000)
-  assert.equal(s.files.load.mock.callCount(), 0)
-  s.start.drawn()
-  await s.after(100)
-  assert.equal(s.files.load.mock.callCount(), 1)
-  assert.equal(s.engine.mock.callCount(), 0)
-  s.arrive(true)
-  assert.equal(await s.start.engine, 'engine')
-  assert.equal(s.start.waited, 0)
-})
-
-test('files that come in after the first rider has left start no engine', async (t) => {
-  const s = staged(t, { done: false })
-  s.start.drawn()
-  await s.after(0)
+test('a first heat whose first rider leaves before the course is drawn starts no engine', async (t) => {
+  const s = staged(t, { early: false })
   s.start.end()
   assert.equal(await s.start.engine, null)
-  s.arrive(true)
+  s.start.drawn()
   await s.after(0)
   assert.equal(s.engine.mock.callCount(), 0)
 })
 
-test('files that cannot be had, and an engine that will not start, cost the start nothing', async (t) => {
+test('an engine that will not start costs the start nothing', async (t) => {
   const warned = quiet(t)
-  const missing = staged(t, { done: false })
-  missing.start.drawn()
-  await missing.after(0)
-  missing.arrive(false)
-  assert.equal(await missing.start.engine, null)
-  assert.equal(missing.engine.mock.callCount(), 0)
-  t.mock.timers.reset()
   for (const load of [async () => null, () => Promise.reject(new Error('no memory'))]) {
     const broken = staged(t, { load })
     // openFieldMinds in src/main.js gives up without an engine.
@@ -248,8 +467,8 @@ test('files that cannot be had, and an engine that will not start, cost the star
 })
 
 test('leaving while the course loads ends it', async (t) => {
-  for (const done of [true, false]) {
-    const s = staged(t, { done, load: () => never })
+  for (const early of [true, false]) {
+    const s = staged(t, { early, load: () => never })
     s.send(never)
     s.scene.abort()
     assert.equal(await s.after(0), true)
@@ -257,10 +476,9 @@ test('leaving while the course loads ends it', async (t) => {
     assert.equal(await s.start.engine, null)
     s.start.drawn()
     await s.after(0)
-    assert.equal(s.files.load.mock.callCount(), 0)
+    assert.equal(s.engine.mock.callCount(), 0)
     t.mock.timers.reset()
   }
-  const files = { done: false, load: () => assert.fail('no download') }
-  const late = heatStart({ load: () => assert.fail('no engine'), files, signal: AbortSignal.abort() })
+  const late = heatStart({ load: () => assert.fail('no engine'), signal: AbortSignal.abort() })
   assert.equal(await late.engine, null)
 })

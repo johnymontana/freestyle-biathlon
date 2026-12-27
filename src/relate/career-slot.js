@@ -29,7 +29,8 @@ function watch({ storage, data }) {
       // Blocked or full. A career cleared later then goes unnoticed.
     }
   }
-  // Earlier versions kept these as flags in the profile. They are taken over once and stay there unread.
+  // Earlier versions kept these as flags in the profile. They are taken over once, and stay there unread
+  // until a deletion.
   if (storage && read() === null) write(KINDS.filter((kind) => data.onboarding['history-' + kind]))
   const held = () => read() ?? []
   return {
@@ -202,6 +203,13 @@ export function careerSlot(
       // A heat that was still being written has left its mark meanwhile, and went with the rest.
       history.write(result.error ? [...new Set([...kinds, ...history.held()])] : [])
       left = !!result.left
+      // An earlier version, if the player goes back to one, still reads its flags and would blame the browser.
+      const flags = profile.data.onboarding
+      const old = KINDS.map((kind) => 'history-' + kind).filter((name) => flags[name])
+      if (!result.error && old.length) {
+        for (const name of old) delete flags[name]
+        profile.save()
+      }
       return result
     },
   }
