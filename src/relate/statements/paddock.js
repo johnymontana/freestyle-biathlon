@@ -98,17 +98,16 @@ export const tipChain = statement(
   2,
 )
 
-// Who has a claim on any of these spots: a row for each rider they told of it, or one with a null `told`.
-// The paddock has no writes once the first rider leaves the start, so they all knew it before then. A doubt
-// (conf under 0.2) is not knowledge, and `source` says when a claim is a bluff. UNWIND over the spots takes
-// four times as long.
+// Who knows of which ice and wells, for the results alone (#456): what the player sees before the race must
+// not know that a claim is a bluff, which `source` says here. A doubt (conf under 0.2) is not knowledge. The
+// paddock has no writes once the first rider leaves the start, so they all knew it before then. A row holds
+// the spots that a rider has from one source: a row for each claim takes three times as long.
 export const whoKnows = statement(
   'paddock.whoKnows',
-  `MATCH (r:Rider)-[:CLAIMS]->(c:Claim)-[:ABOUT]->(s:Spot)
-   WHERE s.key IN $spots AND c.conf >= 0.2
-   OPTIONAL MATCH (c)-[:SHARED_WITH]->(l:Rider)
-   RETURN s.key AS spot, c.kind AS kind, r.id AS id, c.source AS source, l.id AS told
-   ORDER BY spot, kind, id, told`,
+  `MATCH (r:Rider)-[:CLAIMS]->(c:Claim)
+   WHERE c.kind IN ['ice', 'well'] AND c.conf >= 0.2
+   RETURN r.id AS id, c.kind AS kind, c.source AS source, collect(c.spot) AS spots
+   ORDER BY id, kind, source`,
   'read',
   2,
 )
@@ -157,17 +156,6 @@ export const playerTips = statement(
    WHERE c.kind IN ['ice', 'well']
    RETURN c.kind AS kind, s.key AS spot, s.station AS station, s.lane AS lane, c.rider AS teller
    ORDER BY station, lane, kind, teller`,
-  'read',
-  2,
-)
-
-// The bluffs that were told to the player, for the results alone (#456). It is a read of its own because
-// what the player sees before the race must not know of them.
-export const playerBluffs = statement(
-  'paddock.playerBluffs',
-  `MATCH (:Rider {player: true})<-[:SHARED_WITH]-(c:Claim)
-   WHERE c.source = 'bluff'
-   RETURN c.spot AS spot, c.kind AS kind, c.rider AS teller ORDER BY spot, kind, teller`,
   'read',
   2,
 )
@@ -229,6 +217,5 @@ export const reads = {
   feudTriangles,
   playerBlind,
   playerTips,
-  playerBluffs,
   offers,
 }

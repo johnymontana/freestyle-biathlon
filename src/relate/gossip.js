@@ -136,6 +136,7 @@ export function startGate(engine, minds, heat) {
   let done = !engine || !minds.length
   let told = done
   let pending = null
+  let known = null
   const toPlayer = ({ to }) => listeners.get(to) === null
   const counting = () => !done && heat.riders.every((r) => r.race.phase === 'count')
 
@@ -210,7 +211,13 @@ export function startGate(engine, minds, heat) {
       return told
     },
     tips: () => playerTips(engine, paddock),
-    knowledge: (ridden) => knowledge(engine, paddock, ridden),
+    // Whether the exchange is over and nobody has left yet: the paddock is as it will stay, and the engine
+    // has nothing else to do.
+    get settled() {
+      return done && heat.riders.every((r) => r.race.phase === 'count')
+    },
+    // Read once, for a caller who asks when the exchange is over.
+    knowledge: () => (known ??= knowledge(engine, paddock)),
     get paddock() {
       return paddock
     },

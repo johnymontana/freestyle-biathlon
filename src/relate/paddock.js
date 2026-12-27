@@ -205,19 +205,11 @@ export async function playerTips(engine, paddock) {
   return answer && byPatch(answer[0])
 }
 
-// What the results say of the places that the player skied over (#456), each { kind, spots } as ./ridden.js
-// gives it: the tips, who knew of the places and which tips were bluffs. One message to the worker: the page
-// is busy with the finish, and each answer waits for a gap between two frames.
-export async function knowledge(engine, paddock, ridden) {
-  const spots = [...new Set(ridden.flatMap((p) => p.spots.map((s) => s.spot)))]
-  const answer = await whole(engine, paddock, [
-    [catalog.playerTips],
-    [catalog.whoKnows, { spots }],
-    [catalog.playerBluffs],
-  ])
-  if (!answer) return null
-  const [tips, claims, bluffs] = answer
-  return { tips: byPatch(tips), claims, bluffs }
+// What the results say of who knew (#456): the tips to the player, and the claims of all riders with their
+// sources.
+export async function knowledge(engine, paddock) {
+  const answer = await whole(engine, paddock, [[catalog.playerTips], [catalog.whoKnows]])
+  return answer && { tips: byPatch(answer[0]), claims: answer[1] }
 }
 
 export const closePaddock = (engine, paddock) => closeOnce(engine, paddock)

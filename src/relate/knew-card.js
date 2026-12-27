@@ -8,8 +8,9 @@ const HEADING = 'Who knew?'
 // How many ms after the card a screen reader gets its text.
 const READ_OUT = 100
 
-// Asked as the player finishes: the tape has all of their race, and the paddock is open until the heat is
-// left. The results come seconds later, or on a skip as soon as the field is home. They do not wait, so
+// Asked as the player finishes, when the tape has all of their race. The rows are here since the start
+// (./gate-tips.js), or if the start cut the riders' talk off the worker reads them while the page looks at
+// the tape. The results come seconds later, or on a skip as soon as the field is home. They do not wait, so
 // lines that are not in by then stay out until the panel is drawn again: nothing moves on a screen in use.
 // field: the heat's minds (./minds.js).
 export function whoKnew({ field, heat, tape }) {
@@ -17,8 +18,7 @@ export function whoKnew({ field, heat, tape }) {
   let read = false
   async function ask() {
     const { id: player } = heat.player
-    const places = ridden(tape, heat.events, player)
-    const rows = places.length ? await field.knowledge(places) : null
+    const [rows, places] = await Promise.all([field.knowledge(), ridden(tape, heat.events, player)])
     if (rows) lines = knewLines(places, rows, { course: tape.course, riders: heat.riders, player })
   }
   // A card less is no reason to hold up the finish.

@@ -10,6 +10,7 @@ import { openMinds } from '../src/relate/minds.js'
 import { ask, claimKey } from '../src/relate/paddock.js'
 import { approach, shortcuts, whatIf } from '../src/relate/shortcut.js'
 import { failedTips, heard, listen, loadBeliefs } from '../src/relate/statements/mind.js'
+import { holders } from './count.js'
 import { course, engine, entries, lattice, lines } from './minds.js'
 
 const ice = (station, lane = 4) => {
@@ -74,9 +75,9 @@ test('a friend hears five, a neutral rider two, a rival none, and a feud gets a 
       assert.equal(Math.abs(lie.lane - tips[0].lane), 2)
       assert.equal(lie.key, ice(lie.station, lie.lane).key)
       const { paddock } = gate
-      const who = await ask(engine, paddock, 'whoKnows', { spots: [first[0].spot] })
+      const who = await holders(engine, paddock, first[0].spot)
       assert.deepEqual(
-        who.filter((r) => r.id === scout.id).map((r) => r.told),
+        who.filter(([id]) => id === scout.id).map(([, told]) => told),
         [friend.id, neutral.id].toSorted(),
       )
       for (const [mind, tip] of [
@@ -251,9 +252,9 @@ test('a repeated offer does not publish a private doubt that the listener kept b
     }))
     await engine.call(friend.handle, loadBeliefs, { beliefs })
     await finish(gate)
-    const who = await ask(engine, gate.paddock, 'whoKnows', { spots: [tip.spot] })
-    assert.ok(who.some((r) => r.told === friend.id))
-    assert.ok(!who.some((r) => r.id === friend.id))
+    const who = await holders(engine, gate.paddock, tip.spot)
+    assert.ok(who.some(([, told]) => told === friend.id))
+    assert.ok(!who.some(([id]) => id === friend.id))
     const key = claimKey(friend.id, tip.kind, tip.spot)
     assert.deepEqual(await ask(engine, gate.paddock, 'tipChain', { key }), [])
     assert.equal((await received(friend)).find((r) => r.key === tip.key).conf, 0.1)
@@ -264,9 +265,7 @@ test('one pair per frame and no more after the first rider leaves', async () => 
   await field(3, async (gate, [, friend, neutral], heat) => {
     while (!gate.done && !gate.paddock) await gate.frame()
     const told = async () =>
-      (await ask(engine, gate.paddock, 'whoKnows', { spots: [tips[0].spot] }))
-        .map((r) => r.told)
-        .filter(Boolean)
+      (await holders(engine, gate.paddock, tips[0].spot)).map(([, told]) => told).filter(Boolean)
     assert.deepEqual(await told(), [])
     await Promise.all([gate.frame(), gate.frame()])
     assert.deepEqual(await told(), [friend.id])
@@ -301,8 +300,7 @@ test('live and headless fields advance the gate and include the human as a liste
     const pair = { from: riders[0].id, to: riders[1].id }
     const offers = await ask(engine, field.paddock, 'offers', pair)
     assert.equal(offers.length, 2)
-    const told = async (spot) =>
-      (await ask(engine, field.paddock, 'whoKnows', { spots: [spot] })).map((r) => [r.id, r.told])
+    const told = (spot) => holders(engine, field.paddock, spot)
     for (const { spot } of offers) assert.deepEqual(await told(spot), [[pair.from, null]])
     field.frame()
     await field.settle()

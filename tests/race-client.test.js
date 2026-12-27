@@ -733,15 +733,13 @@ test('worker paddock delivers a tip or rolls the pair back if the countdown ends
       ])
       assert.equal(riders[0].race.phase, timing === 'normal' ? 'count' : 'ski')
       assert.deepEqual(afterStart, [])
-      const who = await ask(engine, gate.paddock, 'whoKnows', { spots: [spot] })
+      const who = await ask(engine, gate.paddock, 'whoKnows')
       assert.deepEqual(
-        who.map(({ id, told }) => [id, told]),
-        cancel
-          ? [['a', null]]
-          : [
-              ['a', 'b'],
-              ['b', null],
-            ],
+        who.map(({ id, source, spots }) => [id, source, ...spots]),
+        [
+          ['a', 'saw', spot],
+          ['b', 'told', spot],
+        ].slice(0, cancel ? 1 : 2),
       )
       const tips = await engine.call(minds[1].handle, heard)
       const history = await beliefHistory(engine, minds[1], fact.key)

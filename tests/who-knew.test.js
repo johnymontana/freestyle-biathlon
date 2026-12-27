@@ -9,11 +9,13 @@ import { randomFrom } from '../src/botany.js'
 import { setUnits } from '../src/carto/units.js'
 import { makeCourse } from '../src/geo.js'
 import { Heat, human } from '../src/heat.js'
+import { gateTips } from '../src/relate/gate-tips.js'
 import { startGate } from '../src/relate/gossip.js'
 import { whoKnew } from '../src/relate/knew-card.js'
 import { LANES } from '../src/relate/lattice.js'
 import { beliefKey, createMind, freeMind, observe } from '../src/relate/mind.js'
 import { openMinds } from '../src/relate/minds.js'
+import { knowledge } from '../src/relate/paddock.js'
 import { ridden } from '../src/relate/ridden.js'
 import { knewLines } from '../src/relate/who-knew.js'
 import { skierFields, snowFields } from '../src/replay/frames.js'
@@ -111,20 +113,14 @@ const over = (station, lane = 4, { kind = 'ice', trouble } = {}) => {
 // What riders know of a spot; those in `to` told the player.
 const know = (station, who, to = [], { lane = 4, kind = 'ice', source = 'saw' } = {}) => ({
   tips: to.length ? [{ ...spotOf(station, lane), kind, tellers: to.map((i) => ids[i]) }] : [],
-  claims: who.map((i) => ({
-    ...spotOf(station, lane),
-    kind,
-    id: ids[i],
-    source,
-  })),
-  bluffs: source === 'bluff' ? to.map((i) => ({ ...spotOf(station, lane), kind, teller: ids[i] })) : [],
+  claims: who.map((i) => ({ id: ids[i], kind, source, spots: [spotOf(station, lane).spot] })),
 })
 const say = (places, ...known) =>
-  knewLines(
-    places,
-    Object.fromEntries(['tips', 'claims', 'bluffs'].map((of) => [of, known.flatMap((k) => k[of])])),
-    { course: wolf, riders, player: 'player' },
-  ).map((l) => l.text)
+  knewLines(places, Object.fromEntries(['tips', 'claims'].map((of) => [of, known.flatMap((k) => k[of])])), {
+    course: wolf,
+    riders,
+    player: 'player',
+  }).map((l) => l.text)
 
 test('rivals who knew and said nothing are named up to two and counted from three', () => {
   const quiet = (...who) => say([over(59)], know(59, who))
@@ -270,8 +266,9 @@ const untell = query(
 )
 const disown = query('disown', 'MATCH (:Rider)-[link:CLAIMS]->(:Claim) DELETE link', 'write')
 
+// As of now: the field itself keeps what it read first.
 const card = async (r) => {
-  const it = whoKnew(r)
+  const it = whoKnew({ ...r, field: { knowledge: () => knowledge(engine, r.field.paddock) } })
   await it.ready
   return it.lines
 }
@@ -406,6 +403,53 @@ test('a bluff comes out after the race, from the source of its claim', () =>
     assert.deepEqual(await textsOf(r), [`${r.who} warned you of the ice at 1.64 km, and you rode over it.`])
   }))
 
+// ---- When the rows are read ----
+
+// As much of the start's box of tips as it needs to run, for one frame of the game.
+function start(t, field, heat) {
+  const node = () => ({ setAttribute() {}, append() {}, remove() {}, replaceChildren() {}, style: {} })
+  globalThis.document = { createElement: node }
+  globalThis.addEventListener = () => {}
+  t.after(() => (delete globalThis.document, delete globalThis.addEventListener))
+  const hud = {
+    append(style, over) {
+      over.previousSibling = style
+    },
+  }
+  return gateTips({ field, heat, hud, panel: { style: { removeProperty() {} } } })
+}
+
+test('who knew is read once, when the riders have said all and nobody has left', async (t) => {
+  await gate(0.5, async ({ heat, field }) => {
+    let reads = 0
+    const watched = {
+      get told() {
+        return field.told
+      },
+      get settled() {
+        return field.settled
+      },
+      tips: async () => null,
+      knowledge: () => (reads++, field.knowledge()),
+    }
+    const tips = start(t, watched, heat)
+    const go = (phase) => tips.frame(false, phase, 1 / 60)
+    assert.ok(field.told && field.settled)
+    heat.riders[1].race.phase = 'ski'
+    go('count')
+    assert.equal(reads, 0, 'not with a rider on the course')
+    heat.riders[1].race.phase = 'count'
+    for (let i = 0; i < 3; i++) go('count')
+    assert.equal(reads, 1)
+    const rows = await field.knowledge()
+    assert.ok(rows.claims.length)
+    assert.deepEqual(rows, await knowledge(engine, field.paddock))
+    // The results get these rows, whatever becomes of the engine in the race.
+    await field.close()
+    assert.equal(await field.knowledge(), rows)
+  })
+})
+
 // ---- The card ----
 
 // As much of a page as the card uses, and the standings that the card goes after.
@@ -440,11 +484,10 @@ const spoken = (card) => card.children.filter((c) => !('aria-hidden' in c.attrib
 // The rows of a paddock in which one rider knew of the ice at 1.70 km, when the caller lets them out.
 function asked(places = [frame(1700, 0, { ice: 1 })]) {
   const answer = Promise.withResolvers()
-  let reads = 0
-  const field = { knowledge: () => (reads++, answer.promise) }
+  const field = { knowledge: () => answer.promise }
   const heat = { player: riders[0], riders, events: [] }
   const it = whoKnew({ field, heat, tape: { course: wolf, frames: places } })
-  return { it, answer: answer.resolve, fail: answer.reject, reads: () => reads }
+  return { it, answer: answer.resolve, fail: answer.reject }
 }
 
 test('the card has its heading and lines at once, and is read out once', async (t) => {
@@ -483,10 +526,10 @@ test('lines that come after the results wait for the panel to be drawn again', a
 test('with nothing to say there is no card, no heading and no gap', async (t) => {
   const { panel, table } = page(t)
   const warned = t.mock.method(console, 'warn', () => {})
-  // Nothing was skied over, so nothing is asked.
+  // Nothing was skied over.
   const none = asked([frame(1700, 0)])
+  none.answer(know(170, [2]))
   await none.it.ready
-  assert.equal(none.reads(), 0)
   // No paddock, nobody who knew, and a read that failed.
   const cards = [none.it]
   for (const end of [

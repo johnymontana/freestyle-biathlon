@@ -49,6 +49,7 @@ export function gateTips({ field, heat, hud, panel }) {
   let card = null
   let lines = null
   let asked = false
+  let kept = false
   let seen = 0
 
   function close() {
@@ -85,6 +86,12 @@ export function gateTips({ field, heat, hud, panel }) {
         field.gather()
       }
       if (field.told && !asked) read().catch((error) => console.warn('No tips to show', error))
+      // Fetched for the results (./knew-card.js), which say so if it fails: here the engine is idle, and at
+      // the finish its answer would wait for the page.
+      if (field.settled && !kept) {
+        kept = true
+        field.knowledge().catch(() => {})
+      }
       if (!lines?.length) return
       if (waiting) {
         if (!card.firstChild) lift()

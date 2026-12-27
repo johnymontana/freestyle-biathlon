@@ -30,13 +30,19 @@ function clear(spots, course) {
   return true
 }
 
-// ridden: the places. tips, claims and bluffs: the rows. riders: the heat's, in the order of the line-up, with the
+// ridden: the places. tips and claims: the rows. riders: the heat's, in the order of the line-up, with the
 // player's id. -> up to three of { text, kind, fork, d, spots, warned, quiet }, where d is in metres and the
 // last two are ids: those who had told the player, and those who knew and had not.
-export function knewLines(ridden, { tips, claims, bluffs }, { course, riders, player }) {
+export function knewLines(ridden, { tips, claims }, { course, riders, player }) {
   const rivals = riders.filter((r) => r.id !== player)
-  const lied = (id, spot) =>
-    bluffs.some((b) => b.teller === id && b.kind === spot.kind && b.spot === spot.spot)
+  // A rider has one claim at most on a kind and a spot. Where from, or undefined.
+  const key = (id, { kind, spot }) => id + '|' + kind + '@' + spot
+  const sources = new Map(
+    claims.flatMap(({ id, kind, source, spots }) => spots.map((spot) => [key(id, { kind, spot }), source])),
+  )
+  const source = (id, spot) => sources.get(key(id, spot))
+  const lied = (id, spot) => source(id, spot) === 'bluff'
+  const holds = (id, spot) => !!source(id, spot) && !lied(id, spot)
   const told = places(tips)
   const honest = (tip) => rivals.filter((r) => tip.some((s) => s.tellers.includes(r.id) && !lied(r.id, s)))
   const at = (spots, d = start(spots)) =>
@@ -45,12 +51,7 @@ export function knewLines(ridden, { tips, claims, bluffs }, { course, riders, pl
   const met = ridden.map((place) => {
     const heard = told.filter((tip) => tip.some((t) => place.spots.some((s) => near(s, t))))
     const warned = rivals.filter((r) => heard.some((tip) => honest(tip).includes(r)))
-    const knows = (r) => (c) =>
-      c.id === r.id &&
-      c.kind === place.kind &&
-      c.source !== 'bluff' &&
-      place.spots.some((s) => s.spot === c.spot)
-    const quiet = rivals.filter((r) => !warned.includes(r) && claims.some(knows(r)))
+    const quiet = rivals.filter((r) => !warned.includes(r) && place.spots.some((s) => holds(r.id, s)))
     // The tip that most of them gave, for its distance.
     const [tip] = heard.toSorted((a, b) => honest(b).length - honest(a).length)
     return { ...place, tip, warned, quiet }
@@ -103,6 +104,9 @@ export function knewLines(ridden, { tips, claims, bluffs }, { course, riders, pl
   // A fall or a tree comes first, then the place that most rivals knew, and then a bluff or else a warning
   // that the player skied past.
   const by = (score) => (a, b) => score(b) - score(a) || start(a.spots) - start(b.spots)
+  const bluffs = tips.flatMap((tip) =>
+    tip.tellers.filter((id) => lied(id, tip)).map((teller) => ({ ...tip, teller })),
+  )
   const known = (p) => p.warned.length + p.quiet.length
   const [trouble] = met.filter((p) => p.trouble).sort(by((p) => (p.trouble === 'fall' ? 10 : 0) + known(p)))
   const [most] = met.filter((p) => p !== trouble && known(p)).sort(by(known))
