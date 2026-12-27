@@ -142,6 +142,7 @@ test('a rival that bears a grudge sends the player to the wrong place, and the l
     assert.deepEqual(more, [])
     assert.equal(claim.source, 'bluff')
     assert.notEqual(tips[0].spot, spot)
+    assert.deepEqual(gate.silent, [], 'a liar has said something')
     const [line] = tipLines(tips, { course: wolf, riders: heat.riders })
     assert.match(line.text, /^Ice on the (left|right) at 500 m: \w+$/)
     assert.ok(!('source' in tips[0]))

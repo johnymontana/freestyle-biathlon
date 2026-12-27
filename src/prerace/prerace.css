@@ -217,7 +217,7 @@
   display: grid;
   grid-template-columns: 10px 1fr auto auto;
   align-items: center;
-  gap: 8px;
+  gap: 1px 8px;
   padding: 5px 0;
   border-bottom: 1px solid #ffffff18;
 }
@@ -238,6 +238,9 @@
 }
 .lineupCard .stance {
   grid-column: 2/-1;
+  color: #d3e4f6;
+  font-size: 12px;
+  letter-spacing: normal;
   text-transform: none;
 }
 .bestNote {
