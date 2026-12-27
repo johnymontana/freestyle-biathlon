@@ -1,6 +1,3 @@
-.gateTips:empty {
-  display: none;
-}
 .gateTips small {
   color: #c0d5ec;
   font-size: 10px;
@@ -20,8 +17,11 @@
   margin-top: 3px;
 }
 
+/* Until the lines come, the box draws nothing and takes no room. It is never display: none, because some
+   screen readers miss the first text of a region that was not there before. */
+
 /* On the line-up card, between the course and the riders. */
-.panel > .gateTips {
+.panel > .gateTips:not(:empty) {
   margin-bottom: 10px;
   padding: 6px 10px 7px;
   border-left: 4px solid #57edff;
@@ -39,16 +39,18 @@
   left: 50%;
   width: max-content;
   max-width: min(92vw, 560px);
-  padding: 7px 14px 8px;
   transform: translateX(-50%);
+}
+#hud > .gateTips:not(:empty) {
+  padding: 7px 14px 8px;
   border: 1px solid #57edff;
   border-radius: 12px;
   background: #051932c9;
   color: white;
 }
 
-/* A low screen: closer lines on the card, and beside the countdown rather than above it. */
-@media (max-height: 640px) {
+/* A low screen: closer lines. */
+@media (max-height: 640px), (max-height: 760px) and (orientation: portrait) {
   .gateTips li {
     font-size: 13px;
     line-height: 1.2;
@@ -56,16 +58,26 @@
   .gateTips li + li {
     margin-top: 1px;
   }
-  .panel > .gateTips {
+  .panel > .gateTips:not(:empty) {
     margin-bottom: 4px;
     padding: 4px 10px;
   }
-  /* Between the speed and the count. */
+  #hud > .gateTips:not(:empty) {
+    padding: 4px 10px 5px;
+  }
+}
+/* Upright: right under the course's name, to end above the count. */
+@media (max-height: 760px) and (orientation: portrait) {
+  #hud > .gateTips {
+    top: calc(var(--top) + 58px);
+  }
+}
+/* On its side, beside the count rather than above it: between that and the speed. */
+@media (max-height: 640px) and (orientation: landscape) {
   #hud > .gateTips {
     top: 104px;
     left: calc(max(var(--edge), var(--safeX, 0px)) + 104px);
     max-width: min(28vw, 320px);
-    padding: 5px 10px 6px;
     transform: none;
   }
 }
