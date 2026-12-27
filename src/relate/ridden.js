@@ -23,6 +23,8 @@ const AROUND = [-ROW - 1, -ROW, -ROW + 1, -1, 1, ROW - 1, ROW, ROW + 1]
 const [BARE, SKIS, FIRST] = [1, 2, 3]
 // How many metres before a fall or a tree strike the tape's last look at the snow may be.
 const CLOSE = 5
+// How many frames of the tape are read at a time.
+const FRAMES = 200
 
 const metres = ({ skier }) => skier[skierIndex.d]
 // Whether the skier of a frame is on the snow and up.
@@ -72,14 +74,16 @@ function blames(event, kinds) {
   return event.cause === 'balance' && !event.actor ? (kinds[0] ?? null) : null
 }
 
-// tape: the heat's ReplayTape. events: the heat's. -> the patches of ice and the tree wells that the skis were
-// on, in the order they were met: { kind, fork, spots, patch, trouble }. fork is a shortcut's index or null,
+// tape: the heat's ReplayTape. events: the heat's. A generator that yields nothing, after each part of a
+// millisecond or less, so that a caller can spread the work. It returns the patches of ice and the tree wells
+// that the skis were on, in the order they were met: { kind, fork, spots, patch, trouble }. fork is a shortcut's index or null,
 // spots are the lattice's spots that the skis passed, { spot, station, lane }, and patch is the set of the keys
 // of all spots that lie on it, which a rival may have named. trouble, where the player hit a tree or lost their
 // balance there: { tree, fell, station }.
-export function ridden({ course, frames }, events, player) {
+export function* ridden({ course, frames }, events, player) {
   const steps = []
-  for (const frame of frames) {
+  for (const [i, frame] of frames.entries()) {
+    if (i % FRAMES === 0) yield
     // A tape has thousands of frames and the page is busy with the finish, so most end here.
     const values = frame.snow?.values
     if (!values || !(values[snowIndex.ice] > UNDERFOOT.ice || values[snowIndex.well] > UNDERFOOT.well))
@@ -113,6 +117,7 @@ export function ridden({ course, frames }, events, player) {
 
   for (const step of steps) {
     if (!placeAt(step)) {
+      yield
       const { kind, line, cell } = step
       const cells = patchAt(course, kind, line, groundOf(step), cell, FIRST + found.length)
       found.push({ kind, line, cells, spots: [], trouble: null })
@@ -124,6 +129,7 @@ export function ridden({ course, frames }, events, player) {
   }
   for (const event of events) {
     if (event.rider !== player || !['tree', 'fall'].includes(event.kind)) continue
+    yield
     const last = frames.findLast((f) => metres(f) <= event.d && onSnow(f))
     if (!last || event.d - metres(last) > CLOSE) continue
     const kind = blames(event, kindsOf(last))

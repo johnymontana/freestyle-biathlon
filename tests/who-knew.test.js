@@ -54,7 +54,15 @@ const frame = (d, x, { line = null, ice = 0, well = 0, ...rest } = {}) => ({
   ...rest,
 })
 const event = (kind, d, more) => ({ rider: 'player', kind, d, ...more })
-const met = (frames, { course = bare, events = [] } = {}) => ridden({ course, frames }, events, 'player')
+// All parts of the reading in one go.
+function whole(parts) {
+  for (;;) {
+    const { done, value } = parts.next()
+    if (done) return value
+  }
+}
+const met = (frames, { course = bare, events = [] } = {}) =>
+  whole(ridden({ course, frames }, events, 'player'))
 const passed = (places) => places.map(({ kind, spots }) => [kind, spots.map((s) => s.spot)])
 
 test('a place is ridden over from as much ice or well as the readout names, on the snow alone', () => {
@@ -722,18 +730,19 @@ const box = (panel) => panel.find((e) => e.tag === 'div')
 const spoken = (card) => card.children.filter((c) => !('aria-hidden' in c.attributes))
 
 // The rows of a paddock in which one rider knew of the ice at 1.70 km, when the caller lets them out.
-function asked(places = [frame(1700, 0, { ice: 1 })]) {
+function asked(places = [frame(1700, 0, { ice: 1 })], events = []) {
   const answer = Promise.withResolvers()
   const field = { knowledge: () => answer.promise }
-  const heat = { player: riders[0], riders, events: [] }
+  const heat = { player: riders[0], riders, events }
   const it = whoKnew({ field, heat, tape: { course: wolf, frames: places } })
-  return { it, answer: answer.resolve, fail: answer.reject }
+  return { it, field, answer: answer.resolve, fail: answer.reject }
 }
 
 test('the card has its heading and lines at once, and is read out once', async (t) => {
   const { panel, table, redraw } = page(t)
   const { it, answer } = asked()
   answer(know(170, [2]))
+  t.mock.timers.tick(16)
   await it.ready
   it.show(table)
   const [heading, list] = box(panel).children
@@ -794,12 +803,78 @@ test('lines that come for a panel that has gone wait for the next', async (t) =>
   assert.equal(box(panel).attributes.role, 'status')
 })
 
+test('the tape is read in slices, and what is left at once when the results come or not at all', async (t) => {
+  const { panel, table, redraw } = page(t)
+  const warned = t.mock.method(console, 'warn', () => {})
+  // Down all of Rising Wolf from side to side, with a fall. Three riders know every spot of it.
+  const tape = Array.from({ length: 5000 }, (_, i) => {
+    const [d, x] = [100 + i / 3, 8 * Math.sin(i / 90)]
+    const { ice, well } = wolf.snow.sample(d, x)
+    return frame(d, x, { ice, well })
+  })
+  const on = tape.findLast((f) => f.snow.values[snowFields.indexOf('ice')] > 0.6)
+  const fall = event('fall', on.skier[skierFields.indexOf('d')] + 0.1, { cause: 'balance' })
+  const spots = Array.from({ length: 180 }, (_, station) => LANES.map((_, lane) => keyOf(station, lane)))
+  const rows = {
+    ...all([know(170, [])]),
+    claims: [0, 1, 2].map((i) => ({ id: ids[i], kind: 'ice', source: 'saw', spots: spots.flat() })),
+  }
+  const words = { course: wolf, riders, player: 'player' }
+  const lines = knewLines(met(tape, { course: wolf, events: [fall] }), rows, words)
+  assert.match(lines[0].text, /^You fell on ice .+ Three rivals knew and kept quiet\.$/)
+  assert.equal(lines.length, 2)
+
+  // Every look at the clock takes a millisecond, so a slice is three parts.
+  let now = 0
+  t.mock.method(performance, 'now', () => ++now)
+  // A frame of the finish camera, and what waited for it.
+  async function frames(n) {
+    for (let i = 0; i < n; i++) {
+      t.mock.timers.tick(16)
+      await new Promise(setImmediate)
+    }
+  }
+  function finish() {
+    const a = asked(tape, [fall])
+    a.answer(rows)
+    a.it.ready.then(() => (a.ready = true))
+    return a
+  }
+  // Watched to the end.
+  const watched = finish()
+  let slices = 0
+  for (; !watched.ready; slices++) await frames(1)
+  assert.ok(slices > 9, `${slices} slices`)
+  assert.deepEqual(watched.it.lines, lines)
+  // Skipped at once, soon and late: the lines are there without another frame.
+  for (const seen of [0, 1, 5, slices - 1]) {
+    const skipped = finish()
+    await frames(seen)
+    assert.ok(!skipped.ready)
+    redraw()
+    skipped.it.show(table)
+    await new Promise(setImmediate)
+    assert.deepEqual(skipped.it.lines, lines, `after ${seen} slices`)
+    assert.equal(box(panel).children[1].children.length, 2)
+  }
+  // Left for the menu in the middle: nothing more is read, and nothing said.
+  const left = finish()
+  await frames(4)
+  left.field.closed = true
+  await frames(1)
+  const then = now
+  assert.ok(left.ready)
+  await frames(slices)
+  assert.deepEqual([now, left.it.lines, warned.mock.callCount()], [then, [], 0])
+})
+
 test('with nothing to say there is no card, no heading and no gap', async (t) => {
   const { panel, table } = page(t)
   const warned = t.mock.method(console, 'warn', () => {})
   // Nothing was skied over.
   const none = asked([frame(1700, 0)])
   none.answer(know(170, [2]))
+  t.mock.timers.tick(16)
   await none.it.ready
   // No paddock, nobody who knew, and a read that failed.
   const cards = [none.it]
@@ -810,6 +885,7 @@ test('with nothing to say there is no card, no heading and no gap', async (t) =>
   ]) {
     const a = asked()
     end(a)
+    t.mock.timers.tick(16)
     await a.it.ready
     cards.push(a.it)
   }
