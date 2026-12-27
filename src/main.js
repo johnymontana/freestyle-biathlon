@@ -938,7 +938,7 @@ $('tour').onclick = tourMenu
 $('circuit').onclick = circuitMenu
 const courseNames = Object.fromEntries(lines.map((l) => [l.id, l.name]))
 function circuitMenu() {
-  warmRelate()
+  warmRelate(() => true)
   const event = circuit.event
   panel(
     'Glacier National Park',
@@ -1054,7 +1054,7 @@ function quickRun() {
 // straight to the start unless it asks for ?prerace.
 function chooseRider() {
   if (e2e && !e2e.prerace) return quickRun()
-  if (quickRivals()) warmRelate()
+  if (quickRivals()) warmRelate(quickRivals)
   riderSelect({
     panel,
     el: $('panel'),
@@ -1068,7 +1068,7 @@ function chooseRider() {
               alone = value
               saveAlone(alone)
               // The race worker practises for rivals only.
-              if (quickRivals()) warmRelate()
+              if (quickRivals()) warmRelate(quickRivals)
               else quick?.go()
             },
           }
@@ -1103,10 +1103,7 @@ async function loadScene(mode, course, drill = null) {
   loading = true
   relateFetch?.pause()
   if (mode === 'ski') quick?.go()
-  else {
-    quick?.leave()
-    mindsOpened = false
-  }
+  else quick?.leave()
   practice = mode === 'ski' ? drill : null
   closeCard()
   resetInput()
@@ -1452,9 +1449,11 @@ const relateFetch =
       })
     : null
 const atRest = (fn) => (window.requestIdleCallback ?? setTimeout)(fn, { timeout: 5000 })
+// Whether rivals are to come: in the next Quick Run, or in a Circuit event under way.
+const toRace = () => quickRivals() || circuit.event
 // A player may choose a rider faster than the practice takes, so it begins on the title. Where the address
 // asks for minds it decides nothing and waits for the riders.
-const restOnTitle = () => !quick.ready && (quickRivals() || circuit.event) && atRest(warmRelate)
+const restOnTitle = () => !quick.ready && toRace() && atRest(() => warmRelate())
 if (relateFetch)
   Promise.all([ready, worldModule]).then(() =>
     atRest(async () => loading || ((await relateFetch.load()) && restOnTitle())),
@@ -1480,10 +1479,13 @@ const quick =
         limit: e2e?.quickMs,
       })
     : null
-// Has the race worker practise while the player looks at the title, the riders, the Circuit or the results.
-async function warmRelate() {
-  if (!quick || quick.known || !(await relateFetch.load())) return
-  if (atlas && !loading && !air && !document.hidden && (!run || race.phase === 'done')) quick.rest()
+// Has the race worker practise while the player looks at the title, the riders, the Circuit or the results,
+// if rivals are still `wanted` once its files are in. They come first, with the lines of the course: one that
+// is slow or missing says nothing about the device.
+async function warmRelate(wanted = toRace) {
+  if (!quick || quick.known || !(await relateFetch.load()) || !atlas) return
+  if (!(await loadLines(atlas.selected).catch(() => null)) || !wanted()) return
+  if (!loading && !air && !document.hidden && (!run || race.phase === 'done')) quick.rest()
 }
 // A page nobody looks at may be held for any length of time, which says nothing about the device.
 if (quick)
@@ -1491,8 +1493,6 @@ if (quick)
     if (document.hidden) quick.go()
     else restOnTitle()
   })
-// Whether this worker has opened a field: it has then done all that a start asks of it.
-let mindsOpened = false
 // The Relate of the heat that starts or runs (src/relate/start.js), or null in a run without rivals.
 let relateIn = null
 const relateWorlds = __RELATE__
@@ -1507,7 +1507,7 @@ const relateWorlds = __RELATE__
 const openFieldMinds =
   __RELATE__ && relateOn
     ? async (heat, lines, brains, { engine: opening, asked, signal }, scene) => {
-        const opened = mindsOpened
+        const opened = quick.used
         const engine = await opening
         if (!engine) return
         const field = await Promise.all([import('./relate/minds.js'), import('./relate/scheduler.js')])
@@ -1532,7 +1532,7 @@ const openFieldMinds =
           })
         if (signal.aborted || run?.heat !== heat) return field?.close()
         riderMinds = run.minds = field
-        mindsOpened ||= !!field
+        if (field) quick.opened()
         if (__RELATE__ && field && (debugMinds || debugGraphs)) {
           try {
             const { raceDebug } = await import('./relate/debug.js')
@@ -1892,7 +1892,7 @@ async function startSki(course, signal) {
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
   // Without minds nothing reads a graph, so nothing of Relate starts.
   relateIn =
-    __RELATE__ && run.heat && thinking ? heatStart({ load: quick.load, signal, early: mindsOpened }) : null
+    __RELATE__ && run.heat && thinking ? heatStart({ load: quick.load, signal, early: quick.used }) : null
   relate = null
   // Stories read places from the order riders reach each mark, so only formats ranked by finish
   // order with riders on the road together tell them: a Race and a Pursuit.
@@ -2392,6 +2392,7 @@ function results() {
   resultsPanel(prev)
   if (__RELATE__ && run?.heat) {
     career?.afterHeat()
+    quick?.again()
     warmRelate()
   }
 }

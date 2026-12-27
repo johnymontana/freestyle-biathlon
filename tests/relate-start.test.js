@@ -143,7 +143,13 @@ function visit(t, given = {}) {
   const practices = []
   const quick = quickness({
     open: async () => {
-      const worker = { ended: false, end: () => (worker.ended = true) }
+      const lost = []
+      const end = () => {
+        worker.ended = true
+        for (const tell of lost) tell()
+      }
+      // A worker that is ended says so too, as the one that dies by itself does.
+      const worker = { ended: false, end, die: end, onFailure: (listener) => lost.push(listener) }
       workers.push(worker)
       return worker
     },
@@ -160,6 +166,12 @@ function visit(t, given = {}) {
     async after(ms) {
       await turn()
       t.mock.timers.tick(ms)
+      await turn()
+    },
+    // The practice that runs comes to its end.
+    async pass() {
+      await turn()
+      practices.at(-1).resolve(true)
       await turn()
     },
   }
@@ -191,7 +203,7 @@ test('a device that ends its practice in time has minds, and keeps its one worke
   assert.equal(w.practices.length, 1, 'and needs no other practice')
 })
 
-test('a slow device has its worker ended at the limit, and none again', async (t) => {
+test('a slow device has its worker ended at the limit, and none again before the results', async (t) => {
   const v = visit(t)
   v.quick.rest()
   await v.after(QUICK_MS - 1)
@@ -250,18 +262,91 @@ test('a player who goes on before the practice is over ends the worker, and it i
   assert.equal(worker.end.mock.callCount(), 1)
 })
 
+test('a device that was over the limit has one more trial at the results', async (t) => {
+  // It was busy with something else, and is quick after the first heat.
+  const v = visit(t)
+  v.quick.rest()
+  await v.after(QUICK_MS)
+  v.quick.go()
+  v.quick.again()
+  assert.equal(v.quick.known, false)
+  v.quick.rest()
+  await v.after(QUICK_MS - 1)
+  await v.pass()
+  assert.deepEqual([v.quick.ready, v.quick.known, v.running()], [true, true, 1])
+  t.mock.timers.reset()
+
+  // A player who goes on in the middle of the second ends it, and it is taken up again.
+  const w = visit(t)
+  w.quick.rest()
+  await w.after(QUICK_MS)
+  w.quick.again()
+  w.quick.rest()
+  await w.after(10)
+  w.quick.go()
+  await w.after(QUICK_MS)
+  assert.deepEqual([w.quick.ready, w.quick.known, w.running()], [false, false, 0])
+  w.quick.again()
+  w.quick.rest()
+  await w.after(0)
+  assert.equal(w.running(), 1)
+  // A second one over the limit ends the matter for the visit, the tour included.
+  await w.after(QUICK_MS)
+  for (const go of [w.quick.go, w.quick.leave, w.quick.go]) {
+    go()
+    w.quick.again()
+    w.quick.rest()
+    await w.after(0)
+    assert.deepEqual([w.quick.ready, w.quick.known, w.running()], [false, true, 0])
+  }
+  assert.equal(w.workers.length, 3)
+})
+
 test('the tour frees the worker, and the riders start it anew', async (t) => {
   const v = visit(t)
   v.quick.rest()
-  await v.after(0)
-  v.practices[0].resolve(true)
-  await v.after(0)
+  await v.pass()
+  v.quick.opened()
+  assert.equal(v.quick.used, true)
+  // The limit of a practice that was passed long ago means nothing.
+  await v.after(QUICK_MS)
+  v.quick.go()
+  assert.equal(v.quick.used, true, 'which a heat does not')
   v.quick.leave()
   await v.after(0)
   assert.deepEqual([v.quick.ready, v.quick.known, v.running()], [false, false, 0])
+  assert.equal(v.quick.used, false, 'the next worker has opened no field')
   v.quick.rest()
   await v.after(0)
   assert.deepEqual([v.workers.length, v.practices.length, v.running()], [2, 2, 1])
+  await v.pass()
+  assert.equal(v.quick.ready, true, 'and the end of the first counts for nothing')
+})
+
+test('a worker that is lost after its practice is replaced once', async (t) => {
+  const v = visit(t)
+  for (const worker of [0, 1]) {
+    v.quick.rest()
+    await v.pass()
+    v.quick.opened()
+    assert.equal(await v.quick.load(), v.workers[worker])
+    v.workers[worker].die()
+    assert.deepEqual([v.quick.ready, v.quick.known, v.quick.used], [false, worker === 1, false])
+    v.quick.again()
+  }
+  v.quick.rest()
+  await v.after(0)
+  assert.equal(v.workers.length, 2)
+  t.mock.timers.reset()
+
+  // An address that asks for Relate practises no second time for it: the next heat starts the worker.
+  const w = visit(t, { always: true })
+  for (const worker of [0, 1, 1]) {
+    assert.equal(await w.quick.load(), w.workers[worker])
+    if (!w.workers[worker].ended) w.workers[worker].die()
+    assert.equal(w.quick.ready, true)
+  }
+  assert.equal(w.workers.length, 2)
 })
 
 test('an engine that will not start, and a practice that fails, end the matter', async (t) => {
@@ -277,6 +362,9 @@ test('an engine that will not start, and a practice that fails, end the matter',
     end?.(v.practices[0])
     await v.after(0)
     assert.deepEqual([v.quick.ready, v.quick.known, v.running()], [false, true, 0])
+    // Nor do the results try it again.
+    v.quick.again()
+    assert.equal(v.quick.known, true)
     t.mock.timers.reset()
   }
   assert.equal(warned.callCount(), 1)
