@@ -2,6 +2,7 @@
 // tell the player nothing, that it changes no heat before the player shoves one of them, and what the line-up
 // card says of it.
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { makeCourse } from '../src/geo.js'
 import { circuitFeelings } from '../src/relate/feelings.js'
@@ -11,19 +12,19 @@ import { openMinds, tapedMinds } from '../src/relate/minds.js'
 import { grudges } from '../src/relate/statements/feelings.js'
 import { THINK } from '../src/relate/think.js'
 import { GRUDGE } from '../src/relate/tips.js'
+import { Circuit } from '../src/circuit.js'
 import { lineupCard } from '../src/prerace/cards.js'
 import { PLAYER, startHeat } from '../src/rivals/field.js'
 import { fromSetting } from '../src/rivals/director.js'
 import { mindedField } from '../src/rivals/minded.js'
 import { cast, resents } from '../src/rivals/personas.js'
 import { rows } from '../scripts/relate/engine.mjs'
-import { linesFor } from '../scripts/relate/heat-runner.mjs'
-import { courseWorld, mindEngine } from '../scripts/relate/minds-runner.mjs'
-import { pair, ride, shover } from '../scripts/relate/grudge.mjs'
+import { heatSetup, linesFor } from '../scripts/relate/heat-runner.mjs'
+import { courseWorld, mindEngine, runMindHeat } from '../scripts/relate/minds-runner.mjs'
+import { open, pair, ride, shover } from '../scripts/relate/grudge.mjs'
 import { grid } from './grid.js'
 
 const THREE = ['rider-06', 'rider-07', 'rider-12']
-const LEVELS = ['easy', 'normal', 'hard']
 const engine = await mindEngine()
 const course = makeCourse(grid, 'rising-wolf')
 const world = await courseWorld(engine, course)
@@ -141,13 +142,95 @@ test('they tell the player nothing before the start, and the others tell what th
   assert.deepEqual(await tellers('normal', { band: 'easy' }), { by: FIVE.slice(0, 2), silent: THREE })
 })
 
+const race = (player, seed, difficulty = 'normal') =>
+  pair(course, { seed, rivals: 5, player, level: 'average', difficulty }, { engine, world })
+
 test('the same heat, tick for tick, until the player shoves one of them', async () => {
-  const race = (player, seed, difficulty = 'normal') =>
-    pair(course, { seed, rivals: 5, player, level: 'average', difficulty }, { engine, world })
   const calm = await race('plain', 1)
   assert.ok(calm.with.silent.length > 0 && calm.with.ticks > 5000)
   assert.equal(calm.parts, null)
   assert.deepEqual({ ...calm.with, silent: [], tips: 0 }, { ...calm.without, silent: [], tips: 0 })
+})
+
+// With the grudge one shove is enough for a rider to make up its mind, and without it one is not. The heat
+// races again from its tape without Relate, that move among the rest.
+test('one shove is enough for a move, and the tape gives the heat again', async () => {
+  const seed = 27
+  const both = await race('shover', seed)
+  const [first] = both.with.shoves.filter((s) => s.by === PLAYER && both.with.silent.includes(s.on))
+  assert.ok(first && (both.parts === null || both.parts > first.t), `parts at ${both.parts} s`)
+  assert.ok(both.with.moves.some((m) => m.rider === first.on && m.t > first.t))
+  assert.deepEqual(both.without.moves, [])
+
+  const options = { seed, rivals: 5, difficulty: 'normal' }
+  const { heat, field } = await open(course, options, { engine, world })
+  const held = new Set(field.silent)
+  const at = (h) => h.riders.map(({ id, race: r }) => [id, r.d, r.lateral, r.speed, r.score, r.phase])
+  const track = async (of) => {
+    const ran = []
+    await ride(of, { drive: shover('average', held), seed, each: (h) => ran.push(at(h)) })
+    return ran
+  }
+  const ran = await track({ heat, field }).finally(() => field.close())
+  const intents = JSON.parse(JSON.stringify(heat.intents))
+  assert.ok(intents.some((it) => it.reason === 'grudge' && it.target === PLAYER && held.has(it.rider)))
+
+  const brains = new Map()
+  const policy = mindedField(brains, { graded: true })
+  const lines = linesFor(course)
+  const again = startHeat(course, 5, { seed, rules: '3', policy, difficulty: 'normal', lines })
+  tapedMinds(again, intents, brains)
+  const nobody = { frame() {}, settle() {}, stats: {} }
+  const taped = await track({ heat: again, field: nobody })
+  assert.equal(taped.length, ran.length)
+  for (const [k, where] of taped.entries()) assert.deepEqual(where, ran[k], `tick ${k}`)
+  assert.deepEqual(again.events, heat.events)
+})
+
+test('the headless runner gives the minds the difficulty it is given', async () => {
+  const set = heatSetup(course, { seed: 1, riders: 8, level: 'average', rules: '3', policy: 'mind' })
+  const stop = new Error('opened')
+  const against = async (difficulty) => {
+    const entries = set.make()
+    let who
+    const onOpen = (field) => {
+      const angry = ({ mind }) => mind.social.rivals.some((r) => r.id === 'you' && r.grudge)
+      who = field.minds().filter(angry)
+      throw stop
+    }
+    const options = { seed: 1, rules: '3', engine, world, lines: set.lines, brains: entries.brains }
+    await assert.rejects(runMindHeat(course, entries, { ...options, difficulty, onOpen }), stop)
+    return who.map((r) => r.id).sort()
+  }
+  assert.deepEqual(await against(), [])
+  const those = await against('normal')
+  assert.ok(those.length && those.every((id) => THREE.includes(id)))
+})
+
+// A Circuit at Standard races its first heat at the easy band, so that is not what the minds go by.
+test('the game gives the minds the player’s own difficulty', () => {
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8')
+  const said = (text) => assert.equal(main.split(text).length, 2, text)
+  said("const difficulty = lineup?.difficulty ?? fromSetting[options.difficulty] ?? 'normal'\n")
+  said('openFieldMinds(run.heat, lines.value, brains, relateIn, signal, difficulty)\n')
+  said('? async (heat, lines, brains, { engine: opening, asked, signal }, scene, difficulty) => {\n')
+  const [, options] = main.split('openMinds(engine, heat, {')
+  assert.match(options.slice(0, options.indexOf('})')), /\n +difficulty,\n/)
+  const profile = { data: { circuit: null, medals: {} }, save() {} }
+  const circuit = new Circuit(profile, { newSeed: () => 5 })
+  for (const [difficulty, pace, sour] of [
+    ['easy', 'easy', false],
+    ['normal', 'easy', true],
+    ['hard', 'normal', true],
+  ]) {
+    circuit.begin('logan-pass', { difficulty })
+    const lineup = circuit.lineup()
+    assert.deepEqual([lineup.difficulty, lineup.pace], [difficulty, pace])
+    // A saved event keeps riders by id, so one from before this change has the grudge too.
+    const loaded = new Circuit(JSON.parse(JSON.stringify(profile))).lineup()
+    for (const p of [...lineup.rivals, ...loaded.rivals])
+      assert.equal(resents(p, lineup.difficulty), sour && THREE.includes(p.id))
+  }
 })
 
 // ---- The line-up card ----
