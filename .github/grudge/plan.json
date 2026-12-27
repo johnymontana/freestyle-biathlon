@@ -1,0 +1,35 @@
+{
+  "id": "rehearsal-1",
+  "start": 1,
+  "seeds": 100,
+  "piece": 100,
+  "kinds": [
+    {
+      "player": "shover",
+      "difficulties": ["hard", "normal", "easy"],
+      "rivals": [5],
+      "courses": ["logan-pass", "rising-wolf", "lake-mcdonald", "garden-wall", "numa-woods"]
+    },
+    {
+      "player": "plain",
+      "difficulties": ["normal", "hard"],
+      "rivals": [5],
+      "courses": ["rising-wolf", "garden-wall"]
+    },
+    {
+      "player": "none",
+      "difficulties": ["normal", "hard"],
+      "rivals": [3, 5],
+      "together": true,
+      "courses": [
+        "garden-wall",
+        "iceberg-lake",
+        "josephine-bowl",
+        "mount-brown",
+        "numa-woods",
+        "piegan-shoulder",
+        "rising-wolf"
+      ]
+    }
+  ]
+}

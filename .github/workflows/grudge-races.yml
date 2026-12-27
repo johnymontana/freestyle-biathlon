@@ -1,0 +1,66 @@
+name: Grudge races
+
+# The heats of ADR 0066 with the grudge that three riders start with and without it (scripts/relate/grudge.mjs),
+# which mind-frames.yml cannot race: no player rides in compare.mjs. Lives on this branch alone and is never merged.
+# It opens the held-out gate for the registered block 1400001-1400400 and no other (.github/grudge/cells.mjs).
+on:
+  push:
+    branches: [claude/relate-grudge-races]
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      matrix: ${{ steps.cells.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: cells
+        run: node .github/grudge/cells.mjs
+
+  race:
+    name: ${{ matrix.name }}
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      # Leave runners for other work.
+      max-parallel: 10
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Race the heats with the grudge and without
+        shell: bash
+        env:
+          CELL: ${{ toJSON(matrix) }}
+        run: |
+          args=$(jq -er '.args[]' <<<"$CELL")
+          mapfile -t args <<<"$args"
+          if jq -e '.heldOut' <<<"$CELL" >/dev/null; then export RELATE_HELD_OUT_RUN="$GITHUB_RUN_ID"; fi
+          mkdir -p heats
+          node scripts/relate/grudge.mjs "${args[@]}" --workers 3 --json "heats/$(jq -r .name <<<"$CELL").json"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.name }}
+          path: heats/
+          if-no-files-found: error
+          retention-days: 90
