@@ -40,12 +40,14 @@
   width: max-content;
   max-width: min(92vw, 560px);
   transform: translateX(-50%);
+  /* Lines that come late are over the player's place for the first seconds of the race. */
+  z-index: 1;
 }
 #hud > .gateTips:not(:empty) {
   padding: 7px 14px 8px;
   border: 1px solid #57edff;
   border-radius: 12px;
-  background: #051932c9;
+  background: #051932e0;
   color: white;
 }
 
