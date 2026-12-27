@@ -262,33 +262,25 @@ export function tapedMinds(heat, intents, brains = brainsOf(heat)) {
   return field
 }
 
-// A device that takes longer than this over the engine's first statement, in ms, is a slow one (ADR 0062).
-const SLOW_MS = 250
-
-// Opens and frees a few minds that nobody races with. A browser compiles the engine a second time, for
-// speed, while it is first used: after this a field opens in about half the time. The worker gets one
-// statement at a time, and none once `idle()` is false: the player has gone on, and what the worker does
-// then slows the page. A slow device gets no more than the first. There the browser would still be
-// compiling when the player goes on, for seconds, on the cores that the drawing of the course needs.
-export async function practise(engine, course, lines, idle = () => true, now = () => performance.now()) {
+// Uses a race worker's engine once: opens the graphs of three riders of the cast and frees them. A browser
+// compiles an engine a second time, for speed, while it is first used. Resolves to whether it came to the
+// end. Aborting `signal` stops it at the next answer. Leaves nothing open either way.
+export async function practise(engine, course, lines, signal) {
   const lattice = sharedLattice(course)
   const feelings = circuitFeelings(null)
-  let slow = null
   for (const persona of cast.slice(0, 3)) {
-    if (slow || !idle()) return
     const social = feelings.seed(persona, [])
     const { map, history } = MIND
     const options = { lattice, map, reprices: false, history, lines, rivals: social.rivals, social, seed: 1 }
-    const handle = await engine.create()
-    if (!handle) return
-    for (const step of seedSteps(persona, options)) {
-      const from = now()
-      if (!idle() || !(await engine.writeSteps(handle, [step]))) break
-      slow ??= now() - from > SLOW_MS
-      if (slow) break
-    }
+    const handle = signal.aborted ? null : await engine.create()
+    if (!handle) return false
+    let whole = true
+    for (const step of seedSteps(persona, options))
+      if (!(whole = !signal.aborted && !!(await engine.writeSteps(handle, [step])))) break
     await engine.free(handle)
+    if (!whole) return false
   }
+  return true
 }
 
 // Opens a mind per minded rider, those in `brains`. `lattice` defaults to the course's; `lines` are its baked lines;
@@ -396,7 +388,10 @@ export async function openMinds(
     for (const [i, rider] of engine.seed && between ? riders.entries() : []) {
       if (i) await between()
       if (signal?.aborted) return abandon()
-      opening.push(create(rider, i))
+      const mind = create(rider, i)
+      // One that fails while the others are still being asked for is met below.
+      mind.catch(() => {})
+      opening.push(mind)
     }
     await Promise.allSettled(opening)
     for (const [i, rider] of riders.entries()) {

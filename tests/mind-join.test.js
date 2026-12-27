@@ -65,41 +65,43 @@ test('minds that open on the last tick before Go race too, without the tips', as
   for (const what of ['intents', 'events', 'finishes']) assert.deepEqual(last[what], deaf[what], what)
 })
 
-test('practice opens a few minds, leaves none open and stops when a scene begins', async () => {
+// A race worker that counts, and fails from the write `fails` on.
+function worker({ fails = Infinity, onWrite = () => {} } = {}) {
   const open = new Set()
   let opened = 0
   let written = 0
-  const counted = {
+  return {
+    counts: () => [opened, written, open.size],
     create: async () => (open.add(++opened), opened),
-    writeSteps: async (handle, steps) => (assert.ok(open.has(handle)), (written += steps.length)),
+    writeSteps: async (handle, steps) => {
+      assert.ok(open.has(handle))
+      if (written + steps.length >= fails) return null
+      onWrite((written += steps.length))
+      return true
+    },
     free: async (handle) => open.delete(handle),
   }
-  await practise(counted, course, lines)
-  assert.equal(opened, 3)
-  assert.equal(open.size, 0)
-  // The player goes on after the fifth statement of the first of them.
-  const before = written
-  assert.ok(before > 60)
-  await practise(counted, course, lines, () => written < before + 5)
-  assert.equal(written, before + 5)
-  assert.equal(opened, 4)
-  assert.equal(open.size, 0)
-})
+}
 
-test("a device that is slow over the engine's first statement practises no more", async () => {
-  const open = new Set()
-  let opened = 0
-  let written = 0
-  const counted = {
-    create: async () => (open.add(++opened), opened),
-    writeSteps: async () => ++written,
-    free: async (handle) => open.delete(handle),
-  }
-  const taking = (ms, at = 0) => [counted, course, lines, () => true, () => (at += ms)]
-  await practise(...taking(400))
-  assert.deepEqual([opened, written, open.size], [1, 1, 0])
-  await practise(...taking(100))
-  assert.deepEqual([opened, open.size], [4, 0])
+test('practice opens three minds, leaves none open and says that it came to its end', async () => {
+  const whole = worker()
+  assert.equal(await practise(whole, course, lines, new AbortController().signal), true)
+  const [opened, written, open] = whole.counts()
+  assert.deepEqual([opened, open], [3, 0])
+  assert.ok(written > 60)
+
+  // The player goes on after the fifth statement, or the engine fails there, or never opens a graph.
+  const gone = new AbortController()
+  const left = worker({ onWrite: (n) => n === 5 && gone.abort() })
+  assert.equal(await practise(left, course, lines, gone.signal), false)
+  assert.deepEqual(left.counts(), [1, 5, 0])
+  assert.equal(await practise(left, course, lines, gone.signal), false)
+  assert.deepEqual(left.counts(), [1, 5, 0])
+  const broken = worker({ fails: 6 })
+  assert.equal(await practise(broken, course, lines, new AbortController().signal), false)
+  assert.deepEqual(broken.counts(), [1, 5, 0])
+  const none = { ...worker(), create: async () => null }
+  assert.equal(await practise(none, course, lines, new AbortController().signal), false)
 })
 
 test('a field asked for a rider at a time has the same graphs and races the same heat', async () => {
@@ -148,4 +150,28 @@ test("a visit's first heat asks for one rider's mind at a time, and frees them i
   const options = { lines, lattice, world: () => world, between }
   assert.equal(await openMinds(worker, heat, { ...options, signal: gone.signal }), null)
   assert.deepEqual([before, asked, open.size], [[1, 2], 2, 0])
+})
+
+test('a mind that fails while others are still being asked for ends the opening once', async (t) => {
+  const stray = t.mock.fn()
+  process.on('unhandledRejection', stray)
+  t.after(() => process.off('unhandledRejection', stray))
+  const freed = []
+  let asked = 0
+  const worker = Object.create(engine, {
+    seed: {
+      value: async () => {
+        if (++asked === 1) throw new Error('no memory')
+        return asked
+      },
+    },
+    free: { value: async (handle) => void freed.push(handle) },
+  })
+  const heat = new Heat(course, entries(4), { seed: 4, rules: '2' })
+  // Long enough for the process to call a rejection stray.
+  const between = () => new Promise((resolve) => setTimeout(resolve, 5))
+  await assert.rejects(openMinds(worker, heat, { lines, lattice, world: () => world, between }), /no memory/)
+  assert.equal(stray.mock.callCount(), 0)
+  assert.equal(asked, 4)
+  assert.deepEqual(freed, [2, 3, 4])
 })

@@ -95,7 +95,7 @@ const state = (page) => page.evaluate(() => window.__rush.state())
 // A heat of seven rivals with minds, raced to the moment the player crosses the line. `idle` is how long the
 // player stands on their skis and does nothing before they race.
 async function atTheLine({ idle = 0, settled = false } = {}) {
-  const visited = await visit('?run=13&rivals=7&e2e&finale&best&seed=40062', SMALL)
+  const visited = await visit('?run=13&rivals=7&relate=1&e2e&finale&best&seed=40062', SMALL)
   const { page } = visited
   await page.waitForFunction(
     () => {

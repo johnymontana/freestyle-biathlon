@@ -99,6 +99,8 @@ export function raceClient(worker, observe) {
   const started = ask({ op: 'ready' }).catch(stop).then(Boolean)
   return {
     started,
+    // Ends the worker. What it still owes resolves to null.
+    end: stop,
     get failed() {
       return failed
     },

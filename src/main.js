@@ -109,9 +109,10 @@ import { knockNotice } from './hud/knock.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
-import { enabled as relateOn } from './relate/engine.js'
+import { asked as relateAsked, enabled as relateOn } from './relate/engine.js'
 import { relateWorld } from './relate/world.js'
 import { relateFiles, saveOffline } from './relate/files.js'
+import { quickness } from './relate/quick.js'
 import { heatStart } from './relate/start.js'
 import { Storyteller, caption, spoken } from './relate/stories.js'
 import { careerSlot } from './relate/career-slot.js'
@@ -1064,6 +1065,8 @@ async function loadScene(mode, course, drill = null) {
   if (loading) return
   loading = true
   relateFetch?.pause()
+  if (mode === 'ski') quick?.go()
+  else quick?.leave()
   practice = mode === 'ski' ? drill : null
   closeCard()
   resetInput()
@@ -1408,38 +1411,42 @@ const relateFetch =
         onDone: () => saveOffline().catch(() => {}),
       })
     : null
+const atRest = (fn) => (window.requestIdleCallback ?? setTimeout)(fn, { timeout: 5000 })
+// A player may choose a rider faster than the practice takes, so it begins on the title. Where the address
+// asks for minds it decides nothing and waits for the riders.
+const restOnTitle = () => !quick.ready && (quickRivals() || circuit.event) && atRest(warmRelate)
 if (relateFetch)
   Promise.all([ready, worldModule]).then(() =>
-    (window.requestIdleCallback ?? setTimeout)(() => loading || relateFetch.load(), { timeout: 5000 }),
+    atRest(async () => loading || ((await relateFetch.load()) && restOnTitle())),
   )
 // One worker for the race graphs, which is asked before it has started. A browser that cannot run it
 // races without minds: compiled on the page, the engine would freeze a slow phone for a second or more.
 // A failed engine in mid-heat falls back to v2.
-let raceWorker
-const startWorker = __RELATE__
-  ? () =>
-      (raceWorker ??= import('./relate/race-client.js')
-        .then(({ raceEngine }) => raceEngine())
-        .catch((error) => (console.warn('Relate unavailable', error), null)))
-  : null
-// Has the race worker compile the engine and use it once while the player looks at the riders or the
-// Circuit. The first heat's minds then open in about half the time (ADR 0062).
-let mindsOpened = false
-let practised = false
+// Which heats get minds hangs on how quick the device is (src/relate/quick.js). An address that asks for
+// Relate, or for a view of the minds, gets them on any.
+const quick =
+  __RELATE__ && relateOn
+    ? quickness({
+        open: () =>
+          import('./relate/race-client.js')
+            .then(({ raceEngine }) => raceEngine())
+            .catch((error) => (console.warn('Relate unavailable', error), null)),
+        async practise(engine, signal) {
+          const course = atlas.selected
+          const [{ practise }, lines] = await Promise.all([import('./relate/minds.js'), loadLines(course)])
+          return practise(engine, course, lines, signal)
+        },
+        always: relateAsked || debugMinds || debugGraphs,
+        limit: e2e?.quickMs,
+      })
+    : null
+// Has the race worker practise while the player looks at the title, the riders, the Circuit or the results.
 async function warmRelate() {
-  if (!__RELATE__ || !(await relateFetch?.load())) return
-  const engine = await startWorker()
-  const idle = () => !loading && !run
-  if (!engine || practised || mindsOpened || !atlas || !idle()) return
-  practised = true
-  const course = atlas.selected
-  try {
-    const [{ practise }, lines] = await Promise.all([import('./relate/minds.js'), loadLines(course)])
-    await practise(engine, course, lines, idle)
-  } catch (error) {
-    console.warn('Relate not warmed up', error)
-  }
+  if (!quick || quick.known || !(await relateFetch.load())) return
+  if (atlas && !loading && (!run || race.phase === 'done')) quick.rest()
 }
+// Whether a field of this visit has had its minds: the engine has then done all that a start asks of it.
+let mindsOpened = false
 // The Relate of the heat that starts or runs (src/relate/start.js), or null in a run without rivals.
 let relateIn = null
 const relateWorlds = __RELATE__
@@ -1730,8 +1737,9 @@ async function startSki(course, signal) {
   const riding = lineup || tour.active ? null : rider
   // A heat needs the rival policy and the course's baked lines, small lazy chunks that load
   // before the heat is built. Either failing leaves the player racing alone. With Relate the
-  // field races the minded policy (#59): policy v2 with a mind for each rival.
-  const thinking = !!(openFieldMinds && field)
+  // field races the minded policy (#59): policy v2 with a mind for each rival. A heat that starts before
+  // the device has shown itself quick has none of it (ADR 0062).
+  const thinking = !!(openFieldMinds && field && quick.ready && relateFetch.done)
   // Rules 3 and the graded range race policy v3 (#323).
   const graded = rulesetOf(rules).range === 2
   const brains = thinking ? new Map() : null
@@ -1838,11 +1846,9 @@ async function startSki(course, signal) {
   race.assist = options.trickAssist
   if (run.heat) sound.hearRivals(run.heat)
   heatPilot = e2e && ready ? policy.value.rival(pilotPersona, lines.value) : null
-  // Without rivals nothing reads a graph, so nothing of Relate starts.
+  // Without minds nothing reads a graph, so nothing of Relate starts.
   relateIn =
-    __RELATE__ && run.heat && thinking
-      ? heatStart({ load: startWorker, files: relateFetch, signal, early: mindsOpened })
-      : null
+    __RELATE__ && run.heat && thinking ? heatStart({ load: quick.load, signal, early: mindsOpened }) : null
   relate = null
   // Stories read places from the order riders reach each mark, so only formats ranked by finish
   // order with riders on the road together tell them: a Race and a Pursuit.
@@ -1985,6 +1991,7 @@ function menu() {
   atlas?.onPreview(atlas.selected)
   showTitle()
   hideMenu()
+  if (relateFetch) restOnTitle()
 }
 function clearImpact() {
   impactFeel.clear()
@@ -2339,7 +2346,10 @@ function results() {
   const prev = keepRun()
   sound.speak(race.score > prev ? 'best' : 'finish')
   resultsPanel(prev)
-  if (__RELATE__ && run?.heat) career?.afterHeat()
+  if (__RELATE__ && run?.heat) {
+    career?.afterHeat()
+    warmRelate()
+  }
 }
 // The results panel alone, so the playtest log can return to it without saving or speaking again.
 function resultsPanel(prev) {
@@ -3365,6 +3375,7 @@ if (e2e)
     minds: () => riderMinds,
     waited: () => relateIn?.waited ?? 0,
     fetched: () => !!relateFetch?.done,
+    quick: () => (quick?.ready ? true : quick?.known ? false : null),
   })
 
 function tick(ts) {

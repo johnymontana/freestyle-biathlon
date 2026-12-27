@@ -427,9 +427,17 @@ for (const [course, query] of [
   for (const [label, url, options, minds] of [
     ['web build without Relate', origin + field(query, '&relate=0'), {}, 0],
     ['offline file', offline + field(query), { blockNetwork: true }, 0],
-    ['web build', origin + field(query), {}, RIVALS],
+    // The address asks for minds, so that how quick the machine is does not decide it.
+    ['web build', origin + field(query, '&relate=1'), {}, RIVALS],
     ...(course === 'Rising Wolf'
-      ? [['web build, by the line-up card', origin + field(query, '&prerace'), { card: true }, RIVALS]]
+      ? [
+          [
+            'web build, by the line-up card',
+            origin + field(query, '&relate=1&prerace'),
+            { card: true },
+            RIVALS,
+          ],
+        ]
       : []),
   ]) {
     test(`${course}, ${label}: a seeded heat of ${RIVALS} rivals races to the finish`, async () => {
@@ -455,14 +463,14 @@ for (const [course, query] of [
 // With ?relate=0 nothing of Relate loads (ADR 0062): no run may fetch a file under assets/relate/,
 // where vite.config.js puts every lazy Relate chunk, course pack and the WebAssembly. Each page is
 // followed to its countdown, past the loading screen that opens the course's world, then into the
-// race. The page without the flag shows that the check can see those files.
+// race. The page that asks for Relate shows that the check can see those files.
 const RELATE_FILES = [/\/pack-[\w-]+\.js$/, /\/rising-wolf\.rl-[\w-]+\.gz$/, /\.wasm$/]
 for (const [name, query, wanted] of [
   ['a run alone with ?relate=0', '?run=1&relate=0&e2e', []],
   ['a heat on Logan Pass with ?relate=0', '?run=1&rivals=3&relate=0&e2e', []],
   ['a heat on Rising Wolf with ?relate=0', '?run=13&rivals=3&relate=0&e2e', []],
   ['a Pursuit with ?relate=0', '?run=1&format=pursuit&relate=0&e2e', []],
-  ['a heat by default', '?run=13&rivals=3&e2e', RELATE_FILES],
+  ['a heat with ?relate=1', '?run=13&rivals=3&relate=1&e2e', RELATE_FILES],
 ])
   test(`${name} requests ${wanted.length ? 'its Relate files' : 'no Relate file'}`, async () => {
     const { page, errors, requests, close } = await open(origin + query)
@@ -550,7 +558,7 @@ test('the pre-race flow by touch: ride as a cast rider, who leaves the field', a
 
 for (const [label, extra, minds] of [
   [' without Relate', '&relate=0', 0],
-  ['', '', RIVALS],
+  ['', '&relate=1', RIVALS],
 ])
   test(`Logan Pass on a 375 by 812 phone${label}: tap to start, tuck by touch, race to the finish`, async () => {
     const { page, errors, close } = await open(origin + field('logan-pass', extra), { phone: true })
