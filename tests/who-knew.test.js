@@ -446,16 +446,29 @@ function shoved(times, ...who) {
 }
 // A heat as the game races it, to the player's finish: a scripted player, the riders' minds, and the tape,
 // also as a device at half the frames would make it. `ride` is where the player was on the snow at each step,
-// taken from the race and not from the tape. frames: how long the riders may talk before the player leaves.
-async function race(id, n, seed, { level = 'average', hand = seed * 104729 + 7, frames = 100, event } = {}) {
+// taken from the race and not from the tape. The player leaves once the riders have said all, or once those of
+// `until` have told them something, which cuts the others off.
+async function race(id, n, seed, { level = 'average', hand = seed * 104729 + 7, until, event } = {}) {
   const course = makeCourse(grid, id)
   const lines = linesFor(course)
   const world = await courseWorld(engine, course)
   const brains = new Map()
   const policy = mindedField(brains, { graded: true })
   const heat = startHeat(course, n, { seed, rules: '3', policy, difficulty: 'normal', lines })
-  const field = await openMinds(engine, heat, { lines, brains, world: () => world, ...(event && { event }) })
-  for (let k = 0; k < frames && !field.settled; k++) {
+  const field = await openMinds(engine, heat, {
+    lines,
+    brains,
+    world: () => world,
+    // Or a turn is skipped when the engine takes long, and the same seed races another heat.
+    budgetMs: Infinity,
+    ...(event && { event }),
+  })
+  const told = async () => {
+    const tellers = ((await field.tips()) ?? []).flatMap((tip) => tip.tellers)
+    return until?.every((short) => tellers.some((id) => shortOf(heat, id) === short))
+  }
+  for (let k = 0; !field.settled && !(await told()); k++) {
+    assert.ok(k < 1000, 'the riders come to an end')
     field.gather()
     await field.settle()
   }
@@ -548,8 +561,9 @@ const heats = [
   },
   {
     of: 'riders whom the start cut off',
-    race: ['garden-wall', 5, 22, { frames: 15 }],
-    says: /^Kestrel and Bram warned you of the ice/,
+    race: ['garden-wall', 5, 22, { until: ['Kestrel', 'Bram'] }],
+    // Ilse and Elias knew of it too, and had not had their say.
+    says: /^You rode over ice at 350 m\. Three rivals knew\. Nobody told you\.$/,
   },
 ]
 for (const { of, race: args, never, says } of heats)
@@ -572,6 +586,7 @@ for (const { of, race: args, never, says } of heats)
       const [told, offered] = ['SHARED_WITH', 'OFFERS'].map(
         (link) => new Set(rows(graph, toPlayer(link)).map((c) => c.key)),
       )
+      assert.equal(offered.size > 0, !!args[3]?.until, 'riders are cut off')
       const claims = rows(graph, allClaims).map((c) => ({
         ...c,
         told: told.has(c.key),
