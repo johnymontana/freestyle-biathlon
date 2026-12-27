@@ -6,6 +6,9 @@ import { STEP } from '../terrain.js'
 import { GLADE_LANES } from './lattice.js'
 import { LANES } from './lanes.js'
 
+// Under the name of a rival on the line-up card who tells the player nothing, for a grudge (#457).
+export const GRUDGE = 'Has it in for you and will tell you nothing.'
+
 // The most lines a player gets.
 export const MOST = 3
 // How many stations of 10 m apart along the course two spots of one kind may be, and still be one place to

@@ -36,7 +36,7 @@ The frontmatter carries everything the game reads. The prose below it is for peo
 | `build`, `headwear_style`, `pack` | The outline variants from #165: `lean`, `standard` or `broad`; `helmet`, `beanie`, `bobble`, `cap` or `headband`; `none`, `hip`, `vest` or `daypack`. |
 | `signature` | A trick key from `moves` in [`src/freestyle.js`](../../src/freestyle.js). |
 | `voice` | Direction for the rider's voice lines (#182). |
-| `stance`, `stance_reason` | The rider's starting stance toward the player, `rival`, `wary`, `neutral` or `friendly`, and one line on why. The rider cards and line-up (#169, #185) show it; the career store (#72) holds how it changes. |
+| `stance`, `stance_reason` | The rider's starting stance toward the player, `rival`, `wary`, `neutral` or `friendly`, and one line on why. A `rival` starts every heat with a grudge against the player at Standard and Expert ([ADR 0066](../adr/ADR/0066.md)): they tell the player nothing, the line-up card says so, and after one shove they may block or shove back. Three riders have it. The other stances are words for the cast sheet and change nothing in the game. |
 | `skill`, `risk`, `aggression`, `accuracy`, `flair`, `mistake`, `form` | Persona numbers from 0 to 1, as [`src/rivals/policy.js`](../../src/rivals/policy.js) reads them. |
 | `prone`, `standing`, `composure` | Shooting numbers from 0 to 1 for the graded range (#323), as [`src/rivals/marksman.js`](../../src/rivals/marksman.js) reads them: skill at each stage, and how well the rider holds up under pressure. Each defaults to `accuracy` when left out. |
 

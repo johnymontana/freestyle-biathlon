@@ -116,7 +116,7 @@ async function site({ relate = () => null } = {}) {
 }
 
 // drawn: false leaves the scene black, for tests that wait many frames: software drawing is slow.
-async function visitor({ saveData = false, drawn = true } = {}) {
+async function visitor({ saveData = false, drawn = true, difficulty = 'standard' } = {}) {
   const context = await browser.newContext({ viewport: { width: 480, height: 270 } })
   if (!drawn)
     await context.addInitScript(() => {
@@ -125,11 +125,11 @@ async function visitor({ saveData = false, drawn = true } = {}) {
         gl[draw] = () => {}
     })
   await context.addInitScript(
-    ([key, saving]) => {
-      localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false }))
+    ([key, saving, difficulty]) => {
+      localStorage.setItem(key, JSON.stringify({ quality: 0, adaptive: false, difficulty }))
       if (saving) Object.defineProperty(navigator, 'connection', { value: { saveData: true } })
     },
-    [STORAGE, saveData],
+    [STORAGE, saveData, difficulty],
   )
   return context
 }
@@ -585,6 +585,39 @@ async function toldRight(page, box) {
   return lines
 }
 
+// Who has it in for the player (#457), by the rows of the line-up card.
+const grudges = (page) =>
+  page
+    .locator('#panel .lineupCard li')
+    .evaluateAll((all) =>
+      all
+        .filter((li) => li.querySelector('.stance'))
+        .map((li) => li.querySelector('strong').textContent + ': ' + li.querySelector('.stance').textContent),
+    )
+
+test('no rival has it in for the player at Relaxed, nor without minds', async () => {
+  for (const { difficulty, query } of [{ difficulty: 'relaxed' }, { query: '&relate=0' }]) {
+    const from = await site()
+    const context = await visitor({ drawn: false, difficulty })
+    try {
+      const { page, errors } = await visit(context, from.origin + HEAT + '&prerace' + (query ?? ''))
+      if (!query) await fetched(page)
+      await toCard(page)
+      if (query) await pause(3000)
+      else {
+        await minded(page)
+        await toldRight(page, page.locator('#panel > .gateTips'))
+      }
+      assert.match(await page.locator('#panel .lineupCard').textContent(), /Bram/)
+      assert.deepEqual(await grudges(page), [])
+      assert.deepEqual(errors, [])
+    } finally {
+      await context.close()
+      await from.close()
+    }
+  }
+})
+
 test('the line-up card shows what the rivals told the player, and Start stays where it is', async () => {
   let arrive
   const gate = new Promise((resolve) => (arrive = () => resolve(null)))
@@ -608,6 +641,9 @@ test('the line-up card shows what the rivals told the player, and Start stays wh
     const card = page.locator('#panel > .gateTips')
     await card.locator('li').first().waitFor()
     const lines = await toldRight(page, card)
+    // One of the three starts with a grudge (#457). They told the player nothing, and the card says so.
+    assert.deepEqual(await grudges(page), ['Bram Kettle: Has it in for you and will tell you nothing.'])
+    assert.doesNotMatch(lines.join(), /Bram/)
     assert.ok((await height()) > before)
     assert.deepEqual(await place(), at)
     assert.ok(await button.evaluate((el) => el === document.activeElement), 'Start keeps the focus')

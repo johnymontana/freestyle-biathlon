@@ -21,7 +21,7 @@ import { failedTips, listen } from './statements/mind.js'
 // The authored crew, ally and rivalry ties in feelings.js can each change
 // what leaves a mind even before anyone has raced.
 const FRIEND = 0.65
-const GRUDGE = 0.35
+export const GRUDGE = 0.35
 const interrupted = new Error('Countdown ended')
 
 // Lie about a place two lanes away on the piste. Never overwrite a genuine
@@ -44,7 +44,7 @@ function mislead(claims, candidates, random) {
 
 // Offers are private until the listener takes them from the paddock. Publish
 // order already ranks hazards, then recency and confidence, with a stable key.
-function audience(heat, mind, { claims, feelings }, listeners, pairs) {
+function audience(heat, mind, { claims, feelings }, listeners, pairs, silent) {
   const rider = heat.riders.find((r) => r.id === mind.id)
   const facts = claims.map((c) => ({ ...c, offers: [] }))
   // A shortcut decision is made before the rider can see its snow. Cover
@@ -68,10 +68,13 @@ function audience(heat, mind, { claims, feelings }, listeners, pairs) {
   for (const { id, respect, grudge } of feelings) {
     if (!listeners.has(id) || id === mind.id) continue
     if (grudge >= GRUDGE) {
-      if (grudge <= 0.8 || rider.persona.aggression <= 0.7) continue
+      const quiet = grudge <= 0.8 || rider.persona.aggression <= 0.7
       // Draw from a rider's own seed without advancing its racing stream.
-      bluff ??= mislead(facts, candidates, randomFrom(mindSeed(heat.seed, mind.id)))
-      if (!bluff) continue
+      if (!quiet) bluff ??= mislead(facts, candidates, randomFrom(mindSeed(heat.seed, mind.id)))
+      if (quiet || !bluff) {
+        silent.push({ from: mind.id, to: id })
+        continue
+      }
       bluff.offers.push(id)
     } else {
       if (!candidates.length) continue
@@ -130,8 +133,10 @@ export function startGate(engine, minds, heat) {
   const listeners = new Map(minds.map((m) => [m.id, m]))
   for (const r of heat.riders) if (r.drive === human) listeners.set(r.id, null)
   const pairs = []
+  // Those who tell another nothing, for a grudge.
+  const silent = []
   const frameMs = []
-  const share = (mind, rows) => audience(heat, mind, rows, listeners, pairs)
+  const share = (mind, rows) => audience(heat, mind, rows, listeners, pairs, silent)
   let paddock = null
   let done = !engine || !minds.length
   let told = done
@@ -211,6 +216,10 @@ export function startGate(engine, minds, heat) {
       return told
     },
     tips: () => playerTips(engine, paddock),
+    // The riders who tell the player nothing because they bear them a grudge.
+    get silent() {
+      return silent.filter(toPlayer).map(({ from }) => from)
+    },
     // Whether the exchange is over and nobody has left yet: the paddock is as it will stay, and the engine
     // has nothing else to do.
     get settled() {

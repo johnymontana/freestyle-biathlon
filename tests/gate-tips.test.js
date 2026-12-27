@@ -89,7 +89,7 @@ test('every line matches its claims in the paddock, and the snow; without the de
         for (const spot of line.spots) {
           const cell = snow.get(spot)
           assert.equal(cell.line, line.fork ?? -1, line.text)
-          // Nobody in a Quick Run has a reason to lie to the player.
+          // Nobody in a Quick Run lies to the player: that takes more than the grudge some start with.
           assert.ok(claims.every((c) => c.source !== 'bluff'))
           assert.ok(line.kind === 'ice' ? cell.ice > 0.3 : cell.well > 0.2, spot)
         }
@@ -119,7 +119,7 @@ test('on a course with no ice and no wells the rivals say nothing to show', asyn
   }
 })
 
-// A grudge comes with a Circuit's earlier heats, so give a rider one here.
+// A grudge as strong as this comes with a Circuit's earlier heats, so give a rider one here.
 test('a rival that bears a grudge sends the player to the wrong place, and the line does not say so', async () => {
   const rider = entries(1)[0]
   rider.persona = { ...rider.persona, aggression: 0.9 }

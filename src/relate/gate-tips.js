@@ -1,7 +1,8 @@
 // Shows the player what the rivals told them at the start (#455): on the line-up card, which holds the
-// countdown, and then over the countdown for a player who had no card or was quick to press Start.
+// countdown, and then over the countdown for a player who had no card or was quick to press Start. The card
+// also says who tells them nothing, for a grudge (#457).
 // Loaded with the riders' minds. The words are in ./tips.js.
-import { tipLines } from './tips.js'
+import { GRUDGE, tipLines } from './tips.js'
 
 // The look of a box of lines, also of the results' (./knew-card.js).
 const styles = import.meta.env
@@ -49,6 +50,7 @@ export function gateTips({ field, heat, hud, panel }) {
   const style = over.previousSibling
   let card = null
   let lines = null
+  let drawn = false
   let asked = false
   let kept = false
   let seen = 0
@@ -69,7 +71,12 @@ export function gateTips({ field, heat, hud, panel }) {
   // The card grows upwards as far as there is room, so that Start stays under a finger about to press it.
   function lift() {
     const before = panel.offsetHeight
-    fill(card, el('small', HEADING), lines)
+    if (lines.length) fill(card, el('small', HEADING), lines)
+    for (const id of field.silent) {
+      const line = el('small', GRUDGE)
+      line.className = 'stance'
+      panel.querySelector(`.lineupCard [data-rider="${id}"]`)?.append(line)
+    }
     const { top, height } = panel.getBoundingClientRect()
     const by = Math.min(height - before, 2 * (top - EDGE))
     panel.style.setProperty('--lift', Math.max(0, by) + 'px')
@@ -93,10 +100,13 @@ export function gateTips({ field, heat, hud, panel }) {
         kept = true
         field.knowledge().catch(() => {})
       }
-      if (!lines?.length) return
-      if (waiting) {
-        if (!card.firstChild) lift()
-      } else if (!over.firstChild) {
+      if (!lines) return
+      if (waiting && !drawn) {
+        drawn = true
+        lift()
+      }
+      if (!lines.length) return
+      if (!waiting && !over.firstChild) {
         // Read out once, on the card or here.
         if (card?.firstChild) over.removeAttribute('role')
         fill(over, el('small', HEADING), lines)

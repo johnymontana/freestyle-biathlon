@@ -64,6 +64,8 @@ export async function runMindHeat(
     engine,
     world = null,
     event,
+    // The player's own, as openMinds takes it. A field without a player races the same with any.
+    difficulty,
     lines,
     lattice,
     // The mind. What is not named here is openMinds' own default, so it is the mind the game races.
@@ -102,6 +104,7 @@ export async function runMindHeat(
     lines,
     lattice,
     event,
+    difficulty,
     map,
     knows,
     teach,
@@ -158,7 +161,7 @@ export async function simulateMinds(
   settings,
   { engine, world = null, rate, budgetMs, wait, learning } = {},
 ) {
-  const { seed, rules = '1', format = null } = settings
+  const { seed, rules = '1', format = null, difficulty } = settings
   const setup = heatSetup(course, { ...settings, policy: 'mind' })
   const watch = qualityObserver()
   const entries = setup.make()
@@ -174,6 +177,7 @@ export async function simulateMinds(
     budgetMs,
     wait,
     learning,
+    difficulty,
     brains: entries.brains,
     ...setup.options,
   })

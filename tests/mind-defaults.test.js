@@ -51,6 +51,7 @@ test('a field opened as the game opens it is steered by that and nothing else', 
   const field = await openMinds(engine, heat, {
     lines,
     event: null,
+    difficulty: 'hard',
     world: () => world,
     rate: 5,
     callMs: 1,
@@ -77,8 +78,10 @@ test('the comparison races the same mind, and --map off still takes its map away
 })
 
 // What the game may give openMinds. None of it steers a rider: what does is MIND's alone. The signal
-// says only that the heat has gone on without its minds (ADR 0062), so that none opens after that.
-const PLAIN = ['lines', 'event', 'world', 'rate', 'callMs', 'brains', 'signal']
+// says only that the heat has gone on without its minds (ADR 0062), so that none opens after that. The event
+// and the difficulty say how the riders feel about the player as the heat starts, which no field without a
+// player can show: the comparison races the same heats with any (#457, ADR 0066).
+const PLAIN = ['lines', 'event', 'difficulty', 'world', 'rate', 'callMs', 'brains', 'signal']
 
 // The options that the one openMinds call in a source text names.
 function optionsGiven(text) {

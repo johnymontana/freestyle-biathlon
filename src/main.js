@@ -1491,7 +1491,7 @@ const relateWorlds = __RELATE__
 // relateWorlds does. `start` is the heat's relateIn, `scene` the signal of its load.
 const openFieldMinds =
   __RELATE__ && relateOn
-    ? async (heat, lines, brains, { engine: opening, asked, signal }, scene) => {
+    ? async (heat, lines, brains, { engine: opening, asked, signal }, scene, difficulty) => {
         const engine = await opening
         if (!engine) return
         let showTips
@@ -1508,6 +1508,7 @@ const openFieldMinds =
             const field = openMinds(engine, heat, {
               lines,
               event: circuitHeat ? circuit.event : null,
+              difficulty,
               world: () => relateWorlds.current,
               rate: rateFor(graphics.level),
               callMs: FRAME_CALL_MS,
@@ -1814,7 +1815,9 @@ async function startSki(course, signal) {
     : format === 'race'
       ? undefined
       : heatOptions(format, { lines: baked, rules })
-  const pace = lineup ? lineup.pace : (fromSetting[options.difficulty] ?? 'normal')
+  // The player's own, by which some rivals start with a grudge (#457). A Circuit's stage may race another band.
+  const difficulty = lineup?.difficulty ?? fromSetting[options.difficulty] ?? 'normal'
+  const pace = lineup?.pace ?? difficulty
   run?.session?.close()
   run = drill
     ? drill.practiceRun(
@@ -1914,7 +1917,7 @@ async function startSki(course, signal) {
       .then((opened) => opened && !signal.aborted && monitor.noteRelate(opened))
   // The minds of a visit's first heat open once the course is drawn, behind the line-up card and during
   // the countdown (stepRace). Later ones are asked for before the terrain takes the page.
-  const minds = relateIn && openFieldMinds(run.heat, lines.value, brains, relateIn, signal)
+  const minds = relateIn && openFieldMinds(run.heat, lines.value, brains, relateIn, signal, difficulty)
   await relateIn?.send(minds)
   signal.throwIfAborted()
   await world.load(race)
