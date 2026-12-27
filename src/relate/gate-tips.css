@@ -37,6 +37,16 @@
   grid-column: 1/-1;
   margin-bottom: 12px;
 }
+/* On a phone on its side the key moments and their buttons fill the screen, so the card comes after them. */
+@media (max-height: 580px) and (orientation: landscape) {
+  .panel:has(.result) > .gateTips {
+    order: 1;
+    margin-bottom: 8px;
+  }
+  .panel:has(.result) > .gateTips ~ .heatStory ~ * {
+    order: 2;
+  }
+}
 
 /* Over the countdown, under the course's name. */
 #hud > .gateTips {

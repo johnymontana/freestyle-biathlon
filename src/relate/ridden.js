@@ -13,7 +13,7 @@ const CLOSE = 5
 const metres = ({ skier }) => skier[skierIndex.d]
 // Whether the skier of a frame is on the snow and up.
 const onSnow = ({ phase, air, ramp, down, snow }) => phase === 'ski' && !air && !ramp && !down && !!snow
-// The kinds of trouble under the skis at a frame. A tape has thousands and few of them have any.
+// The kinds of trouble under the skis at a frame.
 const kindsOf = ({ snow }) => KINDS.filter((kind) => snow.values[snowIndex[kind]] > UNDERFOOT[kind])
 // The spot under the skis at a frame.
 function footing({ line, skier }) {
@@ -36,13 +36,17 @@ function blames(event, kinds) {
 // `trouble`, 'tree' or 'fall', and `at`, the spot of it.
 export function ridden({ course, frames }, events, player) {
   const seen = new Map()
-  for (const frame of frames)
-    if (onSnow(frame))
-      for (const kind of kindsOf(frame)) {
-        const { station, lane } = footing(frame)
-        const spot = `r${course.run}:s${station}:l${lane}`
-        if (!seen.has(kind + spot)) seen.set(kind + spot, { kind, spot, station, lane })
-      }
+  for (const frame of frames) {
+    // A tape has thousands of frames and the page is busy with the finish, so most end here.
+    const values = frame.snow?.values
+    if (!values || !(values[snowIndex.ice] > UNDERFOOT.ice || values[snowIndex.well] > UNDERFOOT.well))
+      continue
+    if (!onSnow(frame)) continue
+    const { station, lane } = footing(frame)
+    const spot = `r${course.run}:s${station}:l${lane}`
+    for (const kind of kindsOf(frame))
+      if (!seen.has(kind + spot)) seen.set(kind + spot, { kind, spot, station, lane })
+  }
   const found = places([...seen.values()]).map((spots) => ({ kind: spots[0].kind, spots }))
   for (const event of events) {
     if (event.rider !== player || !['tree', 'fall'].includes(event.kind)) continue

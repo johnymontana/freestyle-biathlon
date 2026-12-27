@@ -205,6 +205,19 @@ test('the results say who knew, the same after the run home is watched as after 
     assert.ok(await page.locator('#panel > .primary').evaluate((el) => el === document.activeElement))
     assert.equal(await card.getAttribute('role'), 'status')
     await page.waitForFunction(() => !document.querySelector('#panel > .gateTips [aria-hidden]'))
+    // It takes none of the key moments' buttons off a phone's screen.
+    await page.locator('#heatStory .watch').first().waitFor()
+    for (const size of [PHONE, { width: PHONE.height, height: PHONE.width }]) {
+      await page.setViewportSize(size)
+      const hidden = await page.evaluate(() => {
+        const end = document.getElementById('panel').getBoundingClientRect().bottom
+        return [...document.querySelectorAll('.watch')].filter((b) => b.getBoundingClientRect().bottom > end)
+          .length
+      })
+      assert.equal(hidden, 0, `${size.width} px wide`)
+      assert.ok(await card.isVisible())
+    }
+    await page.setViewportSize(SMALL)
     // The replay comes back to the same results.
     await page.getByRole('button', { name: 'Watch replay' }).first().click()
     await page.locator('#overlay').waitFor({ state: 'hidden' })
