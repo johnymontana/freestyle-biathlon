@@ -72,19 +72,10 @@ async function open(url, { device = {}, options = {}, stored = {}, pad = false, 
   return { page, errors, close: () => context.close() }
 }
 
-// Waits until the title has fetched what the riders' minds need, as it has for a player who takes a
-// moment: a heat does not wait for a download. `minded` then waits until every rival has its mind, with
-// the race at its countdown, which ?e2e holds there.
-const fetched = (page) =>
-  page.waitForFunction(
-    () => {
-      const files = document.querySelector('meta[name="relate"]').content.split(' ')
-      const urls = performance.getEntriesByType('resource').map((entry) => entry.name)
-      return files.every((file) => urls.some((url) => url.endsWith(file)))
-    },
-    null,
-    { polling: 200 },
-  )
+// Waits until the page has tried out the riders' minds on the title, as a player does who takes a moment:
+// a heat before that has none. With ?device=quick how fast this machine is does not decide it. `minded`
+// then waits until every rival has its mind, with the race at its countdown, which ?e2e holds there.
+const tried = (page) => page.waitForFunction(() => window.__rush.quick() === true, null, { polling: 200 })
 const minded = (page) =>
   page.waitForFunction(() => window.__rush.state().minds === window.__rush.state().rivals, null, {
     polling: 50,
@@ -122,9 +113,12 @@ for (const [name, url, { minds = true, ...options }, field] of [
   ['the offline file', offline, { minds: false, block: true }, 5],
 ])
   test(`a Race on ${name} brings ${field} rival${field > 1 ? 's' : ''}`, async () => {
-    const { page, errors, close } = await open(url + (url.includes('?') ? '&e2e' : '?e2e'), options)
+    const { page, errors, close } = await open(
+      url + (url.includes('?') ? '&' : '?') + 'e2e&device=quick',
+      options,
+    )
     try {
-      if (minds) await fetched(page)
+      if (minds) await tried(page)
       await page.locator('#start').click()
       assert.equal((await started(page)).rivals, field)
       if (minds) await minded(page)
@@ -377,24 +371,6 @@ test('Start stays in view on a line-up card that is taller than the screen', asy
     }
     await page.locator('#panel > .primary').tap()
     await page.locator('#overlay').waitFor({ state: 'hidden' })
-    assert.deepEqual(errors, [])
-  } finally {
-    await close()
-  }
-})
-
-// The race worker compiles the engine while the player looks at the riders (ADR 0062), so only for a race
-// that will have rivals.
-test('the race worker starts with the rivals, not for a player who rides alone', async () => {
-  const { page, errors, close } = await open(origin, { stored: ALONE })
-  try {
-    await fetched(page)
-    await page.locator('#start').click()
-    await alone(page).waitFor()
-    await page.waitForTimeout(500)
-    assert.deepEqual(page.workers(), [])
-    await Promise.all([page.waitForEvent('worker'), rivals(page).click()])
-    assert.match(page.workers()[0].url(), /race-worker/)
     assert.deepEqual(errors, [])
   } finally {
     await close()

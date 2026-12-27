@@ -59,7 +59,7 @@ export function relateFiles(list, { get = (...args) => fetch(...args), onDone = 
     load,
     // Leaves the connection to a scene that loads. The files under way start again later.
     pause,
-    // After the scene: what failed is left to the next start of a heat.
+    // After the scene: what failed is left to the next time the riders or the results are up.
     resume: () => failed || load(),
   }
 }

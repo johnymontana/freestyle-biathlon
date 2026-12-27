@@ -8,14 +8,22 @@ import { SUBSTEP } from './race.js'
 import { cast } from './rivals/personas.js'
 import { PLAYER } from './rivals/field.js'
 
-// -> { seed, finale, prerace } with ?e2e, else null. ?seed=N fixes the heat's seed, 1 by default.
+// -> { seed, finale, prerace, best, quickMs } with ?e2e, else null. ?seed=N fixes the heat's seed, 1 by default.
 // ?finale keeps the finish flow (#186), which a piloted run otherwise skips for the results, and
-// ?prerace the rider select and line-up card (#185), which it otherwise skips for the start.
+// ?prerace the rider select and line-up card (#185), which it otherwise skips for the start. ?best lets
+// the run set the player's best, which it otherwise only reads. ?device=quick takes any device for a quick
+// one once its practice is over (src/relate/quick.js), and ?device=slow none.
 export function e2eOptions(search) {
   const q = new URLSearchParams(search)
   if (!q.has('e2e')) return null
   const seed = Number.parseInt(q.get('seed') ?? '', 10)
-  return { seed: Number.isFinite(seed) ? seed >>> 0 : 1, finale: q.has('finale'), prerace: q.has('prerace') }
+  return {
+    seed: Number.isFinite(seed) ? seed >>> 0 : 1,
+    finale: q.has('finale'),
+    prerace: q.has('prerace'),
+    best: q.has('best'),
+    quickMs: { quick: 1e9, slow: 0 }[q.get('device')],
+  }
 }
 
 // The pilot's persona: a strong all-rounder from the cast, under the player's id.
@@ -67,7 +75,8 @@ function poseHashes(world) {
 // keys and steer the page holds now; pilot() gives the player's policy drive, or null; minds() is the
 // field of open rider minds, or null; waited() is what the start spent on Relate, in ms;
 // tips() reads what they told the player;
-// fetched() is whether the page has downloaded what a heat needs of it.
+// fetched() is whether the page has downloaded what a heat needs of it, and quick() whether the device has
+// shown itself quick enough for minds, or null while that is open.
 export function installE2E(game) {
   const counts = (events) => events.reduce((n, e) => ((n[e.kind] = (n[e.kind] ?? 0) + 1), n), {})
   const state = () => {
@@ -118,6 +127,7 @@ export function installE2E(game) {
     fetched: () => game.fetched(),
     // What the rivals told the player at the start (#455): playerTips of ./relate/paddock.js, or null.
     tips: () => game.tips(),
+    quick: () => game.quick(),
     // Steps `seconds` of race time, or until the player finishes. With pilot the policy drives
     // the player; without it the keys and touch the page holds do. Once the player has finished,
     // the rest of the field is run out at once, as the results panel would over many frames, and

@@ -209,7 +209,12 @@ test('changing scout regions leaves the Logan Pass chase, panorama and replay at
   const view = () => [camera.matrixWorld.toArray(), camera.fov, labels()]
   Object.assign(race, { phase: 'ski', speed: 20 })
   Object.assign(world, { mode: 1, seconds: 12, lastTime: 12 })
+  // The rivals choose their levels of detail by the drawing buffer's height and the frame's clock (#451).
+  let given
+  world.rivals = { views: [], live: [], update: (...all) => (given = all.at(-1)), effects: () => [] }
   world.render(12)
+  assert.deepEqual([given.height, given.t], [720, 12])
+  world.rivals = null
   const chase = view()
   assert.ok(labels().some(([name]) => name === 'Piegan Mountain'))
   const tape = new ReplayTape(race)
