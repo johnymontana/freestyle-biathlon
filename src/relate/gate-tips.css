@@ -43,6 +43,12 @@
   /* Lines that come late are over the player's place for the first seconds of the race. */
   z-index: 1;
 }
+/* But never over the count or a warning, such as of an animal in the way. */
+#count,
+#event,
+#notice {
+  z-index: 2;
+}
 #hud > .gateTips:not(:empty) {
   padding: 7px 14px 8px;
   border: 1px solid #57edff;
