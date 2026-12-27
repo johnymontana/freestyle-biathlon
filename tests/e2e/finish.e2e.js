@@ -53,19 +53,29 @@ async function visit(query, viewport) {
       window.draws++
       return drawElements.apply(this, args)
     }
-    // The race worker: what it was asked, and answers that come `answerMs` later.
+    // The race worker: what it was asked, and answers that come `answerMs` later, or never to a read of
+    // the statements whose name starts with `mute`.
     window.asked = []
     window.answerMs = 0
+    window.mute = null
+    const muted = new Set()
     window.Worker = new Proxy(Worker, {
       construct(Worker, args) {
         const worker = new Worker(...args)
         if (!/race-worker/.test(args[0])) return worker
         return {
-          postMessage: (message) => (window.asked.push(message.op), worker.postMessage(message)),
+          postMessage(message) {
+            window.asked.push(message.op)
+            if (window.mute && message.statement?.startsWith(window.mute)) muted.add(message.id)
+            worker.postMessage(message)
+          },
           terminate: () => worker.terminate(),
           set onmessage(hear) {
-            worker.onmessage = ({ data }) =>
-              window.answerMs ? setTimeout(hear, window.answerMs, { data }) : hear({ data })
+            worker.onmessage = ({ data }) => {
+              if (muted.has(data.id)) return
+              if (window.answerMs) setTimeout(hear, window.answerMs, { data })
+              else hear({ data })
+            }
           },
         }
       },
@@ -82,9 +92,10 @@ async function visit(query, viewport) {
 
 const state = (page) => page.evaluate(() => window.__rush.state())
 
-// A heat of seven rivals with minds, raced to the moment the player crosses the line.
-async function atTheLine() {
-  const visited = await visit('?run=13&rivals=7&e2e&finale&seed=40062', SMALL)
+// A heat of seven rivals with minds, raced to the moment the player crosses the line. `idle` is how long the
+// player stands on their skis and does nothing before they race.
+async function atTheLine({ idle = 0, settled = false } = {}) {
+  const visited = await visit('?run=13&rivals=7&relate=1&e2e&finale&best&seed=40062', SMALL)
   const { page } = visited
   await page.waitForFunction(
     () => {
@@ -99,11 +110,12 @@ async function atTheLine() {
   await page.evaluate(() => document.getElementById('start').click())
   await page.waitForFunction(() => window.__rush.state()?.minds === 7, null, { polling: 100 })
   assert.equal((await state(page)).phase, 'count')
+  if (idle) await page.evaluate((s) => window.__rush.advance(s, { settle: false }), idle)
   await page.evaluate(() => window.__rush.advance(400, { pilot: true, settle: false }))
   await page.locator('.finale').waitFor({ state: 'visible' })
   const line = await state(page)
   assert.equal(line.phase, 'done')
-  assert.equal(line.settled, false, 'rivals are still on the course')
+  assert.equal(line.settled, settled, settled ? 'every rival is home' : 'rivals are still on the course')
   return { ...visited, line }
 }
 
@@ -125,7 +137,7 @@ test('the riders keep their minds after the player has finished, and a skip wait
 
 for (const [name, viewport] of Object.entries({ desktop: DESKTOP, phone: PHONE }))
   test(`a long wait after a skip shows who is home and lets the player leave, ${name}`, async () => {
-    const { page, errors, close } = await atTheLine()
+    const { page, errors, line, close } = await atTheLine()
     try {
       const bar = page.locator('.finale')
       const [skip, leave] = [bar.getByRole('button', { name: 'Skip' }), bar.locator('.leave')]
@@ -159,6 +171,10 @@ for (const [name, viewport] of Object.entries({ desktop: DESKTOP, phone: PHONE }
       await page.locator('#start').waitFor({ state: 'visible' })
       assert.equal(await bar.count(), 0)
       assert.equal(await state(page), null)
+      // The heat was left, and what the player skied in it counts.
+      const best = await page.evaluate(() => localStorage.getItem('rush.best.rising-wolf.rules3'))
+      assert.ok(line.score > 0)
+      assert.equal(best, String(line.score))
       const freed = () => window.asked.filter((op) => op === 'free').length >= 7
       await page.waitForFunction(freed, null, { polling: 100 })
       assert.deepEqual(errors, [])
@@ -166,6 +182,36 @@ for (const [name, viewport] of Object.entries({ desktop: DESKTOP, phone: PHONE }
       await close()
     }
   })
+
+// The results wait for no engine: the career keeps the story's moments when they come within a second.
+test('a results story that never comes keeps the heat out of the career for a second only', async () => {
+  const { page, errors, close } = await atTheLine()
+  try {
+    await page.evaluate(() => (window.mute = 'heatGraph.result'))
+    await page.keyboard.press('Escape')
+    await page.locator('#standings').waitFor({ state: 'visible' })
+    // The page gives a silent worker up after 30 seconds, and the story with it.
+    const written = () => JSON.parse(localStorage.getItem('glacier.career.v1') ?? '[]').length > 0
+    await page.waitForFunction(written, null, { polling: 100, timeout: 20_000 })
+    assert.equal(await page.locator('#heatStory').textContent(), '')
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
+
+test("a player who comes in last ends the heat, and its riders' turns with it", async () => {
+  const { page, errors, close } = await atTheLine({ idle: 120, settled: true })
+  try {
+    const records = () => page.evaluate(() => window.asked.filter((op) => op === 'record').length)
+    const before = await records()
+    await page.waitForTimeout(2000)
+    assert.equal(await records(), before)
+    assert.deepEqual(errors, [])
+  } finally {
+    await close()
+  }
+})
 
 // A career of one heat, as Back up career writes it.
 const BACKUP = {

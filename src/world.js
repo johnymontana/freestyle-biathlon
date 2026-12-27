@@ -1964,9 +1964,11 @@ export class World {
         // The rival the Shooter camera stands by is always drawn as a skier (#327).
         pair: replay?.pair ?? (replay?.shooter ? replay.following : null),
         ranging,
+        height: this.renderer.domElement.height,
+        t,
       })
     }
-    // Spray and tracks for the player and the rivals posed this frame, nearest first (#167).
+    // Spray and tracks for the player and the rivals drawn this frame, nearest first (#167).
     const riders = [
       {
         key: 'player',

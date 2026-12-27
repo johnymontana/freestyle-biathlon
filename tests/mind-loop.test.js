@@ -4,7 +4,7 @@ import test from 'node:test'
 import { assertBudget, rows, run } from '../scripts/relate/engine.mjs'
 import { STEP } from '../src/terrain.js'
 import { LANES } from '../src/relate/lattice.js'
-import { FRAME_BUDGET_MS, QUIET_COUNT, rateFor, scheduler } from '../src/relate/scheduler.js'
+import { FRAME_BUDGET_MS, QUIET_COUNT, breather, rateFor, scheduler } from '../src/relate/scheduler.js'
 import { intentFrom, treeSight } from '../src/relate/think.js'
 import { laneAt, sightOf } from '../src/relate/senses.js'
 import * as catalog from '../src/relate/statements/mind.js'
@@ -21,6 +21,25 @@ import { openMinds, tapedMinds } from '../src/relate/minds.js'
 const { createMind, freeMind, observe, profileOf } = await import('../src/relate/mind.js')
 
 const env = { mode: 1, seconds: 12, drift: 15 }
+
+test('work of many parts gives way to the page once a task has taken its time, and not before', async () => {
+  let at = 0
+  const between = breather(50, () => at)
+  assert.equal(between(), null)
+  at = 49
+  assert.equal(between(), null)
+  at = 50
+  const rest = between()
+  let rested = false
+  rest.then(() => (rested = true))
+  await null
+  assert.equal(rested, false)
+  await rest
+  at = 99
+  assert.equal(between(), null)
+  at = 100
+  assert.ok(between())
+})
 
 test('the scheduler gives one rider a frame, each at most `rate` a second, and none when it must not', () => {
   assert.deepEqual([rateFor(0), rateFor(1), rateFor(2)], [2, 5, 5])

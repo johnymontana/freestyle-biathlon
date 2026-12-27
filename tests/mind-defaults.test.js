@@ -78,7 +78,9 @@ test('the comparison races the same mind, and --map off still takes its map away
 
 // What the game may give openMinds. None of it steers a rider: what does is MIND's alone. The signal
 // says only that the heat has gone on without its minds (ADR 0062), so that none opens after that.
-const PLAIN = ['lines', 'event', 'world', 'rate', 'callMs', 'brains', 'signal']
+// `between` only paces when each rider's graph is asked for: the graphs and the heat are the same
+// without it (tests/mind-join.test.js).
+const PLAIN = ['lines', 'event', 'world', 'rate', 'callMs', 'brains', 'signal', 'between']
 
 // The options that the one openMinds call in a source text names.
 function optionsGiven(text) {

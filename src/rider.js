@@ -207,8 +207,8 @@ function carrier(scene, body, torso) {
 // Metres from the pivot that bounds every pose. The pole baskets reach 1.82 m in a grab.
 export const reach = 2.1
 
-// The GLB holds the full skier, eleven meshes with cloth shapes, and lower levels for
-// distant riders, each one skinned mesh on the same skeleton.
+// The GLB holds the full skier, eleven meshes with cloth shapes, and lower levels for distant
+// riders and the rivals past a profile's limit, each one skinned mesh on the same skeleton.
 export const levels = [null, 'Level1', 'Level2']
 
 // Distances in metres, seen at 1080p through a 60° view, from which level 1, level 2 and the
@@ -229,17 +229,21 @@ export function detailAt(distance, fov, height, airborne = false) {
   return airborne ? Math.min(detail, 2) : detail
 }
 
-// Keeps one level's meshes and drops the rest, before anything is bound or uploaded.
-function keepLevel(scene, level) {
-  const own = levels[level]
+// Keeps the meshes of these levels and drops the rest, before anything is bound or uploaded.
+// Returns the kept meshes by level.
+function keepLevels(scene, keep) {
+  const kept = new Map(keep.map((level) => [level, []]))
   const drop = []
   scene.traverse((obj) => {
     if (!obj.isSkinnedMesh) return
-    const named = levels.includes(obj.name)
-    if (own ? obj.name !== own : named) drop.push(obj)
+    const own = kept.get(Math.max(0, levels.indexOf(obj.name)))
+    if (own) own.push(obj)
+    else drop.push(obj)
   })
   for (const obj of drop) obj.removeFromParent()
-  if (own && !scene.getObjectByName(own)) throw new Error('Missing skier level ' + own)
+  for (const [level, meshes] of kept)
+    if (!meshes.length) throw new Error('Missing skier level ' + (levels[level] ?? 0))
+  return kept
 }
 
 // The clock a pose plays to: three seconds into the countdown at Go, then the race's own.
@@ -248,12 +252,14 @@ export const poseClock = (r) => r.elapsed + (r.phase === 'count' ? 3 - r.count :
 const patched = new WeakSet()
 
 // A fresh GLB scene belongs to each World.load. The live run and replay
-// share it, with no animation clock or mutable state outside the supplied pose. look: the
-// rider's outline (#165), a persona's silhouette; the player's is the model's own.
+// share it, with no animation clock or mutable state outside the supplied pose. level: the one
+// level to build, or a list of them on the one skeleton, of which show(level) draws one and
+// meshes(level) gives the parts. look: the rider's outline (#165), a persona's silhouette; the
+// player's is the model's own.
 export function skier(sky, scene, level = 0, look = PLAIN) {
   wardrobe(scene)
-  keepLevel(scene, level)
-  const shapes = level === 0
+  const kept = keepLevels(scene, [level].flat())
+  const shapes = kept.has(0)
   const root = new T.Group(),
     pivot = new T.Group(),
     body = new T.Group()
@@ -316,5 +322,10 @@ export function skier(sky, scene, level = 0, look = PLAIN) {
     rifle?.pose(frame)
     return frame
   }
-  return { root, pose, set, sides, rig }
+  const meshes = (level) => kept.get(level)
+  function show(level) {
+    for (const [own, parts] of kept) for (const m of parts) m.visible = own === level
+  }
+  show([level].flat()[0])
+  return { root, pose, set, sides, rig, meshes, show }
 }

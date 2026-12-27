@@ -12,6 +12,16 @@ export const FRAME_BUDGET_MS = 2
 // call through, and more while that frame's calls have taken under this many ms.
 export const FRAME_CALL_MS = 1
 
+// Work of many parts that no frame waits for, such as asking for a visit's first minds: await what this
+// returns between two parts. It is null until the task has run for `ms`, then a new task.
+export function breather(ms = 50, now = () => performance.now()) {
+  let from = now()
+  return () => {
+    if (now() - from < ms) return null
+    return new Promise((resolve) => setTimeout(() => ((from = now()), resolve())))
+  }
+}
+
 // The time that waits and budgets read, in ms from any start. `work` is what Relate has taken,
 // wherever it runs. `frame` is the part a drawn frame paid: with a worker just the messages. An
 // engine counts both on the clock it was created with (`now` in ./engine.js), performance.now unless

@@ -262,25 +262,25 @@ export function tapedMinds(heat, intents, brains = brainsOf(heat)) {
   return field
 }
 
-// Opens and frees a few minds that nobody races with. A browser compiles the engine a second time, for
-// speed, while it is first used: after this a field opens in about half the time. The worker gets one
-// statement at a time, and none once `idle()` is false: the player has gone on, and what the worker does
-// then slows the page.
-export async function practise(engine, course, lines, idle = () => true) {
+// Uses a race worker's engine once: opens the graphs of three riders of the cast and frees them. A browser
+// compiles an engine a second time, for speed, while it is first used. Resolves to whether it came to the
+// end. Aborting `signal` stops it at the next answer. Leaves nothing open either way.
+export async function practise(engine, course, lines, signal) {
   const lattice = sharedLattice(course)
   const feelings = circuitFeelings(null)
   for (const persona of cast.slice(0, 3)) {
-    if (!idle()) return
     const social = feelings.seed(persona, [])
     const { map, history } = MIND
     const options = { lattice, map, reprices: false, history, lines, rivals: social.rivals, social, seed: 1 }
-    const handle = await engine.create()
-    if (!handle) return
-    for (const step of seedSteps(persona, options)) {
-      if (!idle() || !(await engine.writeSteps(handle, [step]))) break
-    }
+    const handle = signal.aborted ? null : await engine.create()
+    if (!handle) return false
+    let whole = true
+    for (const step of seedSteps(persona, options))
+      if (!(whole = !signal.aborted && !!(await engine.writeSteps(handle, [step])))) break
     await engine.free(handle)
+    if (!whole) return false
   }
+  return true
 }
 
 // Opens a mind per minded rider, those in `brains`. `lattice` defaults to the course's; `lines` are its baked lines;
@@ -344,6 +344,9 @@ export async function openMinds(
     clock = meter(engine),
     // Aborted when the heat goes on without its minds: none opens after that.
     signal = null,
+    // With a race worker, what to wait for between two riders (breather in ./scheduler.js), or null to
+    // ask it for all at once. Each rider's seed is work for the page.
+    between = null,
   } = {},
 ) {
   const riders = heat.riders.filter((r) => brains.has(r.id))
@@ -377,11 +380,19 @@ export async function openMinds(
   // The race worker is asked for all of them before anything is awaited, and seeds them while the page
   // draws the course. On the page they open one at a time, so that seeding never stalls a frame for
   // all seven at once.
-  const opening = engine.seed ? riders.map(create) : []
+  const opening = engine.seed && !between ? riders.map(create) : []
   const minds = []
   const abandon = () =>
     Promise.allSettled(opening.map(async (mind) => freeMind(engine, await mind))).then(() => null)
   try {
+    for (const [i, rider] of engine.seed && between ? riders.entries() : []) {
+      if (i) await between()
+      if (signal?.aborted) return abandon()
+      const mind = create(rider, i)
+      // One that fails while the others are still being asked for is met below.
+      mind.catch(() => {})
+      opening.push(mind)
+    }
     await Promise.allSettled(opening)
     for (const [i, rider] of riders.entries()) {
       const mind = await (opening[i] ??= create(rider, i))
@@ -978,7 +989,7 @@ export async function openMinds(
     // A debug view that shows what the riders last saw attaches with true. From its next turn on
     // each rider also records the traffic in view and every event it witnessed.
     watch: (on = true) => (watched = on),
-    // The heat is over. Keep the graphs open for the results snapshot.
+    // No turn after this, and none in flight goes on. The graphs stay open.
     stopTurns,
     // The player has finished and the caller (finisher in ../rivals/field.js) races the others home
     // as fast as it likes: it calls frame() at 60 a second of race time and waits for what frame() and
