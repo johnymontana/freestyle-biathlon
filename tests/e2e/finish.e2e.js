@@ -213,11 +213,13 @@ test("a player who comes in last ends the heat, and its riders' turns with it", 
   }
 })
 
-// A heat of five rivals who have told the player what they know, raced to the player's finish.
-async function toldAtTheLine(viewport = SMALL, course = 13) {
-  const visited = await visit(`?run=${course}&rivals=5&e2e&finale&prerace&seed=1`, viewport)
+// A plain race: five rivals who have told the player what they know, raced to the player's finish. With
+// ?device=quick how fast this machine is does not decide whether they have minds.
+const PLAIN = '&e2e&finale&prerace&seed=1&device='
+async function toldAtTheLine(course = 13) {
+  const visited = await visit(`?run=${course}${PLAIN}quick`, SMALL)
   const { page } = visited
-  await page.waitForFunction(() => window.__rush.fetched(), null, { polling: 100 })
+  await page.waitForFunction(() => window.__rush.quick(), null, { polling: 100 })
   await page.locator('#start').click()
   await page.locator('#panel > .riderCard').first().waitFor()
   await page.keyboard.press('Enter')
@@ -307,7 +309,7 @@ test('the results say who knew, the same after the run home is watched as after 
 
 test('each heat has its own card of who knew, and one past neither ice nor wells has none', async () => {
   // Iceberg Lake, and after it Logan Pass.
-  const { page, errors, close } = await toldAtTheLine(SMALL, 14)
+  const { page, errors, close } = await toldAtTheLine(14)
   try {
     await page.keyboard.press('Escape')
     await results(page)
@@ -341,6 +343,43 @@ const BACKUP = {
   ],
   rels: [{ a: 2, b: 3, type: 'RODE', props: { pos: 1, time: 91.5, score: 2000 } }],
 }
+
+test('there is no card of who knew alone, in a Time Challenge or on a slow device', async () => {
+  for (const [query, panel, rivals] of [
+    ['slow', '#standings', 5],
+    ['quick&rivals=0', '#panel .outcome', 0],
+    ['quick&format=time', '#panel .outcome', 0],
+  ]) {
+    // The same course and seed as the heat with a card above.
+    const { page, errors, close } = await visit(`?run=13${PLAIN}${query}`, SMALL)
+    try {
+      if (rivals) await page.waitForFunction(() => window.__rush.quick() === false, null, { polling: 100 })
+      await page.locator('#start').click()
+      await page.locator('#panel > .riderCard').first().waitFor()
+      await page.keyboard.press('Enter')
+      if (rivals) {
+        await page.locator('#panel > .lineupCard').waitFor()
+        await page.keyboard.press('Enter')
+      }
+      await page.waitForFunction(() => window.__rush.state()?.phase === 'count', null, { polling: 50 })
+      const { minds, rivals: field } = await state(page)
+      assert.deepEqual([field, minds], [rivals, 0], query)
+      await page.evaluate(() => window.__rush.advance(400, { pilot: true, settle: false }))
+      if (rivals) {
+        await page.locator('.finale').waitFor({ state: 'visible' })
+        await page.keyboard.press('Escape')
+      }
+      await page.locator(panel).waitFor({ state: 'visible' })
+      // Longer than a late card would be waited for.
+      await page.waitForTimeout(500)
+      assert.equal(await page.evaluate(() => window.__rush.knew()), null, query)
+      assert.equal(await knew(page).count(), 0, query)
+      assert.deepEqual(errors, [])
+    } finally {
+      await close()
+    }
+  }
+})
 
 for (const [name, viewport] of Object.entries({ desktop: DESKTOP, phone: PHONE }))
   test(`the question about the career's deletion takes Escape for no and never stays open, ${name}`, async () => {
