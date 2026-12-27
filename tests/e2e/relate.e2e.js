@@ -253,6 +253,11 @@ const raceWorkers = (page) => workers(page).filter((url) => /race-worker/.test(u
 const made = (page) => page.evaluate(() => window.__race.workers)
 const makes = (page, n) =>
   page.waitForFunction((n) => window.__race.workers === n, n, { polling: 50, timeout: 30_000 })
+// Waits until the last worker is gone, which takes a moment to show.
+async function noWorkers(page, why) {
+  for (const end = Date.now() + 10_000; page.workers().length && Date.now() < end;) await pause(50)
+  assert.deepEqual(workers(page), [], why)
+}
 const hide = (page, hidden) =>
   page.evaluate((hidden) => {
     Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
@@ -468,17 +473,50 @@ test('a player who rides alone gets no race worker, and has the practice with th
     await pause(1000)
     assert.equal(await made(page), 1)
     await page.evaluate(() => window.__race.release())
-    // The rivals begin it anew.
-    await choose(page, false)
-    assert.equal(await known(page), true)
-    assert.equal(await made(page), 2)
-    await choose(page, true)
+    // The rivals begin it anew. Riding alone frees the worker after the practice too, as often as the player
+    // changes their mind.
+    for (const worker of [2, 3]) {
+      await choose(page, false)
+      assert.equal(await known(page), true)
+      assert.equal(await made(page), worker)
+      await choose(page, true)
+      await noWorkers(page, 'riding alone frees it')
+    }
     await page.locator('#panel > .primary').click()
     await page.waitForFunction(() => window.__rush.state()?.phase === 'count')
     const s = await races(page)
     assert.deepEqual([s.rivals, s.minds, s.waited], [0, 0, 0])
     const { created, freed, minds } = await page.evaluate(() => window.__race)
-    assert.deepEqual([created, freed, minds.asked], [3, 3, 0])
+    assert.deepEqual([created, freed, minds.asked], [6, 6, 0])
+    // After the run alone, a race with rivals has its minds.
+    await toTitle(page)
+    await page.locator('#start').click()
+    await choose(page, false)
+    assert.equal(await known(page), true)
+    assert.equal(await made(page), 4)
+    await page.locator('#panel > .primary').click()
+    await page.locator('#panel .lineupCard').waitFor()
+    await minded(page)
+    await fromCard(page)
+    assert.equal((await races(page)).minds, RIVALS)
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
+test('the results of a Time Challenge start no race worker', async () => {
+  const from = await site()
+  const context = await visitor()
+  await context.addInitScript(raceLine, false)
+  try {
+    const { page, errors } = await visit(context, from.origin + '?run=13&format=time&e2e&device=quick')
+    await fetched(page)
+    await start(page)
+    await toResults(page)
+    await pause(1000)
+    assert.equal(await made(page), 0)
     assert.deepEqual(errors, [])
   } finally {
     await context.close()
@@ -558,8 +596,7 @@ test('the race worker practises on the title when rivals are to come, and the to
       const { page, errors } = await title(query)
       await worker(page)
       await fly(page)
-      for (const end = Date.now() + 10_000; page.workers().length && Date.now() < end;) await pause(50)
-      assert.deepEqual(workers(page), [], 'the tour frees it')
+      await noWorkers(page, 'the tour frees it')
       assert.deepEqual(errors, [])
       await page.close()
     }

@@ -1067,9 +1067,10 @@ function chooseRider() {
             onChoose(value) {
               alone = value
               saveAlone(alone)
-              // The race worker practises for rivals only.
+              // The race worker is for rivals only. It is ended even after its practice, since it holds
+              // some 120 MB, and a player who takes the rivals back has another practice.
               if (quickRivals()) warmRelate(quickRivals)
-              else quick?.go()
+              else quick?.leave()
             },
           }
         : null,
