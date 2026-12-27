@@ -100,13 +100,13 @@ import { dropFor, flightGuide } from './flight-sites.js'
 import { helicopterViews } from './helicopter-views.js'
 import { createFlightControls } from './flight-controls.js'
 import { along as alongText, height as heightText, inUnits, short, speedNumber } from './carto/units.js'
-import { UNDERFOOT } from './ski-contact.js'
 import { Race, SUBSTEP, loopAt, rangeName, rulesetOf, time, wipeout } from './race.js'
 import { STAGES, gradeOf } from './range-grades.js'
 import { Sound, tracks } from './audio.js'
 import { uiCue } from './audio/ui.js'
 import { rangeCues, rangeTracker } from './audio/range-cues.js'
 import { knockNotice } from './hud/knock.js'
+import { surface } from './hud/surface.js'
 import { forecasts } from './weather.js'
 import { nextCourse, personalBest } from './course-identity.js'
 import { clamp, makeCourse, lines } from './geo.js'
@@ -2981,23 +2981,9 @@ function styleHUD(r) {
   const s = r.contact
   show('surface', !!s && !flight)
   if (s && !flight && (frame % 5 === 0 || s.shock > 0.92 || !$('surface').textContent)) {
-    const text =
-      s.shock > 0.1
-        ? 'Recovering'
-        : s.well > UNDERFOOT.well
-          ? 'Tree well'
-          : s.ice > UNDERFOOT.ice
-            ? 'Ice · low grip'
-            : s.moguls > 0.49
-              ? 'Moguls'
-              : s.powder < 0.1
-                ? 'Packed snow'
-                : 'Powder · ' + Math.round(s.powder * 20) * 5 + ' cm'
+    const { text, caution } = surface(s)
     set('surface', inUnits(text))
-    $('surface').classList.toggle(
-      'caution',
-      s.shock > 0.1 || s.well > UNDERFOOT.well || s.ice > UNDERFOOT.ice,
-    )
+    $('surface').classList.toggle('caution', caution)
   }
   show('combo', flight)
   show('trickKeys', flight)

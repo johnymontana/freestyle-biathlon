@@ -10,6 +10,7 @@ import { randomFrom } from '../src/botany.js'
 import { setUnits } from '../src/carto/units.js'
 import { makeCourse } from '../src/geo.js'
 import { Heat, human } from '../src/heat.js'
+import { surface } from '../src/hud/surface.js'
 import { circuitFeelings } from '../src/relate/feelings.js'
 import { gateTips } from '../src/relate/gate-tips.js'
 import { startGate } from '../src/relate/gossip.js'
@@ -63,6 +64,14 @@ test('a place is ridden over from as much ice or well as the readout names, on t
   assert.deepEqual(met([frame(500, 0, { ice: 0.42, well: 0.2 })]), [])
   for (const off of [{ air: {} }, { ramp: {} }, { down: {} }, { phase: 'range' }, { snow: null }])
     assert.deepEqual(met([frame(500, 0, { ...ice, ...off })]), [])
+  // The readout itself: what it calls ice or a tree well is a place, and nothing less is.
+  const quiet = { shock: 0, moguls: 0, powder: 0 }
+  for (const kind of ['ice', 'well'])
+    for (let much = 0.1; much < 0.6; much += 0.01) {
+      const { text } = surface({ ...quiet, ice: 0, well: 0, [kind]: much })
+      const says = text.startsWith(kind === 'ice' ? 'Ice' : 'Tree well')
+      assert.equal(met([frame(500, 0, { [kind]: much })]).length, Number(says), `${much} of ${kind}: ${text}`)
+    }
   // A shortcut has its own lanes, about its own line.
   const d = Math.ceil(fork.enter / 10) * 10 + 20
   const [place] = met([frame(d, 2, { ...ice, line: fork })])
@@ -331,6 +340,11 @@ test('a bluff is named from its source, and never counts as a warning or as know
   // A lie that comes true by chance is no knowledge, no warning and no silence.
   assert.deepEqual(say([over(118)], lie(118, 4)), [bluff('in the middle at 1.18 km')])
   assert.deepEqual(say([over(118, { tree: false })], lie(118, 4)), [bluff('in the middle at 1.18 km')])
+  // Nor is one that only another rival was told.
+  assert.deepEqual(say([over(59)], know(59, [3], [], { source: 'bluff' })), [])
+  assert.deepEqual(say([over(59)], know(59, [0, 1]), know(59, [3], [], { source: 'bluff' })), [
+    `You rode over ice at 590 m. ${names[0]} and ${names[1]} knew and kept quiet.`,
+  ])
   // An honest tip beside it, on the same line before the start, keeps its own place.
   assert.deepEqual(say([over(116)], know(116, [0], [0]), lie(118, 4)), [
     `${names[0]} warned you of the ice at 1.16 km, and you rode over it.`,

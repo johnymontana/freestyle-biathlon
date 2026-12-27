@@ -4,7 +4,7 @@ import { cos, exp, hypot, sin, square, tanh } from './portable-math.js'
 // The HUD message for a tree strike. Reports find strikes by their 'tree' event kind.
 const TREE_STRIKE = 'Tree strike'
 // From how much ice or tree well under the skis on the player is told of it: by the readout above the
-// speedometer, and after a heat by the card of what the rivals knew (./relate/who-knew.js).
+// speedometer (./hud/surface.js), and after a heat by the card of what the rivals knew (./relate/ridden.js).
 export const UNDERFOOT = { ice: 0.42, well: 0.2 }
 
 export function suspension() {

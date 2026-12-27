@@ -173,17 +173,21 @@ async function toldAtTheLine(viewport = SMALL, course = 13) {
   const { page } = visited
   await page.waitForFunction(() => window.__rush.fetched(), null, { polling: 100 })
   await page.locator('#start').click()
+  await toTheLine(page)
+  return visited
+}
+// From the choice of a rider on. snow: whether the course has any that the rivals speak of.
+async function toTheLine(page, { snow = true } = {}) {
   await page.locator('#panel > .riderCard').first().waitFor()
   await page.keyboard.press('Enter')
   await page.locator('#panel > .lineupCard').waitFor()
   await page.waitForFunction(() => window.__rush.state()?.minds === 5, null, { polling: 50 })
   await page.waitForFunction(async () => (await window.__rush.tips())?.length >= 0, null, { polling: 50 })
-  if (course === 13) await page.locator('#panel > .gateTips li').first().waitFor()
+  if (snow) await page.locator('#panel > .gateTips li').first().waitFor()
   await page.keyboard.press('Enter')
   await page.locator('#overlay').waitFor({ state: 'hidden' })
   await page.evaluate(() => window.__rush.advance(400, { pilot: true, settle: false }))
   await page.locator('.finale').waitFor({ state: 'visible' })
-  return visited
 }
 const results = (page) => page.locator('#standings').waitFor({ state: 'visible' })
 const knew = (page) => page.locator('#panel > .gateTips')
@@ -201,7 +205,15 @@ test('the results say who knew, the same after the run home is watched as after 
     lines = await card.locator('li').allTextContents()
     assert.ok(lines.length > 0 && lines.length <= 3)
     for (const line of lines) assert.match(line, /^(You .+ at |.+ warned you of ).+\.$/)
-    assert.equal(await card.locator('small').textContent(), 'Who knew?')
+    // A heading like that of the key moments.
+    const looks = (heading) =>
+      heading.evaluate((el) => {
+        const { fontSize, fontWeight, color, letterSpacing, textTransform } = getComputedStyle(el)
+        return [fontSize, fontWeight, color, letterSpacing, textTransform]
+      })
+    const heading = card.getByRole('heading', { name: 'Who knew?' })
+    const moments = page.locator('#heatStory h3').first()
+    assert.deepEqual(await looks(heading), await looks(moments))
     assert.ok(await page.locator('#panel > .primary').evaluate((el) => el === document.activeElement))
     assert.equal(await card.getAttribute('role'), 'status')
     await page.waitForFunction(() => !document.querySelector('#panel > .gateTips [aria-hidden]'))
@@ -247,9 +259,16 @@ test('the results say who knew, the same after the run home is watched as after 
   }
 })
 
-test('a course with neither ice nor wells has no card of who knew', async () => {
-  const { page, errors, close } = await toldAtTheLine(SMALL, 1)
+test('each heat has its own card of who knew, and one past neither ice nor wells has none', async () => {
+  // Iceberg Lake, and after it Logan Pass.
+  const { page, errors, close } = await toldAtTheLine(SMALL, 14)
   try {
+    await page.keyboard.press('Escape')
+    await results(page)
+    assert.ok(await knew(page).isVisible())
+    await page.getByRole('button', { name: 'Next course' }).click()
+    await toTheLine(page, { snow: false })
+    assert.equal((await state(page)).course, 'logan-pass')
     await page.keyboard.press('Escape')
     await results(page)
     assert.deepEqual(await page.evaluate(() => window.__rush.knew()), [])
