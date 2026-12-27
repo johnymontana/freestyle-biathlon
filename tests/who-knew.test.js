@@ -110,6 +110,10 @@ test('a place is one patch of the snow, with all the spots on it that a rival ca
   assert.deepEqual(first.patch, lanes(50, 51, 52))
   assert.deepEqual(second.patch, lanes(53, 54))
   assert.deepEqual(well.patch, new Set(['r13:s50:l7']))
+  // The wells of two trees close together.
+  const trees = snowed((d) => ({ well: Number(between(d, 499, 501) || between(d, 503, 505)) }))
+  const wells = met([frame(500, 0, { well: 1 }), frame(504, 0, { well: 1 })], { course: trees })
+  assert.equal(wells.length, 2)
 })
 
 test('a patch of a shortcut is on its own lanes, and has the edge that a rival would call ice', () => {
@@ -117,9 +121,13 @@ test('a patch of a shortcut is on its own lanes, and has the edge that a rival w
   const course = snowed((at, x) => ({
     ice: between(at, d - 5, d + 5) ? (Math.abs(x - fork.offset(at)) <= 1 ? 0.9 : 0.31) : 0.3,
   }))
-  const [place] = met([frame(d, 0, { ice: 0.9, line: fork })], { course })
+  const ice = { ice: 0.9 }
+  // The middle of the piste beside it is another place.
+  const [place, beside] = met([frame(d, 0, { ...ice, line: fork }), frame(d, 0, ice)], { course })
   const first = LANES.length + 5 * fork.i
   assert.deepEqual(place.patch, new Set([0, 1, 2, 3, 4].map((i) => `r13:s${d / 10}:l${first + i}`)))
+  assert.deepEqual([place.fork, beside.fork], [fork.i, null])
+  assert.deepEqual(passed([beside]), [['ice', [`r13:s${d / 10}:l4`]]])
 })
 
 test('a fall counts where the snow had a part in it, before a tree that was only hit', () => {
