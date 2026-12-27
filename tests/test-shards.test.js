@@ -127,6 +127,27 @@ test('the required check verify always runs, and passes only when the checks, ev
   )
 })
 
+test('the two halves of the relate job run each of its browser tests once', () => {
+  const { strategy, steps } = jobs.relate
+  assert.deepEqual(strategy, { 'fail-fast': false, matrix: { half: ['name', 'skip'] } })
+  // The same files and the same words for both, so that a test is in one half or in the other.
+  const files = ['relate', 'finish'].map((name) => `tests/e2e/${name}.e2e.js`)
+  const { run, env } = steps.at(-1)
+  assert.equal(
+    run,
+    'node --test --test-concurrency=1 --test-${{ matrix.half }}-pattern="$LINE" ' + files.join(' '),
+  )
+  const line = new RegExp(env.LINE)
+  const names = files.flatMap((file) =>
+    [...readFileSync(root + file, 'utf8').matchAll(/^ *test\((['`])(.*)\1, async/gm)].map(
+      ([, , name]) => name,
+    ),
+  )
+  assert.ok(names.length > 20)
+  const first = names.filter((name) => line.test(name)).length
+  assert.ok(first > 5 && names.length - first > 5, `${first} of ${names.length} in the first half`)
+})
+
 test('each shard is expected to finish in half its limit on a typical runner', () => {
   // Checkout, install and the upload take about 15 s.
   for (const suite in SUITES)

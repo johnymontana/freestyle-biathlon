@@ -237,13 +237,13 @@ async function toTitle(page) {
   await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Main menu' }).click()
 }
-// Skis on to the results.
-async function toResults(page) {
+// Skis on to the results, which a race shows as a table of its riders.
+async function toResults(page, results = '#standings') {
   let s
   for (let i = 0; i < 200 && s?.phase !== 'done'; i++)
     s = await page.evaluate(() => window.__rush.advance(2, { pilot: true }))
   assert.equal(s.phase, 'done')
-  await page.locator('#standings').waitFor({ state: 'visible' })
+  await page.locator(results).waitFor({ state: 'visible' })
   return s
 }
 // The workers that run, by address: the race worker, and after a visit's first results the career's.
@@ -514,7 +514,8 @@ test('the results of a Time Challenge start no race worker', async () => {
     const { page, errors } = await visit(context, from.origin + '?run=13&format=time&e2e&device=quick')
     await fetched(page)
     await start(page)
-    await toResults(page)
+    // It has no table: one line says the time against par.
+    await toResults(page, '#panel .outcome')
     await pause(1000)
     assert.equal(await made(page), 0)
     assert.deepEqual(errors, [])
