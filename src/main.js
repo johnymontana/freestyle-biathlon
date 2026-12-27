@@ -1066,7 +1066,10 @@ async function loadScene(mode, course, drill = null) {
   loading = true
   relateFetch?.pause()
   if (mode === 'ski') quick?.go()
-  else quick?.leave()
+  else {
+    quick?.leave()
+    mindsOpened = false
+  }
   practice = mode === 'ski' ? drill : null
   closeCard()
   resetInput()
@@ -1443,9 +1446,15 @@ const quick =
 // Has the race worker practise while the player looks at the title, the riders, the Circuit or the results.
 async function warmRelate() {
   if (!quick || quick.known || !(await relateFetch.load())) return
-  if (atlas && !loading && (!run || race.phase === 'done')) quick.rest()
+  if (atlas && !loading && !air && !document.hidden && (!run || race.phase === 'done')) quick.rest()
 }
-// Whether a field of this visit has had its minds: the engine has then done all that a start asks of it.
+// A page nobody looks at may be held for any length of time, which says nothing about the device.
+if (quick)
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) quick.go()
+    else restOnTitle()
+  })
+// Whether this worker has opened a field: it has then done all that a start asks of it.
 let mindsOpened = false
 // The Relate of the heat that starts or runs (src/relate/start.js), or null in a run without rivals.
 let relateIn = null

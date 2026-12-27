@@ -353,6 +353,34 @@ test('a player who goes on before the device has shown itself quick has minds in
   }
 })
 
+test('a page that is hidden in the middle of the practice begins it again', async () => {
+  const from = await site()
+  const context = await visitor()
+  // No answer comes, so the practice lasts for as long as the test wants.
+  await context.addInitScript(raceLine, true)
+  const hide = (page, hidden) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: hidden })
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+  try {
+    const { page, errors } = await visit(context, from.origin + HEAT + '&prerace')
+    await page.waitForFunction(() => window.__race.pending() > 0, null, { polling: 50 })
+    await hide(page, true)
+    // Longer than the practice may take.
+    await pause(4000)
+    assert.deepEqual(page.workers(), [])
+    assert.equal(await page.evaluate(() => window.__rush.quick()), null)
+    const back = page.waitForEvent('worker')
+    await hide(page, false)
+    await back
+    assert.deepEqual(errors, [])
+  } finally {
+    await context.close()
+    await from.close()
+  }
+})
+
 // The practice takes about two seconds, which a quick player does not spend at the riders. A player who
 // only flies or races alone gets no worker.
 test('the race worker practises on the title when rivals are to come, and the tour ends it', async () => {
@@ -364,6 +392,13 @@ test('the race worker practises on the title when rivals are to come, and the to
     assert.match(worker.url(), /race-worker/)
     assert.deepEqual(others, [])
   }
+  const fly = async (page) => {
+    await page.locator('#tour').click()
+    await page.getByRole('button', { name: 'New tour' }).click()
+    // The first tour offers flight school, and a later one takes the place of the last.
+    const go = page.getByRole('button', { name: /^(Skip|Replace tour)$/ })
+    if (await go.isVisible()) await go.click()
+  }
   const title = async (query) => {
     const { page, errors } = await visit(context, from.origin + query)
     await (query.includes('relate=0') ? pause(1000) : fetched(page))
@@ -373,15 +408,27 @@ test('the race worker practises on the title when rivals are to come, and the to
     for (const query of ['?run=13&rivals=3&e2e&prerace', '?run=13&format=pursuit&e2e&prerace']) {
       const { page, errors } = await title(query)
       await worker(page)
-      await page.locator('#tour').click()
-      await page.getByRole('button', { name: 'New tour' }).click()
-      // The first tour offers flight school once.
-      const skip = page.getByRole('button', { name: 'Skip' })
-      if (await skip.isVisible()) await skip.click()
+      await fly(page)
       for (const end = Date.now() + 10_000; page.workers().length && Date.now() < end;) await pause(50)
       assert.deepEqual(page.workers(), [], 'the tour frees it')
       assert.deepEqual(errors, [])
       await page.close()
+    }
+    // Nor does it start in the air, when the files come in there.
+    {
+      let arrive
+      const gate = new Promise((resolve) => (arrive = () => resolve(null)))
+      const late = await site({ relate: () => gate })
+      const { page, errors } = await visit(context, late.origin + '?run=13&rivals=3&e2e&prerace')
+      await fly(page)
+      await page.locator('#flight').waitFor({ state: 'visible' })
+      arrive()
+      await fetched(page)
+      await pause(1000)
+      assert.deepEqual(page.workers(), [])
+      assert.deepEqual(errors, [])
+      await page.close()
+      await late.close()
     }
     // The Circuit's page starts it, and an event under way does on the title.
     const { page, errors } = await title('?run=13&e2e&prerace')
