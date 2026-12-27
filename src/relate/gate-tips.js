@@ -60,7 +60,8 @@ export function gateTips({ field, heat, hud, panel }) {
 
   // The card grows upwards as far as there is room, so that Start stays under a finger about to press it.
   function lift() {
-    const before = panel.offsetHeight
+    // Unrounded, as the height after it: half of what is off here moves Start.
+    const before = panel.getBoundingClientRect().height
     fill(card, lines)
     const { top, height } = panel.getBoundingClientRect()
     const by = Math.min(height - before, 2 * (top - EDGE))
