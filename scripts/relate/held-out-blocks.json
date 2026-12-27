@@ -64,5 +64,14 @@
     "measured": "The falls and overtakes marks, with the 60 fps check, all courses and the arm trunks",
     "code": "c18255812f1a9da50c71ffca7b74cf0aa9990e0ebe637677f4d805dd15a5858b",
     "race": "90dfcd68490814f818c4541264efd690db52fb2c397a7d1c2faa094d4d3b39dc"
+  },
+  {
+    "start": 1400001,
+    "seeds": 400,
+    "date": "2026-12-27",
+    "plan": "grudge-final",
+    "measured": "The same heats with and without the grudge that three riders start with (grudge.mjs, ADR 0066): falls, overtakes and finish times on five courses at Standard and Expert, each on its own, and no heat that parts before the player touches one of the three",
+    "code": "5925cefb07efb77fb7cd09527c407eaf71952353799bddb607efebe2544e28bf",
+    "race": "69c03aa3e8dc6d9353024453942148576528b481d96cd49c06c564c7da761381"
   }
 ]

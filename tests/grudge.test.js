@@ -155,10 +155,10 @@ test('the same heat, tick for tick, until the player shoves one of them', async 
 // With the grudge one shove is enough for a rider to make up its mind, and without it one is not. The heat
 // races again from its tape without Relate, that move among the rest.
 test('one shove is enough for a move, and the tape gives the heat again', async () => {
-  const seed = 27
+  const seed = 72
   const both = await race('shover', seed)
   const [first] = both.with.shoves.filter((s) => s.by === PLAYER && both.with.silent.includes(s.on))
-  assert.ok(first && (both.parts === null || both.parts > first.t), `parts at ${both.parts} s`)
+  assert.ok(both.parts > first.t && first.t >= both.with.touched, `parts at ${both.parts} s`)
   assert.ok(both.with.moves.some((m) => m.rider === first.on && m.t > first.t))
   assert.deepEqual(both.without.moves, [])
 
