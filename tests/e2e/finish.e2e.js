@@ -269,7 +269,9 @@ test('the results say who knew, the same after the run home is watched as after 
     await page.locator('#heatStory .watch').first().waitFor()
     for (const size of [PHONE, { width: PHONE.height, height: PHONE.width }]) {
       await page.setViewportSize(size)
-      const hidden = await page.evaluate(() => {
+      const hidden = await page.evaluate(async () => {
+        // The new size is laid out by the second frame.
+        for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame)
         const end = document.getElementById('panel').getBoundingClientRect().bottom
         return [...document.querySelectorAll('.watch')].filter((b) => b.getBoundingClientRect().bottom > end)
           .length
