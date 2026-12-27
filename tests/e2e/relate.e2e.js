@@ -584,13 +584,22 @@ const raceLine = (held) => {
   const ops = new Map()
   const up = () =>
     !!document.querySelector('#panel .lineupCard') || document.getElementById('hud')?.hidden === false
+  // The first frame with either on it comes half a second late, as on a slow device, so that what is asked
+  // for ahead of it shows.
   let shown = false
-  const frame = () => {
-    if (!up()) shown = false
-    else setTimeout(() => (shown = true))
-    requestAnimationFrame(frame)
+  let since = null
+  const next = window.requestAnimationFrame.bind(window)
+  const frame = (now) => {
+    if (!up()) shown = !!(since = null)
+    else if (now - (since ??= now) > 500) setTimeout(() => (shown = true))
+    next(frame)
   }
-  requestAnimationFrame(frame)
+  next(frame)
+  window.requestAnimationFrame = (draw) =>
+    next(function late(now) {
+      if (up() && !shown) next(late)
+      else draw(now)
+    })
   window.Worker = class extends Worker {
     constructor(url, options) {
       super(url, options)
