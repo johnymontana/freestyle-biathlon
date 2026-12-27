@@ -64,10 +64,11 @@ function remote(engine) {
 }
 
 // Races `seed` to the player's finish, with its tape. mind: options for openMinds, or false for a field without
-// minds, or the intents of an earlier heat for a field that takes them from its tape.
+// minds, or the intents of an earlier heat for a field that takes them from its tape. card: read who knew
+// before the start, as src/relate/gate-tips.js does for the results.
 export async function raceToLine(
   { course, engine, lines, world },
-  { seed, rivals = 3, rules = '3', mind = {}, signal },
+  { seed, rivals = 3, rules = '3', mind = {}, card = false, signal },
 ) {
   const brains = new Map()
   const heat = startHeat(course, rivals, {
@@ -97,9 +98,11 @@ export async function raceToLine(
   const sky = { seconds: 0, mode: 'clear' }
   const drive = rival(pilotPersona, lines)
   const { player } = heat
+  const reads = []
   for (let k = 0; player.race.phase !== 'done' && k < 600 / FRAME; k++) {
     const { phase } = player.race
     if (phase === 'count') field?.frame()
+    if (card && field.settled) reads.push(field.knowledge())
     for (let i = 0; i < 2 && player.race.phase !== 'done'; i++) {
       player.input = { keys: new Set(), steer: 0 }
       drive(player, heat, FRAME / 2)
@@ -110,5 +113,5 @@ export async function raceToLine(
     if (phase !== 'count' && player.race.phase !== 'done') field?.frame()
     if (field) await answers()
   }
-  return { heat, run, trace, tape, field, brains, link }
+  return { heat, run, trace, tape, field, brains, link, reads }
 }

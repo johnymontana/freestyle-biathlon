@@ -76,7 +76,8 @@ for (const [name, [go, ms]] of Object.entries(leave))
 test('the card of who knew changes no result, record or tape, watched or skipped', async () => {
   const all = (r) => ({ ...ended(r), career: captureHeat(r.heat), tape: Buffer.from(writeTape(r.tape)) })
   const home = async (card, finish) => {
-    const r = await raceToLine(rising, eager)
+    const r = await raceToLine(rising, { ...eager, card })
+    assert.equal(r.reads.length > 0, card, 'the rows are read at the start')
     // Asked as main.js does, with the field still on the course.
     const knew = card ? whoKnew(r) : null
     await finish(r)
