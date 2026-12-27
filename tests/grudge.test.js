@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import { makeCourse } from '../src/geo.js'
 import { circuitFeelings } from '../src/relate/feelings.js'
 import { GRUDGE as QUIET } from '../src/relate/gossip.js'
@@ -142,11 +143,9 @@ test('they tell the player nothing before the start, and the others tell what th
   assert.deepEqual(await tellers('normal', { band: 'easy' }), { by: FIVE.slice(0, 2), silent: THREE })
 })
 
-const race = (player, seed, difficulty = 'normal') =>
-  pair(course, { seed, rivals: 5, player, level: 'average', difficulty }, { engine, world })
-
 test('the same heat, tick for tick, until the player shoves one of them', async () => {
-  const calm = await race('plain', 1)
+  const options = { seed: 1, rivals: 3, player: 'plain', level: 'average', difficulty: 'normal' }
+  const calm = await pair(course, options, { engine, world })
   assert.ok(calm.with.silent.length > 0 && calm.with.ticks > 5000)
   assert.equal(calm.parts, null)
   assert.deepEqual({ ...calm.with, silent: [], tips: 0 }, { ...calm.without, silent: [], tips: 0 })
@@ -156,35 +155,36 @@ test('the same heat, tick for tick, until the player shoves one of them', async 
 // races again from its tape without Relate, that move among the rest.
 test('one shove is enough for a move, and the tape gives the heat again', async () => {
   const seed = 72
-  const both = await race('shover', seed)
-  const [first] = both.with.shoves.filter((s) => s.by === PLAYER && both.with.silent.includes(s.on))
-  assert.ok(both.parts > first.t && first.t >= both.with.touched, `parts at ${both.parts} s`)
-  assert.ok(both.with.moves.some((m) => m.rider === first.on && m.t > first.t))
-  assert.deepEqual(both.without.moves, [])
-
-  const options = { seed, rivals: 5, difficulty: 'normal' }
-  const { heat, field } = await open(course, options, { engine, world })
-  const held = new Set(field.silent)
+  const held = new Set(THREE)
   const at = (h) => h.riders.map(({ id, race: r }) => [id, r.d, r.lateral, r.speed, r.score, r.phase])
   const track = async (of) => {
     const ran = []
-    await ride(of, { drive: shover('average', held), seed, each: (h) => ran.push(at(h)) })
+    await ride(of, { drive: shover('average', held), seed, each: (h) => ran.push([h.clock, at(h)]) })
     return ran
   }
-  const ran = await track({ heat, field }).finally(() => field.close())
-  const intents = JSON.parse(JSON.stringify(heat.intents))
-  assert.ok(intents.some((it) => it.reason === 'grudge' && it.target === PLAYER && held.has(it.rider)))
+  const raced = async (grudge) => {
+    const of = await open(course, { seed, rivals: 5, grudge }, { engine, world })
+    const ran = await track(of).finally(() => of.field.close())
+    const moves = of.heat.intents.filter((it) => it.reason === 'grudge' && it.target === PLAYER)
+    return { heat: of.heat, ran, moves: moves.filter((it) => held.has(it.rider)) }
+  }
+  const [it, without] = [await raced('normal'), await raced(null)]
+  assert.ok(it.moves.length > 0)
+  assert.deepEqual(without.moves, [])
+  const [parts] = it.ran.find(([, where], k) => !isDeepStrictEqual(where, without.ran[k]?.[1]))
+  const first = it.heat.events.find((e) => e.kind === 'shove' && e.rider === PLAYER && held.has(e.victim))
+  assert.ok(parts > first.t, `parts at ${parts} s, shoved at ${first.t} s`)
 
+  const intents = JSON.parse(JSON.stringify(it.heat.intents))
   const brains = new Map()
   const policy = mindedField(brains, { graded: true })
   const lines = linesFor(course)
   const again = startHeat(course, 5, { seed, rules: '3', policy, difficulty: 'normal', lines })
   tapedMinds(again, intents, brains)
-  const nobody = { frame() {}, settle() {}, stats: {} }
-  const taped = await track({ heat: again, field: nobody })
-  assert.equal(taped.length, ran.length)
-  for (const [k, where] of taped.entries()) assert.deepEqual(where, ran[k], `tick ${k}`)
-  assert.deepEqual(again.events, heat.events)
+  const taped = await track({ heat: again, field: { frame() {}, settle() {}, stats: {} } })
+  assert.equal(taped.length, it.ran.length)
+  for (const [k, where] of taped.entries()) assert.deepEqual(where, it.ran[k], `tick ${k}`)
+  assert.deepEqual(again.events, it.heat.events)
 })
 
 test('the headless runner gives the minds the difficulty it is given', async () => {

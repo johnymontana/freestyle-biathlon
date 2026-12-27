@@ -48,7 +48,7 @@ export const SECONDS = {
   'gate-tips.test.js': [22, 25],
   'golden-heats.test.js': [25, 77],
   'graph-view.test.js': [7, 9],
-  'grudge.test.js': [42, 48],
+  'grudge.test.js': [30, 35],
   'heat-capture.test.js': [5, 8],
   'heat-graph.test.js': [11, 14],
   'heat.test.js': [26, 56],
