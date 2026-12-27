@@ -27,7 +27,7 @@ export function lockManager() {
 }
 
 // An IndexedDB stand-in: one record, cloned like structured clone.
-export function memoryIdb({ failLoad = false, failSave = false } = {}) {
+export function memoryIdb({ failLoad = false, failSave = false, failClear = false } = {}) {
   const idb = {
     record: null,
     load: async () => {
@@ -37,6 +37,10 @@ export function memoryIdb({ failLoad = false, failSave = false } = {}) {
     save: async (file) => {
       if (failSave) throw new Error('Quota')
       idb.record = structuredClone(file)
+    },
+    clear: async () => {
+      if (failClear) throw new Error('IndexedDB blocked')
+      idb.record = null
     },
   }
   return idb

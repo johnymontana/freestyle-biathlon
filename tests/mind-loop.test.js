@@ -4,7 +4,7 @@ import test from 'node:test'
 import { assertBudget, rows, run } from '../scripts/relate/engine.mjs'
 import { STEP } from '../src/terrain.js'
 import { LANES } from '../src/relate/lattice.js'
-import { FRAME_BUDGET_MS, QUIET_COUNT, rateFor, scheduler } from '../src/relate/scheduler.js'
+import { FRAME_BUDGET_MS, QUIET_COUNT, breather, rateFor, scheduler } from '../src/relate/scheduler.js'
 import { intentFrom, treeSight } from '../src/relate/think.js'
 import { laneAt, sightOf } from '../src/relate/senses.js'
 import * as catalog from '../src/relate/statements/mind.js'
@@ -21,6 +21,25 @@ import { openMinds, tapedMinds } from '../src/relate/minds.js'
 const { createMind, freeMind, observe, profileOf } = await import('../src/relate/mind.js')
 
 const env = { mode: 1, seconds: 12, drift: 15 }
+
+test('work of many parts gives way to the page once a task has taken its time, and not before', async () => {
+  let at = 0
+  const between = breather(50, () => at)
+  assert.equal(between(), null)
+  at = 49
+  assert.equal(between(), null)
+  at = 50
+  const rest = between()
+  let rested = false
+  rest.then(() => (rested = true))
+  await null
+  assert.equal(rested, false)
+  await rest
+  at = 99
+  assert.equal(between(), null)
+  at = 100
+  assert.ok(between())
+})
 
 test('the scheduler gives one rider a frame, each at most `rate` a second, and none when it must not', () => {
   assert.deepEqual([rateFor(0), rateFor(1), rateFor(2)], [2, 5, 5])
@@ -170,6 +189,64 @@ test('a rider that believes in ice on its lane ahead rides another lane there', 
     withIce.some((lane, k) => lane !== without[k]),
     `lanes ${without} without the belief and ${withIce} with it`,
   )
+})
+
+test('a race worker is asked for every mind at once, and one it cannot open closes them all', async () => {
+  for (const [name, answer, opens] of [
+    ['all of them', (i) => i + 1, true],
+    ['a worker that stops', (i) => (i < 2 ? i + 1 : null), false],
+    ['a seed that fails', (i) => (i === 1 ? Promise.reject(new Error('no memory')) : i + 1), false],
+  ]) {
+    const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
+    const seeds = []
+    const freed = []
+    const worker = {
+      onFailure: () => () => {},
+      elapsed: () => 0,
+      pageTime: () => 0,
+      spent: () => 0,
+      create: async () => null,
+      call: async () => [],
+      transaction: async () => null,
+      seed: () => new Promise((resolve) => seeds.push(resolve)),
+      free: async (handle) => freed.push(handle),
+    }
+    const opening = openMinds(worker, heat, { lines, lattice })
+    const all = heat.riders.map((_, i) => i + 1)
+    assert.equal(seeds.length, all.length, name)
+    seeds.forEach((resolve, i) => resolve(answer(i)))
+    if (name === 'a seed that fails') await assert.rejects(opening, /no memory/)
+    else {
+      const field = await opening
+      assert.equal(!!field, opens, name)
+      if (field) assert.equal(field.size, all.length)
+      await field?.close()
+    }
+    const open = { 'a worker that stops': [1, 2], 'a seed that fails': all.filter((h) => h !== 2) }
+    assert.deepEqual(freed.toSorted(), open[name] ?? all, name)
+  }
+})
+
+test('on the page engine no mind opens once the heat has gone on without them', async () => {
+  const opened = []
+  const freed = []
+  const late = new AbortController()
+  // The start gives up while the second mind opens.
+  const slow = Object.create(engine, {
+    create: {
+      value: async (options) => {
+        const db = await engine.create(options)
+        if (opened.push(db) === 2) late.abort()
+        return db
+      },
+    },
+    free: { value: async (db) => (freed.push(db), engine.free(db)) },
+  })
+  const heat = new Heat(course, entries(), { seed: 4, rules: '2' })
+  assert.ok(heat.riders.length > 2)
+  assert.equal(await openMinds(slow, heat, { lines, lattice, signal: late.signal }), null)
+  assert.equal(opened.length, 2)
+  assert.deepEqual(new Set(freed), new Set(opened))
 })
 
 test('a rider that crashes on ice it knew nothing of holds a crashed belief afterwards', async (t) => {

@@ -650,6 +650,7 @@
 }
 #setup #adjust,
 #setup #calibrate,
+#setup button.quiet,
 #resetGrips {
   background: #b3dfff1c;
   color: white;

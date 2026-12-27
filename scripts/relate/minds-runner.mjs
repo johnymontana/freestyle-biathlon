@@ -1,5 +1,5 @@
 // Headless heats with rider minds (#59, #63): the minded policy's riders each get a relate of their
-// own, as ?relate=1 gives them in the game. A frame here is one heat update at 60 Hz; the field
+// own, as the web build gives them in the game. A frame here is one heat update at 60 Hz; the field
 // gets frame() before it and the turn in flight is awaited after it, so a heat repeats from its seed.
 import { setImmediate } from 'node:timers/promises'
 import { FRAME_BUDGET_MS, FRAME_CALL_MS } from '../../src/relate/scheduler.js'

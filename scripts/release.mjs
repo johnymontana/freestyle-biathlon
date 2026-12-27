@@ -36,19 +36,50 @@ for (const region of Object.keys(regions)) {
   for (const layer of layers) gameAssets.push('scenery/' + region + '-' + layer + '.bin')
 }
 
-// The course packs (#44) the web build opens with ?relate=1. Never precached or embedded offline.
+// The course packs (#44) the web build opens. Never precached or embedded offline.
 export const relateAssets = lines.map(({ id }) => 'packs/' + id + '.rl.gz')
 
-// Relate and its packs load on demand with ?relate=1, and the bench page exists only in preview
-// builds, so the service worker leaves them out of the precache.
+// Relate and its packs are best effort, and the bench page exists only in preview builds, so the
+// service worker leaves them out of the precache, which must save every file or none.
 export const lazyAsset = (file) => file === 'scripts/relate/bench.html' || file.startsWith('assets/relate/')
 
+// What a heat's Relate loads up to the results, for the page to fetch from the title (ADR 0062): the
+// lazy chunks of these modules with what they import, then the engine. A course's pack loads with
+// the course, and the debug tools and the bench page load on request.
+const heatModules =
+  /\/src\/relate\/(boot|race-client|race-worker|minds|scheduler|pack|heat-session|career|career-worker)\.js$/
+export function relateDownloads(bundle) {
+  const files = new Set()
+  const add = (name) => {
+    if (!lazyAsset(name) || files.has(name)) return
+    files.add(name)
+    bundle[name].imports?.forEach(add)
+  }
+  for (const [name, file] of Object.entries(bundle))
+    if (file.type === 'chunk' && file.moduleIds.some((id) => heatModules.test(id))) add(name)
+  return [...files, ...Object.keys(bundle).filter((name) => lazyAsset(name) && name.endsWith('.wasm'))]
+}
+export const downloadsMeta = (files) => ({ tag: 'meta', attrs: { name: 'relate', content: files.join(' ') } })
+
+const pack = /\.rl-[\w-]{8}\.(?:gz|js)$/
+// What the page fetches, read back from it.
+export const pageDownloads = (html) =>
+  html.match(/<meta name="relate" content="([^"]+)"/)?.[1].split(' ') ?? []
+
+// `files` are all those of the built `dir`. The precache takes the ones the game cannot do without;
+// the service worker saves what the page fetches of Relate, and the packs, on their own.
 export function workerSource(dir, files) {
   const worker = readFileSync(new URL('../src/offline-worker.js', import.meta.url), 'utf8')
-  const hash = createHash('sha256').update(worker)
-  for (const file of files) hash.update(file).update(readFileSync(join(dir, file)))
+  const core = files.filter((file) => !lazyAsset(file)).sort()
+  const relate = [
+    ...pageDownloads(readFileSync(join(dir, 'index.html'), 'utf8')),
+    ...files.filter((file) => lazyAsset(file) && pack.test(file)).sort(),
+  ]
+  const hash = createHash('sha256').update(worker).update(relate.join())
+  for (const file of core) hash.update(file).update(readFileSync(join(dir, file)))
   const id = hash.digest('hex').slice(0, 16)
-  return `const BUILD_ID="${id}", FILES=${JSON.stringify(files)};\n` + worker
+  const lists = `FILES=${JSON.stringify(core)}, RELATE=${JSON.stringify(relate)}`
+  return `const BUILD_ID="${id}", ${lists};\n` + worker
 }
 
 // Vite compiles the JSON cue sheet into JS alongside the player.

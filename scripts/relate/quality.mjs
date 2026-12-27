@@ -81,7 +81,7 @@ for (const f of formats) if (f && !isFormat(f)) throw new Error(`unknown format 
 if (values.format && values.heats)
   throw new Error('--format simulates its own heats, so it takes no --heats file')
 
-// Policy mind (#63) races v2 with a relate per rival, as ?relate=1 does: one engine for the run,
+// Policy mind (#63) races v2 with a relate per rival, as the web build does: one engine for the run,
 // one world relate per course. A mind heat takes seconds where a v2 heat takes milliseconds.
 let minds = null
 let mindEngine = null

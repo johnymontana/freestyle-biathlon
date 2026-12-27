@@ -131,17 +131,23 @@ export async function writeHeat(tx, record, { keep = KEEP_HEATS, traits = TRAITS
 // Each career's last write: the worker holds one transaction at a time, so a heat that finishes
 // while the last one still commits waits for it rather than being refused.
 const queues = new WeakMap()
+function queued(career, fn) {
+  const job = (queues.get(career) ?? Promise.resolve()).then(fn)
+  queues.set(
+    career,
+    job.catch(() => null),
+  )
+  return job
+}
 
 // Records a heat in an open career. Resolves to the heat's number, or null when the career is
 // closed, read-only or the write rolled back.
-export function recordHeat(career, record) {
-  if (!career || career.status === 'none' || career.readOnly) return Promise.resolve(null)
-  const write = (queues.get(career) ?? Promise.resolve()).then(() =>
+export async function recordHeat(career, record) {
+  if (!career || career.status === 'none' || career.readOnly) return null
+  return queued(career, () =>
     career.status === 'none' ? null : career.transaction((tx) => writeHeat(tx, record)),
   )
-  queues.set(
-    career,
-    write.catch(() => null),
-  )
-  return write
 }
+
+// Deletes an open career, a heat still being written to it included. Resolves as career.clear().
+export const clearCareer = (career) => queued(career, () => career.clear())

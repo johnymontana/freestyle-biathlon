@@ -84,12 +84,16 @@ function attachWorker({ game, inspect }) {
       if (!inspect) return
 
       // Learn the private handles from successful seeds, including
-      // riders who may never get a turn. Remove both hooks before Go.
+      // riders who may never get a turn. The page opens and frees a few
+      // minds for practice first (practise in src/relate/minds.js), so
+      // the heat's are the first seven that are open together. Remove
+      // both hooks then, before Go.
       const seeds = new Set()
       const handles = new Set()
       const send = self.postMessage
       port.onmessage = (event) => {
-        const { op, id, steps } = event.data
+        const { op, id, steps, handle } = event.data
+        if (op === 'free') handles.delete(handle)
         if (op === 'seed' && steps.some(([name]) => name === 'mind.createSelf')) seeds.add(id)
         return dispatch(event)
       }
@@ -170,6 +174,8 @@ export async function watchRaceWorker(page, rate, slow) {
   await page.evaluate((renderer) => {
     const probe = (window.glacierRaceProbe = {
       starts: 0,
+      // When the page gave its race worker up, in ms of its own clock.
+      ended: [],
       timeouts: {},
       messages: [],
       // By name: the graph each decision read went to, in order, and how many were a second try.
@@ -241,6 +247,11 @@ export async function watchRaceWorker(page, rate, slow) {
           port1.terminate = () => port1.close()
           worker = port1
         } else worker = new Worker(...args)
+        const terminate = worker.terminate.bind(worker)
+        worker.terminate = () => {
+          probe.ended.push(performance.now())
+          terminate()
+        }
         const send = worker.postMessage.bind(worker)
         const tips = watchTips(worker)
         worker.postMessage = (message) => {

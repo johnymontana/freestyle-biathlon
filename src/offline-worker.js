@@ -1,10 +1,14 @@
-// Vite supplies a list of files and a fingerprint for this exact release.
+// Vite supplies the lists of files and a fingerprint for this exact release.
 const root = self.registration.scope
 const prefix = 'glacier-rush:' + root + ':'
 const version = prefix + BUILD_ID
 const urls = FILES.map((file) => new URL(file, root).href)
 const assets = new Set(urls)
 const entry = new URL('index.html', root).href
+// Relate and the course packs (ADR 0062) have a cache of their own, which every release shares: a
+// game without them still races, so they never hold up or fail an install. Their names carry a hash.
+const extras = prefix + 'relate'
+const relate = new Set(RELATE.map((file) => new URL(file, root).href))
 self.addEventListener('install', (event) => {
   // Cache.addAll commits only if every resource succeeds. Leave the previous
   // release in control until all of its windows have closed.
@@ -19,14 +23,49 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((names) =>
-        Promise.all(names.filter((n) => n.startsWith(prefix) && n !== version).map((n) => caches.delete(n))),
+        Promise.all(
+          names
+            .filter((n) => n.startsWith(prefix) && n !== version)
+            .map((n) => (n === extras ? prune() : caches.delete(n))),
+        ),
       ),
   )
 })
+// Drops the Relate files of older releases.
+async function prune() {
+  const cache = await caches.open(extras)
+  const old = (await cache.keys()).filter(({ url }) => !relate.has(url))
+  await Promise.all(old.map((request) => cache.delete(request)))
+}
 
-// A heat capture (#68) names the build it came from: the page asks the worker that controls it.
+// Saves the Relate files this release still lacks, one at a time. A file the page has fetched comes
+// from the browser's own cache. The packs may come over the line while a scene loads, so they give way
+// to it. One that fails is left for the next visit.
+let saving = null
+async function save() {
+  const cache = await caches.open(extras)
+  const held = new Set((await cache.keys()).map(({ url }) => url))
+  for (const url of relate) {
+    if (held.has(url)) continue
+    try {
+      const response = await fetch(url, { priority: 'low' })
+      if (response.ok) await cache.put(url, response)
+    } catch {
+      // Offline, blocked or out of space.
+    }
+  }
+}
+
 self.addEventListener('message', (event) => {
+  // A heat capture (#68) names the build it came from: the page asks the worker that controls it.
   if (event.data?.type === 'build') event.ports?.[0]?.postMessage({ build: BUILD_ID })
+  // The page asks once it has Relate itself, and never when the browser asks to save data.
+  if (event.data?.type === 'relate')
+    event.waitUntil(
+      (saving ??= save()
+        .catch(() => {})
+        .finally(() => (saving = null))),
+    )
 })
 
 // Safari requests byte ranges from the radio tracks, even from a cold start.
@@ -55,9 +94,10 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (request.mode === 'navigate') url.search = ''
   const key = url.href === root ? entry : url.href
-  if (!assets.has(key)) return
+  const core = assets.has(key)
+  if (!core && !relate.has(key)) return
   event.respondWith(
-    caches.open(version).then(async (cache) => {
+    caches.open(core ? version : extras).then(async (cache) => {
       const response = await cache.match(key, { ignoreVary: true })
       if (!response) return fetch(request)
       const range = request.headers.get('range')

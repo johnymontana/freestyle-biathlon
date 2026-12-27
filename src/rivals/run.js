@@ -18,11 +18,13 @@ export function soloRun(race) {
 }
 
 export function heatRun(heat) {
-  const field = finisher(heat)
+  const field = finisher(heat, () => run.minds)
   const caller = placeCaller(heat)
-  return {
+  const run = {
     race: heat.player.race,
     heat,
+    // The rider minds of the heat once they are open, which race the field home with it.
+    minds: null,
     rivals: rivals(heat),
     update: (dt, keys, steer, aim) => heat.update(dt, keys, steer, aim),
     finish: (slice) => field.finish(slice),
@@ -33,4 +35,5 @@ export function heatRun(heat) {
     place: (clock, elapsed) => caller(clock, elapsed),
     results: () => results(heat),
   }
+  return run
 }

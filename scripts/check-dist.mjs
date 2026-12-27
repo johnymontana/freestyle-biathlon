@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { basename, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { checkFlightCues, gameAssets, lazyAsset, relateAssets, workerSource } from './release.mjs'
+import { checkFlightCues, gameAssets, pageDownloads, relateAssets, workerSource } from './release.mjs'
 
 const hash = /-[\w-]{8}(?=\.[a-z0-9]+$)/i
 
@@ -20,6 +20,15 @@ export function checkDist(dir) {
     assert.match(url, /^\.\//, 'Expected a relative entry URL: ' + url)
     if (url.startsWith('./assets/')) assert.ok(assets.includes(url.slice(9)), 'Missing entry asset: ' + url)
   }
+
+  // The Relate files that the page fetches from the title (relateDownloads in ./release.mjs).
+  const downloads = pageDownloads(html)
+  for (const name of ['boot.js', 'race-worker.js', 'minds.js', 'relate_bg.wasm'])
+    assert.ok(
+      downloads.some((file) => file.replace(hash, '') === 'assets/relate/' + name),
+      'The page does not fetch ' + name,
+    )
+  for (const file of downloads) assert.ok(assets.includes(file.slice(7)), 'Missing Relate file: ' + file)
 
   // Small layers can live inside their lazy URL modules. Larger layers
   // must have both a relative module reference and the original gzip bytes.
@@ -73,8 +82,6 @@ export function checkDist(dir) {
     'LICENSE',
     ...manifest.icons.map((icon) => icon.src.slice(2)),
   ]
-    .filter((file) => !lazyAsset(file))
-    .sort()
   assert.ok(read('sw.js') === workerSource(dir, files), 'Incomplete worker manifest or stale release hash')
   assert.equal(read('LICENSE'), readFileSync('LICENSE', 'utf8'))
   assert.equal(read('credits.txt'), readFileSync('public/credits.txt', 'utf8'))

@@ -1,6 +1,6 @@
 // The world graph for the current course (#44): its read-only pack from pnpm relate:packs, or
 // the course graph built in the page when the pack is missing or stale.
-import { courseLattice, latticeHash } from './lattice.js'
+import { latticeHash, sharedLattice } from './lattice.js'
 import { courseGraphSteps } from './course-graph.js'
 import * as catalog from './statements/course.js'
 
@@ -92,7 +92,7 @@ async function buildGraph(engine, lattice, hash) {
 export async function openWorld(engine, course, found = files) {
   if (!engine) return null
   const start = performance.now()
-  const lattice = courseLattice(course)
+  const lattice = sharedLattice(course)
   const hash = await latticeHash(lattice)
   const bytes = await fetchPack(course, found)
   let handle = bytes && (await openPack(engine, bytes, lattice, hash))

@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
-import { lazyAsset, workerSource } from './scripts/release.mjs'
+import { downloadsMeta, relateDownloads, workerSource } from './scripts/release.mjs'
 import { stripShaderComments } from './scripts/shader-comments.mjs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join, relative, sep } from 'node:path'
@@ -67,6 +67,17 @@ export default defineConfig({
       },
     },
     {
+      // The game page names the Relate files it fetches from the title. The page is never cached for
+      // long, and the names are final only once the whole build is.
+      name: 'relate-downloads',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        handler: (html, { path, bundle }) =>
+          path === '/index.html' ? [downloadsMeta(relateDownloads(bundle))] : [],
+      },
+    },
+    {
       name: 'glacier-offline',
       apply: 'build',
       transformIndexHtml() {
@@ -84,8 +95,6 @@ export default defineConfig({
         const files = readdirSync(dir, { recursive: true, withFileTypes: true })
           .filter((f) => f.isFile() && f.name !== 'sw.js')
           .map((f) => relative(dir, join(f.parentPath, f.name)).split(sep).join('/'))
-          .filter((file) => !lazyAsset(file))
-          .sort()
         writeFileSync(join(dir, 'sw.js'), workerSource(dir, files))
       },
     },

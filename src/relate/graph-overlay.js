@@ -1,4 +1,4 @@
-// Only the lazy ?relate=1&graphs=debug entry imports this module.
+// Only the lazy ?graphs=debug entry imports this module.
 import { graphView } from './graph-view.js'
 import { readGraph, unchangedGraph } from './graph-reads.js'
 import { scheduler } from './scheduler.js'

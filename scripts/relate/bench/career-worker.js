@@ -1,5 +1,5 @@
 // Dedicated worker for the career rows: the path a player pays at the first results screen with
-// ?relate=1, timed in parts. It uses the career store's own migrations, statements and heat writer
+// Relate on, timed in parts. It uses the career store's own migrations, statements and heat writer
 // (ADR 0047), on a store of its own, opfs://bench-career, so the page never touches the career.
 // The engine loads only when the page asks, so worker start and engine start are timed apart.
 import { now } from '../../../src/relate/execute.js'

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { mindEngine } from '../scripts/relate/minds-runner.mjs'
-import { connectRace } from '../src/relate/race-client.js'
+import { connectRace, raceClient } from '../src/relate/race-client.js'
 import { ask as askHeat, closeHeatGraph, flush, openHeatGraph } from '../src/relate/heat-graph.js'
 import { openHeatSession } from '../src/relate/heat-session.js'
 import { STORY_READS } from '../src/relate/stories.js'
@@ -82,6 +82,35 @@ test('seed a private graph in one worker request with the original catalog and p
   assert.deepEqual(await engine.call(db, nextGate, { d: 0 }), [gate(7)])
   await assert.rejects(openSeeded(engine, [[readMeta]]), /Unknown race statement/)
   await engine.free(db)
+})
+
+test('the worker is asked before it has started, and all it was asked resolves to null if it does not', async () => {
+  for (const starts of [true, false]) {
+    const sent = []
+    let ended = 0
+    const worker = { postMessage: (message) => sent.push(message), terminate: () => ended++ }
+    const engine = raceClient(worker)
+    const seeds = [
+      openSeeded(engine, [[loadFeatures, load(1)]]),
+      openSeeded(engine, [[loadFeatures, load(2)]]),
+    ]
+    assert.deepEqual(
+      sent.map(({ op }) => op),
+      ['ready', 'seed', 'seed'],
+    )
+    // A worker answers in order, each time in a task of its own.
+    const answer = async (i, data) => {
+      worker.onmessage({ data: { id: sent[i].id, took: 0, ...data } })
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    await answer(0, starts ? { result: true } : { error: 'no memory' })
+    assert.equal(await engine.started, starts)
+    assert.equal(engine.failed, !starts)
+    await answer(1, starts ? { result: 7 } : { error: 'no memory' })
+    await answer(2, starts ? { result: 8 } : { error: 'no memory' })
+    assert.deepEqual(await Promise.all(seeds), starts ? [7, 8] : [null, null])
+    assert.equal(ended, starts ? 0 : 1)
+  }
 })
 
 test('an interrupted map seed frees the unpublished cells locally and in the worker', async () => {
@@ -548,6 +577,52 @@ test('one race watchdog follows the oldest outstanding request across replies an
   assert.equal(terminated, 1)
   assert.equal(await second, null)
   assert.equal(engine.hasPending(), false)
+})
+
+test('a page held for longer than the watchdog allows hears its replies before it gives the worker up', async (t) => {
+  let now = 0
+  const timers = []
+  t.mock.method(performance, 'now', () => now)
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => {
+    const timer = { fn, at: now + ms }
+    timers.push(timer)
+    return timer
+  })
+  t.mock.method(globalThis, 'clearTimeout', () => {})
+  const requests = []
+  let terminated = 0
+  const worker = { postMessage: (m) => requests.push(m), terminate: () => terminated++ }
+  const engine = raceClient(worker)
+  const minds = [engine.create(), engine.create()]
+  const reply = ({ id }) => worker.onmessage({ data: { id, result: id, took: 0 } })
+  // A course that takes 48 s to draw on a slow phone holds the page. The worker has answered long ago,
+  // but the overdue timer is the first that the page gets to.
+  now = 48000
+  timers.shift().fn()
+  assert.equal(terminated, 0)
+  requests.forEach(reply)
+  assert.deepEqual(await Promise.all(minds), [2, 3])
+  // On such a phone a seed can take seconds, and those behind it wait that long for each.
+  requests.length = 0
+  const slow = [engine.create(), engine.create(), engine.create(), engine.create()]
+  for (const request of [...requests]) {
+    now += 12000
+    while (timers.length && timers[0].at <= now) timers.shift().fn()
+    reply(request)
+  }
+  assert.equal(terminated, 0)
+  assert.ok((await Promise.all(slow)).every(Boolean))
+  now = 100000
+  // A worker that says nothing while the page listens is given up as before.
+  const last = engine.create()
+  while (!terminated && timers.length) {
+    const timer = timers.shift()
+    now = Math.max(now, timer.at)
+    timer.fn()
+  }
+  assert.equal(await last, null)
+  assert.equal(engine.failed, true)
+  assert.ok(now >= 130000 && now < 132000, `given up after ${now - 100000} ms`)
 })
 
 test('a speculative transaction in the race worker returns its result and rolls back', async () => {

@@ -12,6 +12,12 @@ const done = (req) =>
     req.onerror = () => reject(req.error)
   })
 
+const finished = (tx) =>
+  new Promise((resolve, reject) => {
+    tx.oncomplete = resolve
+    tx.onerror = tx.onabort = () => reject(tx.error)
+  })
+
 // The in-memory fallback's row dump, one record in IndexedDB.
 function indexedDb() {
   if (!self.indexedDB) return null
@@ -33,11 +39,25 @@ function indexedDb() {
     async save(file) {
       const tx = (await open()).transaction(STORE, 'readwrite')
       tx.objectStore(STORE).put(file, 'career')
-      await new Promise((resolve, reject) => {
-        tx.oncomplete = resolve
-        tx.onerror = tx.onabort = () => reject(tx.error)
-      })
+      await finished(tx)
     },
+    async clear() {
+      const tx = (await open()).transaction(STORE, 'readwrite')
+      tx.objectStore(STORE).clear()
+      await finished(tx)
+    },
+  }
+}
+
+// Removes the durable store's files. Relate keeps opfs://career in the folder relate/career.
+async function dropDurable() {
+  // A browser without a private file system, or that refuses it here, keeps no store there.
+  const root = await self.navigator?.storage?.getDirectory?.().catch(() => null)
+  try {
+    const relate = await root?.getDirectoryHandle('relate')
+    await relate?.removeEntry('career', { recursive: true })
+  } catch (error) {
+    if (error.name !== 'NotFoundError') throw error
   }
 }
 
@@ -47,6 +67,7 @@ serve(
     start: () => import('./boot.js').then((boot) => boot.start()),
     locks: self.navigator?.locks,
     openDurable: (engine) => engine.RelateDb.open('opfs://career'),
+    dropDurable,
     idb: indexedDb(),
   }),
   self,

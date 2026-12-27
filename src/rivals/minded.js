@@ -1,7 +1,7 @@
 import { heldSteer, slewed } from './holds.js'
 import { formed, rival } from './policy.js'
 
-// The game loads this module in place of ./policy.js under ?relate=1, so it serves both.
+// The game loads this module in place of ./policy.js while Relate is on, so it serves both.
 export { rival, v2, v3 } from './policy.js'
 
 // The minded rider policy (#59, #201): policy v2 whose tactic a rider's mind may name. The mind

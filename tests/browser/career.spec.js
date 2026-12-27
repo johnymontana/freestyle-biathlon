@@ -137,6 +137,31 @@ for (const name of engines) {
       assert.deepEqual([...a.errors, ...b.errors], [])
     })
 
+    for (const kind of ['real', 'no-opfs'])
+      test(`a deleted career leaves nothing in the ${kind === 'real' ? 'durable' : 'in-memory'} store`, async (t) => {
+        const context = kind === 'real' ? await durable() : await browser.newContext()
+        t.after(() => context.close().catch(() => {}))
+        const { page, errors } = await open(context)
+        await wipe(page)
+        const { status } = await openCareer(page, kind)
+        await call(page, 'heats', 3)
+        await call(page, 'close')
+        assert.notDeepEqual(await call(page, 'traces', 'oslo'), [], 'the heats are on the device')
+        assert.equal((await openCareer(page, kind)).status, status)
+        assert.deepEqual(await call(page, 'clear'), { left: false })
+        assert.deepEqual(await call(page, 'read'), [])
+        await call(page, 'close')
+        assert.deepEqual(await call(page, 'traces', 'oslo'), [])
+        await page.reload()
+        await page.waitForFunction(() => document.title === 'ready')
+        assert.equal((await openCareer(page, kind)).status, status)
+        assert.deepEqual(await call(page, 'read'), [])
+        // The career goes on from there.
+        await call(page, 'heats', 1)
+        assert.equal((await call(page, 'read')).length, 4)
+        assert.deepEqual(errors, [])
+      })
+
     test('a second tab gets none while the first holds the career', async (t) => {
       const context = await durable()
       t.after(() => context.close().catch(() => {}))
@@ -257,7 +282,7 @@ for (const name of engines) {
 }
 
 test(
-  'a fresh visit to the game with ?relate=1 creates no career worker',
+  'a fresh visit to the game creates no career worker',
   { skip: !engines.includes('chromium') },
   async () => {
     const browser = await playwright.chromium.launch()
@@ -266,7 +291,7 @@ test(
     const workers = []
     page.on('worker', (w) => workers.push(w.url()))
     page.setDefaultTimeout(OPEN_MS * 2)
-    await page.goto(origin + '?relate=1&run=13')
+    await page.goto(origin + '?run=13')
     await page.waitForSelector('#game', { state: 'attached' })
     await page.waitForTimeout(3_000)
     assert.deepEqual(

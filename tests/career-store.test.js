@@ -339,7 +339,7 @@ test('a dump round-trips every label and relationship type', () => {
   copy.free()
 })
 
-test('the slot opens the career once, at the first heat, and asks for persistence once', async () => {
+test('the slot opens the career once, at the first heat, and never asks for lasting storage there', async () => {
   const store = new Map()
   const storage = {
     getItem: (k) => store.get(k) ?? null,
@@ -367,16 +367,12 @@ test('the slot opens the career once, at the first heat, and asks for persistenc
   const career = await first.afterHeat()
   await first.afterHeat()
   assert.equal(loads, 1)
-  assert.equal(asked, 1)
+  assert.equal(asked, 0, 'Firefox would ask the player, out of nowhere')
   assert.deepEqual(lines, ['Career saved on this device.'])
-  assert.deepEqual(JSON.parse(store.get('glacier.profile.v1')).onboarding, { career: true, persist: true })
+  assert.deepEqual(JSON.parse(store.get('glacier.profile.v1')).onboarding, { career: true })
   // The line follows the career when it ends.
   career.close()
   assert.deepEqual(lines, ['Career saved on this device.', 'Career unavailable.'])
-  // A later page load on the same profile does not ask again.
-  const again = await slot().afterHeat()
-  assert.equal(asked, 1)
-  again.close()
   // A module that fails to load gives the unavailable line and no career.
   const broken = careerSlot(() => Promise.reject(new Error('offline')), {
     profile: new Profile({ storage, courses: [], siteIds: [] }),
