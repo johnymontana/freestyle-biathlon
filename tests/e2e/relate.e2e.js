@@ -400,6 +400,21 @@ test('on a quick device a plain race gives every rival a mind and the player the
     await countdown(page, () => over.isVisible())
     await toldRight(page, over)
     assert.equal(await over.getAttribute('role'), 'status')
+    // Lines that come this late are still there after Go. On an upright phone the player's place, which comes
+    // with Go, has room beside their heading, and they do not move for it.
+    await page.setViewportSize({ width: 375, height: 553 })
+    const still = await over.boundingBox()
+    while ((await advance(page, 0.25)).phase === 'count');
+    assert.deepEqual(await over.boundingBox(), still)
+    const seat = await page.locator('#placeNum').boundingBox()
+    const said = await over.locator('ul').boundingBox()
+    assert.ok(seat.y >= still.y && seat.y + seat.height <= said.y, JSON.stringify([seat, said]))
+    const [front, behind] = await page.evaluate(() =>
+      ['#hud > .score', '#hud > .gateTips'].map((s) =>
+        Number(getComputedStyle(document.querySelector(s)).zIndex),
+      ),
+    )
+    assert.ok(front > behind, `${front} over ${behind}`)
     // Whoever leaves the heat then leaves the lines too.
     await toTitle(page)
     await over.waitFor({ state: 'detached' })
@@ -586,6 +601,7 @@ test('a player who rides alone gets no race worker, and has the practice with th
     assert.deepEqual([s.rivals, s.minds, s.waited], [0, 0, 0])
     const { created, freed, minds } = await page.evaluate(() => window.__race)
     assert.deepEqual([created, freed, minds.asked], [3, 3, 0])
+    assert.equal(await page.locator('.gateTips').count(), 0)
     assert.deepEqual(errors, [])
   } finally {
     await context.close()
