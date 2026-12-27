@@ -6,39 +6,39 @@ The notes are the source of truth. [`scripts/cast.mjs`](../../scripts/cast.mjs) 
 
 ## Crews and riders
 
-| Crew                             | Rider                                 | Role         | Jacket    | Signature |
-| -------------------------------- | ------------------------------------- | ------------ | --------- | --------- |
-| [Iceline](Crew/iceline.md)       | [Wren Aldous](Rider/rider-01.md)      | expert       | `#008fff` | cork      |
-|                                  | [Tobin Reyes-Hart](Rider/rider-04.md) | novice       | `#b8c4ff` | spin      |
-|                                  | [Juno Kask](Rider/rider-11.md)        | wildcard     | `#00c2c7` | cross     |
-| [Old Growth](Crew/old-growth.md) | [Ilse Brandvold](Rider/rider-02.md)   | expert       | `#47965e` | flip      |
-|                                  | [Pip Callaway](Rider/rider-03.md)     | novice       | `#7ae318` | daffy     |
-|                                  | [Hollis Greer](Rider/rider-10.md)     | steady       | `#00585e` | grab      |
-| [Stillwater](Crew/stillwater.md) | [Noor Halvorsen](Rider/rider-05.md)   | sharpshooter | `#5a2d91` | grab      |
-|                                  | [Elias Moon](Rider/rider-08.md)       | cautious     | `#828fb4` | spin      |
-|                                  | [Kestrel Abara](Rider/rider-12.md)    | contender    | `#00028a` | cork      |
-| [Chinook](Crew/chinook.md)       | [Lio Fairweather](Rider/rider-06.md)  | showman      | `#c03ad8` | rodeo     |
-|                                  | [Bram Kettle](Rider/rider-07.md)      | bold         | `#fff04a` | front     |
-|                                  | [Sunny Albrecht](Rider/rider-09.md)   | all-rounder  | `#1b1b24` | flip      |
+| Crew | Rider | Role | Jacket | Signature |
+| --- | --- | --- | --- | --- |
+| [Iceline](Crew/iceline.md) | [Wren Aldous](Rider/rider-01.md) | expert | `#008fff` | cork |
+| | [Tobin Reyes-Hart](Rider/rider-04.md) | novice | `#b8c4ff` | spin |
+| | [Juno Kask](Rider/rider-11.md) | wildcard | `#00c2c7` | cross |
+| [Old Growth](Crew/old-growth.md) | [Ilse Brandvold](Rider/rider-02.md) | expert | `#47965e` | flip |
+| | [Pip Callaway](Rider/rider-03.md) | novice | `#7ae318` | daffy |
+| | [Hollis Greer](Rider/rider-10.md) | steady | `#00585e` | grab |
+| [Stillwater](Crew/stillwater.md) | [Noor Halvorsen](Rider/rider-05.md) | sharpshooter | `#5a2d91` | grab |
+| | [Elias Moon](Rider/rider-08.md) | cautious | `#828fb4` | spin |
+| | [Kestrel Abara](Rider/rider-12.md) | contender | `#00028a` | cork |
+| [Chinook](Crew/chinook.md) | [Lio Fairweather](Rider/rider-06.md) | showman | `#c03ad8` | rodeo |
+| | [Bram Kettle](Rider/rider-07.md) | bold | `#fff04a` | front |
+| | [Sunny Albrecht](Rider/rider-09.md) | all-rounder | `#1b1b24` | flip |
 
 ## A rider's note
 
 The frontmatter carries everything the game reads. The prose below it is for people.
 
-| Field                                                                 | Meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`                                                                | The permanent id, such as `"rider-01"`. Never reuse, rename or derive it from list order.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `title`, `short`                                                      | Full name, and the first name that callouts and barks use. First initials stay distinct.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `pronouns`                                                            | For the announcer: `she/her`, `he/him` or `they/them`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `role`                                                                | A one-word part in the field. The rival tests look for `expert`, `novice`, `sharpshooter`, `showman`, `bold` and `cautious`.                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `home`, `story`                                                       | Where the rider is from, and one line about them.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `jacket`, `trousers`, `trim`, `headwear`, `skis`                      | The five livery slots that the palette mask in #164 paints. `trim` is the crew's.                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| `build`, `headwear_style`, `pack`                                     | The outline variants from #165: `lean`, `standard` or `broad`; `helmet`, `beanie`, `bobble`, `cap` or `headband`; `none`, `hip`, `vest` or `daypack`.                                                                                                                                                                                                                                                                                                                                                                                     |
-| `signature`                                                           | A trick key from `moves` in [`src/freestyle.js`](../../src/freestyle.js).                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `voice`                                                               | Direction for the rider's voice lines (#182).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `stance`, `stance_reason`                                             | The rider's starting stance toward the player, `rival`, `wary`, `neutral` or `friendly`, and one line on why. A `rival` starts every heat with a grudge against the player at Standard and Expert ([ADR 0066](../adr/ADR/0066.md)): they tell the player nothing, and after one shove they may block or shove back. The line-up card says so before the race. A Circuit heat has no such card, so its player is not told beforehand. Three riders have it. The other stances are words for the cast sheet and change nothing in the game. |
-| `skill`, `risk`, `aggression`, `accuracy`, `flair`, `mistake`, `form` | Persona numbers from 0 to 1, as [`src/rivals/policy.js`](../../src/rivals/policy.js) reads them.                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `prone`, `standing`, `composure`                                      | Shooting numbers from 0 to 1 for the graded range (#323), as [`src/rivals/marksman.js`](../../src/rivals/marksman.js) reads them: skill at each stage, and how well the rider holds up under pressure. Each defaults to `accuracy` when left out.                                                                                                                                                                                                                                                                                         |
+| Field | Meaning |
+| --- | --- |
+| `name` | The permanent id, such as `"rider-01"`. Never reuse, rename or derive it from list order. |
+| `title`, `short` | Full name, and the first name that callouts and barks use. First initials stay distinct. |
+| `pronouns` | For the announcer: `she/her`, `he/him` or `they/them`. |
+| `role` | A one-word part in the field. The rival tests look for `expert`, `novice`, `sharpshooter`, `showman`, `bold` and `cautious`. |
+| `home`, `story` | Where the rider is from, and one line about them. |
+| `jacket`, `trousers`, `trim`, `headwear`, `skis` | The five livery slots that the palette mask in #164 paints. `trim` is the crew's. |
+| `build`, `headwear_style`, `pack` | The outline variants from #165: `lean`, `standard` or `broad`; `helmet`, `beanie`, `bobble`, `cap` or `headband`; `none`, `hip`, `vest` or `daypack`. |
+| `signature` | A trick key from `moves` in [`src/freestyle.js`](../../src/freestyle.js). |
+| `voice` | Direction for the rider's voice lines (#182). |
+| `stance`, `stance_reason` | The rider's starting stance toward the player, `rival`, `wary`, `neutral` or `friendly`, and one line on why. A `rival` starts every heat with a grudge against the player at Standard and Expert ([ADR 0066](../adr/ADR/0066.md)): they tell the player nothing, and after one shove they may block or shove back. The line-up card says so before the race. A Circuit heat has no such card, so its player is not told beforehand. Three riders have it. The other stances are words for the cast sheet and change nothing in the game. |
+| `skill`, `risk`, `aggression`, `accuracy`, `flair`, `mistake`, `form` | Persona numbers from 0 to 1, as [`src/rivals/policy.js`](../../src/rivals/policy.js) reads them. |
+| `prone`, `standing`, `composure` | Shooting numbers from 0 to 1 for the graded range (#323), as [`src/rivals/marksman.js`](../../src/rivals/marksman.js) reads them: skill at each stage, and how well the rider holds up under pressure. Each defaults to `accuracy` when left out. |
 
 Links are typed lists of `[[Rider/rider-NN]]` targets. `MEMBER_OF` names the rider's one crew. `ALLY` and `RIVAL` run both ways, so list them in both notes. `MENTORS` runs one way, from the mentor. Every rider has at least one rival.
 
