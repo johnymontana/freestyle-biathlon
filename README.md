@@ -180,12 +180,71 @@ The [wildlife](src/assets/models/wildlife.glb) and [forest](src/assets/models/fo
 ## Deploy to Vercel
 
 1. Push the project to GitHub. In [Vercel’s import screen](https://vercel.com/new), import [johnymontana/freestyle-biathlon](https://github.com/johnymontana/freestyle-biathlon) or your fork.
-2. Use the repository root and the **Vite** preset. [vercel.json](vercel.json) installs dependencies with `pnpm install --frozen-lockfile`, runs `pnpm build` and publishes `dist/`. The game needs no environment variables or external services.
+2. Use the repository root and the **Vite** preset. [vercel.json](vercel.json) installs dependencies with `pnpm install --frozen-lockfile`, runs `pnpm build` and publishes `dist/`. The game needs no environment variables or external services. [Analytics](#analytics) is optional.
 3. Deploy and open `/?run=13` and `/?run=rising-wolf` on the deployed domain. Both should select Rising Wolf. Open **Scout course**, start a run and check the terrain and sound. Confirm `/credits.txt` and `/LICENSE` are available.
 
 For a CLI preview, run `pnpm dlx vercel` from the project root and select the existing project if prompted. Run `pnpm dlx vercel --prod` when ready to publish. The [upload rules](.vercelignore) exclude local builds, recordings, source rasters and caches.
 
 Course links use the root page with a query parameter. Keep missing assets as 404s. Only content-hashed files in `/assets/` receive the one-year cache policy. [The build check](scripts/check-dist.mjs) checks the hashed assets, course ridge plans, regional layers, all four Blender models, flight audio and the complete offline manifest. Personal bests and audio preferences stay in browser storage on each origin, so localhost, preview URLs and the production domain have separate records.
+
+### Analytics
+
+A build on Vercel counts page views with [Vercel Web Analytics](https://vercel.com/docs/analytics). To turn it on, open the project in the Vercel dashboard, choose **Analytics**, click **Enable** and redeploy. Until then the script is a 404, which the game ignores.
+
+Each visit sends one page view once the title screen is up: the page address with its query (such as `?run=13`), the referring page and the version of the script. Vercel adds the time, the approximate location, the browser and the device. It sets no cookies. The game sends no custom events, records or settings. Visits to preview deployments are sent too.
+
+Local builds, the dev server and `Glacier-Rush.html` contain none of this. The build turns it on when Vercel sets `VERCEL=1`, which needs the project's system environment variables to be exposed. `WEB_ANALYTICS=1` or `WEB_ANALYTICS=0` overrides it. See [ADR 0067](docs/adr/ADR/0067.md).
+
+### Protect against bots and runaway cost
+
+[vercel.json](vercel.json) holds one firewall rule. On `freestyle-biathlon.vercel.app` it denies the large files in `/assets/` to pages on other sites, judged by the `Referer` header. Requests without that header pass. The rule does nothing on any other domain, so change the host and the pattern in it if the game moves. After a release, check it on production:
+
+```sh
+f=https://freestyle-biathlon.vercel.app/$(curl -s https://freestyle-biathlon.vercel.app/sw.js | grep -oE 'assets/[^"]+\.bin' | head -1)
+curl -sI "$f" | head -1                                                  # 200
+curl -sI -e https://freestyle-biathlon.vercel.app/ "$f" | head -1        # 200
+curl -sI -e https://example.com/ "$f" | head -1                          # 403
+```
+
+If either of the first two is not 200, roll back the deployment and remove `routes` from `vercel.json`.
+
+The project's owner sets the rest, in this order. Steps 1 to 3 are under **Firewall → Rules** in the dashboard and take effect after **Review Changes → Publish**. The commands do the same from a [linked checkout](https://vercel.com/docs/cli/link).
+
+1. **AI Bots: Deny.** Under **Bot Management**, configure **AI Bots** and set **AI Crawlers** and **AI Assistants** to **Deny**. Leave the assistants on **Allow** if people should be able to ask one about the game's page.
+2. **Bot Protection: Log.** Set it to **Log** and watch **Firewall → Traffic** for a week or so. Change it to **Challenge** only if the matches are not players.
+3. **Rate limit `/assets/`.** Add a rule: **Request Path** starts with `/assets/`, then **Rate Limit**, fixed window, 60 seconds, 1,200 requests, by IP. Start with **Log** and then choose **Too Many Requests (429)**. Do not go much lower: one new player asks for over 250 assets within minutes, because the browser saves the game for offline play. Raise it if a school or an event shares one address.
+4. **Spend budget (Pro only).** In the team's **Settings → Billing → Spend Management**, choose **Add Budget → Project**, set an amount and turn on **Pause production deployments**. Without the pause, a budget only sends notices. Vercel checks every few minutes, so set it below the most you would pay. A paused game answers 503 until you resume the project by hand, and existing previews keep serving. A project budget counts usage before the plan's monthly credit.
+
+```sh
+vercel firewall managed-rulesets update ai-bots --group ai-crawlers --action deny --yes
+vercel firewall managed-rulesets update ai-bots --group ai-assistants --action deny --yes
+vercel firewall managed-rulesets update bot-protection --action log --yes
+vercel firewall rules add "Rate limit assets" \
+  --condition '{"type":"path","op":"pre","value":"/assets/"}' \
+  --action rate_limit --rate-limit-window 60 --rate-limit-requests 1200 \
+  --rate-limit-keys ip --rate-limit-action log --yes
+vercel firewall diff
+vercel firewall publish
+
+# Later, once the log shows no players over the limit
+vercel firewall rules update "Rate limit assets" --rate-limit-action rate_limit --yes
+vercel firewall publish
+
+# Pro only; choose your own project name and amount in USD
+vercel billing budgets set --project <project> --amount <amount> --pause
+```
+
+**During an attack only,** open **Firewall → ⋯ → Enable Attack Mode** for 1, 6 or 24 hours, or run `vercel firewall attack-mode enable --duration 1h`. Every browser must then pass a check before it reaches the game, and the check lasts an hour. A tab left open longer may fail to load a course until it is reloaded. Vercel already mitigates ordinary DDoS attacks without this.
+
+| Protection                            | Hobby                                                     | Pro                                                         |
+| ------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------- |
+| Custom rules, such as the hotlink one | Free, 3 for each project                                  | Free, 40 for each project                                   |
+| AI Bots and Bot Protection            | Free                                                      | Free                                                        |
+| Rate limiting                         | 1 rule, one of the 3; 1,000,000 allowed requests included | $0.50 to $0.80 for each million allowed requests, by region |
+| Attack Mode                           | Free                                                      | Free                                                        |
+| Spend budget with pause               | Not available                                             | Free                                                        |
+
+Requests that the firewall denies, challenges or rate limits [are not billed](https://vercel.com/docs/vercel-firewall/vercel-waf/usage-and-pricing#free-features-usage) as CDN requests or data transfer. Limits and prices are Vercel's as of 29 December 2026; check [the firewall](https://vercel.com/docs/vercel-firewall/vercel-waf/usage-and-pricing), [regional prices](https://vercel.com/docs/pricing/regional-pricing) and [Spend Management](https://vercel.com/docs/spend-management). See [ADR 0068](docs/adr/ADR/0068.md).
 
 ## Architecture
 

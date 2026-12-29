@@ -4,6 +4,22 @@
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm build",
   "outputDirectory": "dist",
+  "routes": [
+    {
+      "src": "/assets/.+\\.(wasm|bin|glb|gz|mp3|webp)",
+      "has": [
+        { "type": "host", "value": { "eq": "freestyle-biathlon.vercel.app" } },
+        {
+          "type": "header",
+          "key": "referer",
+          "value": {
+            "re": "^https?://(?!(freestyle-biathlon[a-z0-9-]*\\.vercel\\.app|localhost|127\\.0\\.0\\.1)(:[0-9]+)?(/|$))"
+          }
+        }
+      ],
+      "mitigate": { "action": "deny" }
+    }
+  ],
   "headers": [
     {
       "source": "/assets/(.*)",

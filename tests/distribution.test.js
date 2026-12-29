@@ -288,11 +288,11 @@ test('only the Relate boot chunk, module and course packs are lazy', () => {
 
 test('Relate is compiled into the web build and out of the offline file', async () => {
   assert.equal(config.define.__RELATE__, 'true')
-  assert.match(readFileSync('scripts/offline.mjs', 'utf8'), /define: \{ __RELATE__: 'false' \}/)
+  assert.match(readFileSync('scripts/offline.mjs', 'utf8'), /define: \{ __RELATE__: 'false', /)
   const { output } = await build({
     configFile: false,
     logLevel: 'error',
-    define: { __RELATE__: 'false' },
+    define: { __RELATE__: 'false', __ANALYTICS__: 'false' },
     build: { write: false, rollupOptions: { output: { inlineDynamicImports: true } } },
   })
   assert.ok(!output.some((o) => o.fileName.endsWith('.wasm')))

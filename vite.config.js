@@ -13,6 +13,10 @@ const input = ['index.html', ...(bench ? ['scripts/relate/bench.html'] : [])].ma
   fileURLToPath(new URL(f, import.meta.url)),
 )
 
+// Page views are counted only on Vercel, which serves the script (ADR 0067). WEB_ANALYTICS=1 or 0 decides
+// it for a test. The dev server never counts any.
+const analytics = (process.env.WEB_ANALYTICS || process.env.VERCEL) === '1'
+
 // Relate and bench modules and the course packs emit under assets/relate/, the one prefix
 // lazyAsset leaves out of the precache.
 const relateModule = (id) => /\/(?:src|scripts)\/relate\/|@relate\/|\/assets\/packs\//.test(id)
@@ -38,7 +42,7 @@ const lazyNames = { entryFileNames, chunkFileNames, assetFileNames }
 
 export default defineConfig({
   base: './',
-  define: { __RELATE__: 'true' },
+  define: { __RELATE__: 'true', __ANALYTICS__: String(analytics) },
   plugins: [
     {
       // Drops comment lines from the shaders' template strings, which the minifier keeps.
@@ -96,6 +100,18 @@ export default defineConfig({
           .filter((f) => f.isFile() && f.name !== 'sw.js')
           .map((f) => relative(dir, join(f.parentPath, f.name)).split(sep).join('/'))
         writeFileSync(join(dir, 'sw.js'), workerSource(dir, files))
+      },
+    },
+    {
+      // The package's licence asks for its notice in every copy. Only its lazy chunk holds one.
+      name: 'analytics-license',
+      apply: 'build',
+      generateBundle(_, bundle) {
+        for (const chunk of Object.values(bundle)) {
+          if (!chunk.moduleIds?.some((id) => id.includes('/@vercel/analytics/'))) continue
+          const url = new URL('./node_modules/@vercel/analytics/LICENSE', import.meta.url)
+          chunk.code = '/*! @vercel/analytics\n' + readFileSync(url, 'utf8') + '*/\n' + chunk.code
+        }
       },
     },
     {
