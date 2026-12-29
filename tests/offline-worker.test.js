@@ -104,6 +104,15 @@ test('install preserves existing release, activation only retires older caches w
   assert.equal((await get('index.html?run=13')).status, 200)
   assert.equal(get('missing.bin'), undefined)
 })
+test('the worker leaves the page-view script and its reports to the network', async () => {
+  const { event, asked } = fixture()
+  await event('install')
+  const url = 'https://example.test/_vercel/insights/'
+  const request = { mode: 'no-cors', headers: new Headers() }
+  assert.equal(event('fetch', { ...request, url: url + 'script.js', method: 'GET' }), undefined)
+  assert.equal(event('fetch', { ...request, url: url + 'view', method: 'POST' }), undefined)
+  assert.deepEqual(asked, [])
+})
 test('a failed download leaves the active version intact', async () => {
   const { event, stores, old } = fixture(true)
   await assert.rejects(event('install'), /network offline/)

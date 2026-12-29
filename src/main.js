@@ -1463,6 +1463,14 @@ if (relateFetch)
   Promise.all([ready, worldModule]).then(() =>
     atRest(async () => loading || ((await relateFetch.load()) && restOnTitle())),
   )
+// Counts the visit once the title is up and idle (ADR 0067). Nothing waits for it, and a failure, such as
+// an ad blocker's, never reaches the player.
+if (__ANALYTICS__ && import.meta.env.PROD)
+  ready
+    .then(() => new Promise(atRest))
+    .then(() => import('./analytics.js'))
+    .then(({ countVisit }) => countVisit())
+    .catch((error) => console.warn('Analytics unavailable', error))
 // One worker for the race graphs, which is asked before it has started. A browser that cannot run it
 // races without minds: compiled on the page, the engine would freeze a slow phone for a second or more.
 // A failed engine in mid-heat falls back to v2.

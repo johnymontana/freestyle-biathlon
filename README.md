@@ -180,12 +180,20 @@ The [wildlife](src/assets/models/wildlife.glb) and [forest](src/assets/models/fo
 ## Deploy to Vercel
 
 1. Push the project to GitHub. In [Vercel’s import screen](https://vercel.com/new), import [johnymontana/freestyle-biathlon](https://github.com/johnymontana/freestyle-biathlon) or your fork.
-2. Use the repository root and the **Vite** preset. [vercel.json](vercel.json) installs dependencies with `pnpm install --frozen-lockfile`, runs `pnpm build` and publishes `dist/`. The game needs no environment variables or external services.
+2. Use the repository root and the **Vite** preset. [vercel.json](vercel.json) installs dependencies with `pnpm install --frozen-lockfile`, runs `pnpm build` and publishes `dist/`. The game needs no environment variables or external services. [Analytics](#analytics) is optional.
 3. Deploy and open `/?run=13` and `/?run=rising-wolf` on the deployed domain. Both should select Rising Wolf. Open **Scout course**, start a run and check the terrain and sound. Confirm `/credits.txt` and `/LICENSE` are available.
 
 For a CLI preview, run `pnpm dlx vercel` from the project root and select the existing project if prompted. Run `pnpm dlx vercel --prod` when ready to publish. The [upload rules](.vercelignore) exclude local builds, recordings, source rasters and caches.
 
 Course links use the root page with a query parameter. Keep missing assets as 404s. Only content-hashed files in `/assets/` receive the one-year cache policy. [The build check](scripts/check-dist.mjs) checks the hashed assets, course ridge plans, regional layers, all four Blender models, flight audio and the complete offline manifest. Personal bests and audio preferences stay in browser storage on each origin, so localhost, preview URLs and the production domain have separate records.
+
+### Analytics
+
+A build on Vercel counts page views with [Vercel Web Analytics](https://vercel.com/docs/analytics). To turn it on, open the project in the Vercel dashboard, choose **Analytics**, click **Enable** and redeploy. Until then the script is a 404, which the game ignores.
+
+Each visit sends one page view once the title screen is up: the page address with its query (such as `?run=13`), the referring page and the version of the script. Vercel adds the time, the approximate location, the browser and the device. It sets no cookies. The game sends no custom events, records or settings. Visits to preview deployments are sent too.
+
+Local builds, the dev server and `Glacier-Rush.html` contain none of this. The build turns it on when Vercel sets `VERCEL=1`, which needs the project's system environment variables to be exposed. `WEB_ANALYTICS=1` or `WEB_ANALYTICS=0` overrides it. See [ADR 0067](docs/adr/ADR/0067.md).
 
 ## Architecture
 

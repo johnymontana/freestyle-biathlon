@@ -40,8 +40,10 @@ for (const region of Object.keys(regions)) {
 export const relateAssets = lines.map(({ id }) => 'packs/' + id + '.rl.gz')
 
 // Relate and its packs are best effort, and the bench page exists only in preview builds, so the
-// service worker leaves them out of the precache, which must save every file or none.
-export const lazyAsset = (file) => file === 'scripts/relate/bench.html' || file.startsWith('assets/relate/')
+// service worker leaves them out of the precache, which must save every file or none. So is the
+// analytics chunk (ADR 0067), which is no use offline and which an ad blocker may refuse.
+export const lazyAsset = (file) =>
+  file === 'scripts/relate/bench.html' || /^assets\/(?:relate\/|analytics-)/.test(file)
 
 // What a heat's Relate loads up to the results, for the page to fetch from the title (ADR 0062): the
 // lazy chunks of these modules with what they import, then the engine. A course's pack loads with
