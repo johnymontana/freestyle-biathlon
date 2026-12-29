@@ -74,6 +74,7 @@ The format follows the [Agent Memory ADR vault](https://github.com/neo4j-labs/ag
 | [0065](ADR/0065.md) | Simulation   | Tell the player on the results who knew of the ice and wells they skied over        |
 | [0066](ADR/0066.md) | Simulation   | Start three rivals with a grudge against the player                                 |
 | [0067](ADR/0067.md) | Distribution | Count page views on Vercel deployments only                                         |
+| [0068](ADR/0068.md) | Distribution | Deny hotlinks in the repository and leave other bot limits to the dashboard         |
 
 `status` tracks review (`proposed`, `accepted`, `rejected` or `superseded`). `availability` tracks the code (`planned`, `implemented` or `historical`). A record stays a proposal until a maintainer reviews it. Use current source and tests to establish behavior.
 
